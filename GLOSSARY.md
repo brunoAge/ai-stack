@@ -1,6 +1,6 @@
 # AI stack
 
-Bruno's personal AI coding stack: the repo defines it, and each computer holds an installed copy.
+A personal AI coding stack (the repo owner's): the repo defines it, and each computer holds an installed copy. The [README](README.md) links here for the terms below.
 
 ## Language
 
@@ -16,10 +16,75 @@ _Avoid_: repo, stack
 The set of pieces the repo says a machine has.
 _Avoid_: user rules, and skills the repo does not define
 
+**Tool**:
+An agent the stack configures: Cursor CLI, Claude Code or Kiro CLI (with `--kiro`, or when `kiro-cli` is already on the `PATH`). Each has its own folder in the repo (`cursor/`, `claude-code/`, `kiro/`).
+_Avoid_: IDE, client
+
+**Shared rule**:
+A rule in `cursor/rules/` that every tool loads from the same file; Claude Code gets it renamed to `.md`, Kiro as a steering file with `inclusion: always` instead of the Cursor frontmatter.
+_Avoid_: Cursor rule, when the rule is shared
+
+**Cursor-only rule**:
+A rule in `cursor/rules/` that only Cursor loads: `workflow-preferences` (Claude Code and Kiro have their own) and `model-budget` (the `CURSOR_ONLY` list in `install.sh`).
+
 **Workflow preferences**:
-The always-on rule that assigns a model to the parent chat and to each role, and sets the third-party budget for a task.
+The always-on rule, one per tool, that assigns a model to the main session and to each role and sets the Git conventions. The Cursor one also caps third-party calls at one per task; the owner's budget switch on top of it is the personal rule `model-budget`.
 _Avoid_: model-slots, model rule
 
 **Role**:
-A named kind of subagent whose model comes from the workflow preferences.
-_Avoid_: slot, agent file
+A named kind of subagent whose model comes from the workflow preferences. In Claude Code and Kiro each role is also a declared agent file; in Cursor it exists only in the rule.
+_Avoid_: slot
+
+**Personal rule**:
+A rule in `cursor/rules/` that encodes the owner's habits rather than a general practice: `abbreviaturas` (written in Portuguese), `pt-br`, `horarios`, `shell-zsh`, `sudo-pkexec`, `model-budget` (Cursor only) (the `PERSONAL_RULES` list in `install.sh`). Installed only with `--personal-rules` or a yes to the install's question.
+_Avoid_: optional rule
+
+**Core rule**:
+A rule installed for everyone: `workflow-preferences`, `ponytail`, and the RTK instructions (`RTK.md`, Kiro's `rtk.md`).
+
+**Rule**:
+Always-on text a tool adds to every session: Cursor `.mdc` files in `~/.cursor/rules/`, Claude Code `.md` files in `~/.claude/rules/`. Kiro calls the same thing a steering file.
+
+**Steering file**:
+Kiro's rule: a `.md` file in `~/.kiro/steering/` whose frontmatter `inclusion: always` makes it load in every session.
+
+**Skill**:
+An on-demand procedure in a folder with a `SKILL.md`, loaded only when invoked (`/name`) or when its description matches the task. Lives in `~/.agents/skills/`, linked into `~/.claude/skills/`.
+_Avoid_: rule, for something that loads only on demand
+
+**Frontmatter**:
+The `---` block at the top of a rule or skill. Cursor reads `description`, `globs` and `alwaysApply`; Claude Code reads only `paths`, which the shared rules do not set, so they always load there; for Kiro the install swaps it for `inclusion: always`.
+
+**Subagent**:
+A separate agent run, with its own context window and model, that the main session starts for one task and that reports back only its conclusion. Kiro calls it a sub-agent or custom agent.
+
+**Hook**:
+A command a tool runs on an event. The stack adds one `PreToolUse` (`preToolUse` in Cursor) hook that passes each shell command through RTK.
+
+**RTK**:
+Rust Token Killer ([rtk-ai/rtk](https://github.com/rtk-ai/rtk)): a CLI proxy that rewrites shell commands to `rtk <command>`, whose output is shorter, so the agent spends fewer tokens.
+_Avoid_: Rust Type Kit, an unrelated crate with the same binary name
+
+**Ponytail**:
+The upstream "lazy senior dev" rule ([DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail)): solve the task with the smallest complete change. Fetched at install time, not copied into the repo.
+
+**Pin**:
+A fixed version of an upstream piece written in `install.sh`, so every machine gets the same bytes: Ponytail at a commit, the skills CLI at `skills@<version>`. `/update-stack` reports newer versions; bumping a pin is a repo change.
+
+**Model slug**:
+The id a tool uses to pick a model (`opus`, `claude-sonnet-5.5`, `grok-4.7`). The ones in the workflow preferences and agent files are the owner's choice and plan; change them to the ones your account lists.
+
+**Part**:
+What `install.sh --only` selects: a tool (`cursor`, `claude`, `kiro`) or a piece (`cli`, `rtk`, `skills`, `rules`).
+
+**Manifest**:
+`~/.agents/.ai-stack-manifest` (under `AGENTS_HOME`): one line per change the install made (`file`, `hook`, `line` or `link`, then the path). The uninstall undoes only those, so what was there before the install stays. It is never removed: empty after a full uninstall, still listing the rest after `--only`. Without one, `--uninstall` changes nothing and `--legacy-uninstall` goes by content alone.
+
+**Adoption**:
+What the first install without a manifest offers, once: to add to the manifest the stack files and skill links already on disk and identical to the repo (or to an older committed version of it), left by an older version, so the uninstall can remove them. No terminal answers no; `--yes` adopts. `CLAUDE.md`, the RTK files and the hook entries are never adopted (`rtk init -g` writes those too).
+
+**Backup (`.bak`)**:
+The version of a file before the install first overwrote it, kept next to it as `<file>.bak`; a later overwrite keeps it, so it stays the user's original, and its question warns that the current version will not be kept. An older copy the stack itself wrote (listed in the manifest, and a version in the repo's git history) gets no `.bak`. No tool loads it. The uninstall moves it back, or removes it when it is an older copy of the stack.
+
+**Dry run**:
+`install.sh --dry-run`: prints every step the install or uninstall would take, with diffs, and writes and downloads nothing.
