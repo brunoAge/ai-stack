@@ -1,0 +1,3 @@
+# Claude Code's project config for working on this repo on one machine (paths, permissions,
+# worktrees). Nothing in it is part of the stack, and nothing in it is tracked.
+.claude/
