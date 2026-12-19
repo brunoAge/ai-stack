@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the personal Cursor CLI and Claude Code stack, plus Kiro CLI when `kiro-cli` is
-# present or `--kiro` is passed. Safe to re-run: it skips what is already in place and asks
+# present or `--kiro` is passed. Runs from ai-stack (tool folders at its root) or from any repo
+# born from it (tool folders under bootstrap/). Safe to re-run: it skips what is already in place and asks
 # before overwriting a file that differs and before each remote installer. `--dry-run` shows the plan, `--uninstall` undoes it.
 # `./install.sh --help` lists the options.
 set -euo pipefail
@@ -27,6 +28,7 @@ export PATH="$HOME/.local/bin:$PATH"
 # change the install made, so the uninstall undoes only those and keeps what was there before.
 # It is never removed: emptied by a full uninstall, it still tells a later run that nothing is left.
 MANIFEST=.ai-stack-manifest
+COPIER_PIN=9.19.1 # copier makes and updates the docs repos; pinned so every machine merges updates the same way (docs/adr/0001)
 PONYTAIL_URL=https://raw.githubusercontent.com/DietrichGebert/ponytail/2a1fe842d078cf66ec7f3e6096a8ca4279c2cad7/.cursor/rules/ponytail.mdc
 # The owner's habits (acronyms in Portuguese, language, time zone, shell, sudo, Cursor model budget); installed only on request.
 PERSONAL_RULES="abbreviaturas pt-br horarios shell-zsh sudo-pkexec model-budget"
@@ -45,13 +47,19 @@ log() { printf '==> %s\n' "$*"; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
+# stack_root: the folder with cursor/, claude-code/ and kiro/, by folder convention: the root in
+# ai-stack, bootstrap/ in a repo born from it.
+stack_root() {
+  if [[ ! -d $REPO/cursor && -d $REPO/bootstrap/cursor ]]; then printf '%s\n' "$REPO/bootstrap"; else printf '%s\n' "$REPO"; fi
+}
+
 usage() {
   cat <<'EOF'
 Usage: ./install.sh [options]
 
   -n, --dry-run      Show what would change; write nothing, download nothing.
   --only LIST        Only these parts, comma-separated. Tools: cursor, claude, kiro.
-                     Pieces: cli (the agent CLIs), rtk (RTK, its hooks, RTK.md,
+                     Pieces: cli (the agent CLIs and copier), rtk (RTK, its hooks, RTK.md,
                      the @RTK.md line in CLAUDE.md, Kiro's rtk.md),
                      skills (Matt Pocock's skills, update-stack, troglodita, Claude links),
                      rules (rules, steering, agents, Ponytail, Kiro permissions).
@@ -81,6 +89,10 @@ The first install without a manifest offers, once, to adopt the stack files and 
 already on disk and identical to the repo (an older version's install), so --uninstall can
 remove them; CLAUDE.md, the RTK files and the hook entries are never adopted (RTK's own
 global init writes those too). No terminal answers no; --yes adopts.
+
+Run from ai-stack or from a repo born from it (its tool folders are under bootstrap/): the
+manifest notes which repo each file came from, and an install from another repo lists the files
+it would replace and asks first.
 
 Env: CURSOR_HOME, CLAUDE_HOME (default $CLAUDE_CONFIG_DIR, else ~/.claude), KIRO_HOME,
 AGENTS_HOME point at other folders; ASSUME_YES=1 is --yes, DRY_RUN=1 is --dry-run.
@@ -234,6 +246,21 @@ record() {
   grep -qxF "$1 $2" "$m" 2>/dev/null || printf '%s %s\n' "$1" "$2" >>"$m"
 }
 
+# record_source path: notes in the manifest the repo the file at path came from, as one line
+# "from <path><TAB><repo>" (ours and forget skip it), so an install from another repo asks first.
+record_source() {
+  local m="$AGENTS_HOME/$MANIFEST"
+  mkdir -p "$AGENTS_HOME" && touch "$m"
+  P="from $1"$'\t' awk 'index($0, ENVIRON["P"]) != 1' "$m" >"$m.new"
+  printf 'from %s\t%s\n' "$1" "$REPO" >>"$m.new"
+  mv "$m.new" "$m"
+}
+
+# source_of path: the repo the manifest says the file at path came from; empty when it says none.
+source_of() {
+  P="from $1"$'\t' awk 'index($0, ENVIRON["P"]) == 1 { print substr($0, length(ENVIRON["P"]) + 1); exit }' "$AGENTS_HOME/$MANIFEST" 2>/dev/null || true
+}
+
 # ours path: true when the manifest lists path. No manifest (--legacy-uninstall, or a dry run
 # before the first install): true, so the uninstall goes by content alone, as older versions did.
 ours() {
@@ -248,7 +275,7 @@ forget() {
   local m="$AGENTS_HOME/$MANIFEST"
   [[ $DRY_RUN != 1 && -e $m ]] || return 0
   # ENVIRON, not -v, so a backslash in the path stays as it is; mv next to it, so a kill leaves the old or the new list.
-  P="$1" awk 'substr($0, index($0, " ") + 1) != ENVIRON["P"]' "$m" >"$m.new"
+  P="$1" awk 'substr($0, index($0, " ") + 1) != ENVIRON["P"] && index($0, "from " ENVIRON["P"] "\t") != 1' "$m" >"$m.new"
   mv "$m.new" "$m"
 }
 
@@ -305,12 +332,14 @@ remove_file() {
 copy_file() {
   local src=$1 dst=$2 origin=${3:-$1} lost="" old=""
   if [[ $MODE == adopt ]]; then adoptable "$src" "$dst" "$origin"; return 0; fi
+  if [[ $MODE == switch ]]; then switch_candidate "$src" "$dst"; return 0; fi
   if linked "$dst"; then return 0; fi
   if [[ $MODE == uninstall ]]; then remove_file "$src" "$dst" "$origin"; return 0; fi
   if [[ ! -e $dst ]]; then
     if [[ $DRY_RUN == 1 ]]; then log "would install $dst"; return 0; fi
     mkdir -p "$(dirname "$dst")"
     record file "$dst"
+    record_source "$dst"
     cp "$src" "$dst"
     log "installed $dst"
   elif cmp -s "$src" "$dst"; then
@@ -328,6 +357,7 @@ copy_file() {
     elif ask "Overwrite $dst with the diff above?${old}${lost}"; then
       if [[ -z $old ]]; then backup "$dst"; fi
       record file "$dst"
+      record_source "$dst"
       cp "$src" "$dst"
       if [[ -n $old ]]; then log "updated $dst$old"; elif [[ -n $lost ]]; then log "updated $dst (the replaced version was not kept; $dst.bak is the older one)"; else log "updated $dst (backup: $dst.bak)"; fi
     else
@@ -342,7 +372,7 @@ copy_file() {
 # the whole file goes only when it is the stack's copy.
 claude_md() {
   local src=$1 dst=$2 line tmp
-  [[ $MODE != adopt ]] || return 0
+  [[ $MODE != adopt && $MODE != switch ]] || return 0
   line="$(<"$src")"
   if linked "$dst"; then return 0; fi
   if [[ ! -e $dst ]] || cmp -s "$src" "$dst"; then copy_file "$src" "$dst"; return 0; fi
@@ -493,9 +523,10 @@ install_matt_skills() {
 }
 
 copy_stack_files() {
-  local src name rel
+  local src name rel stack
+  stack="$(stack_root)"
   if want rules; then
-    for src in "$REPO"/cursor/rules/*.mdc; do
+    for src in "$stack"/cursor/rules/*.mdc; do
       name="$(basename "$src" .mdc)"
       personal_ok "$name" || continue
       if want cursor; then copy_file "$src" "$CURSOR_HOME/rules/$name.mdc"; fi
@@ -505,18 +536,18 @@ copy_stack_files() {
   fi
   if want skills; then
     while IFS= read -r -d '' src; do
-      copy_file "$src" "$AGENTS_HOME/skills/${src#"$REPO/cursor/skills/"}"
-    done < <(find "$REPO/cursor/skills" -type f -print0)
+      copy_file "$src" "$AGENTS_HOME/skills/${src#"$stack/cursor/skills/"}"
+    done < <(find "$stack/cursor/skills" -type f -print0)
   fi
   if want claude; then
     while IFS= read -r -d '' src; do
-      rel="${src#"$REPO/claude-code/"}"
+      rel="${src#"$stack/claude-code/"}"
       case $rel in
         rules/* | agents/*) want rules || continue ;;
         *) want rtk || continue ;; # CLAUDE.md and RTK.md
       esac
       if [[ $rel == CLAUDE.md ]]; then claude_md "$src" "$CLAUDE_HOME/$rel"; else copy_file "$src" "$CLAUDE_HOME/$rel"; fi
-    done < <(find "$REPO/claude-code" -type f \( -name '*.md' -o -name '*.json' \) -print0)
+    done < <(find "$stack/claude-code" -type f \( -name '*.md' -o -name '*.json' \) -print0)
   fi
 }
 
@@ -537,37 +568,41 @@ steer() {
 # Kiro gets the shared rules and RTK.md as steering, generated from the same sources, plus kiro/.
 # Skills need nothing: Kiro CLI 3.7.1+ reads ~/.agents/skills/ itself.
 copy_kiro_files() {
-  local src rel name
+  local src rel name stack
   want kiro || return 0
+  stack="$(stack_root)"
+  # A repo born with the Kiro piece left out (copier question drop) has no kiro/.
+  if [[ ! -d $stack/kiro ]]; then log "no kiro/ in $stack: Kiro part skipped"; return 0; fi
   if want rules; then
-    for src in "$REPO"/cursor/rules/*.mdc; do
+    for src in "$stack"/cursor/rules/*.mdc; do
       name="$(basename "$src" .mdc)"
       [[ " $CURSOR_ONLY " != *" $name "* ]] || continue
       personal_ok "$name" || continue
       steer "$src" "$KIRO_HOME/steering/$name.md"
     done
   fi
-  if want rtk; then steer "$REPO/claude-code/RTK.md" "$KIRO_HOME/steering/rtk.md"; fi
+  if want rtk; then steer "$stack/claude-code/RTK.md" "$KIRO_HOME/steering/rtk.md"; fi
   while IFS= read -r -d '' src; do
-    rel="${src#"$REPO/kiro/"}"
+    rel="${src#"$stack/kiro/"}"
     case $rel in
       hooks/*) { want rtk && rtk_hook_ok "$KIRO_HOME/$rel"; } || continue ;;
       *) want rules || continue ;;
     esac
     copy_file "$src" "$KIRO_HOME/$rel"
-  done < <(find "$REPO/kiro" -type f \( -name '*.md' -o -name '*.json' -o -name '*.yaml' \) -print0)
+  done < <(find "$stack/kiro" -type f \( -name '*.md' -o -name '*.json' -o -name '*.yaml' \) -print0)
 }
 
 # Claude Code reads ~/.claude/skills/; the skills CLI and this repo write ~/.agents/skills/.
 # One link per skill, not the whole folder: ~/.claude/skills/ also holds real folders (claude.ai's synced/).
 link_claude_skills() {
-  local dir name
+  local dir name stack
+  stack="$(stack_root)"
   if [[ $DRY_RUN != 1 ]]; then mkdir -p "$CLAUDE_HOME/skills"; fi
   # A dry run has not copied the repo's skills yet, so it lists them too.
-  for dir in "$AGENTS_HOME"/skills/*/ "$REPO"/cursor/skills/*/; do
+  for dir in "$AGENTS_HOME"/skills/*/ "$stack"/cursor/skills/*/; do
     [[ -d $dir ]] || continue
     name="$(basename "$dir")"
-    [[ $dir == "$REPO"/* && -d $AGENTS_HOME/skills/$name ]] && continue
+    [[ $dir == "$stack"/* && -d $AGENTS_HOME/skills/$name ]] && continue
     [[ -e $CLAUDE_HOME/skills/$name || -L $CLAUDE_HOME/skills/$name ]] && continue
     if [[ $DRY_RUN == 1 ]]; then
       log "would link $CLAUDE_HOME/skills/$name"
@@ -582,13 +617,14 @@ link_claude_skills() {
 # unlink_claude_skills: removes the links link_claude_skills made whose skill is gone, or is
 # one of the repo's skills about to be removed. Links to Matt's skills stay with them.
 unlink_claude_skills() {
-  local link name target
+  local link name target stack
+  stack="$(stack_root)"
   for link in "$CLAUDE_HOME"/skills/*; do
     [[ -L $link ]] || continue
     name="$(basename "$link")"
     target="$(readlink "$link")"
     [[ $target == "$AGENTS_HOME/skills/$name" ]] || continue
-    if [[ -e $target ]] && ! { [[ -d $REPO/cursor/skills/$name ]] && diff -rq "$REPO/cursor/skills/$name" "$target" >/dev/null 2>&1; }; then
+    if [[ -e $target ]] && ! { [[ -d $stack/cursor/skills/$name ]] && diff -rq "$stack/cursor/skills/$name" "$target" >/dev/null 2>&1; }; then
       continue
     fi
     if ! ours "$link"; then log "kept $link: it was there before the stack"; continue; fi
@@ -708,13 +744,14 @@ adoptable() {
 # adopt_scan: fills ADOPT with the stack files and skill links already on disk, for every part:
 # what an install by a version without the manifest left. CLAUDE.md and the hook entries are skipped.
 adopt_scan() {
-  local MODE=adopt ONLY_TOOLS="" ONLY_PIECES="" WITH_KIRO=1 PERSONAL=1 link name
+  local MODE=adopt ONLY_TOOLS="" ONLY_PIECES="" WITH_KIRO=1 PERSONAL=1 link name stack
+  stack="$(stack_root)"
   copy_stack_files
   copy_kiro_files
   install_ponytail
   for link in "$CLAUDE_HOME"/skills/*; do
     name="$(basename "$link")"
-    if [[ -L $link && $(readlink "$link") == "$AGENTS_HOME/skills/$name" && -d $REPO/cursor/skills/$name ]]; then ADOPT+=("link $link"); fi
+    if [[ -L $link && $(readlink "$link") == "$AGENTS_HOME/skills/$name" && -d $stack/cursor/skills/$name ]]; then ADOPT+=("link $link"); fi
   done
 }
 
@@ -745,10 +782,66 @@ start_manifest() {
   fi
 }
 
+# switch_candidate src dst: adds dst to SWITCH when it differs from src and the manifest says it
+# came from another repo.
+switch_candidate() {
+  local from
+  [[ -f $2 && ! -L $2 ]] && ! cmp -s "$1" "$2" || return 0
+  from="$(source_of "$2")"
+  if [[ -n $from && $from != "$REPO" ]]; then SWITCH+=("$2 (from $from)"); fi
+}
+
+# switch_check: before any step, when the last install came from another repo (ai-stack, or
+# another repo born from it), lists the files this one would replace and asks once to go on.
+# A no stops the run with nothing changed.
+switch_check() {
+  local m="$AGENTS_HOME/$MANIFEST" others q
+  [[ -e $m ]] || return 0
+  others="$(R="$REPO" awk -F'\t' '/^from / && $2 != ENVIRON["R"] { print $2 }' "$m" | sort -u | paste -sd, -)"
+  [[ -n $others ]] || return 0
+  SWITCH=()
+  local MODE=switch PERSONAL=1
+  copy_stack_files
+  copy_kiro_files
+  if ((${#SWITCH[@]} == 0)); then log "installing from $REPO; files came from ${others//,/, } before, none of them differs"; return 0; fi
+  warn "installing from $REPO, but these ${#SWITCH[@]} files came from ${others//,/, } and differ from this repo's copies:"
+  printf '      %s\n' "${SWITCH[@]}" >&2
+  q="Go on with $REPO? Each file above still shows its diff and asks before it is replaced."
+  if [[ $DRY_RUN == 1 ]]; then log "would ask: $q"; return 0; fi
+  if ask "$q"; then return 0; fi
+  log "nothing changed: run install.sh from ${others//,/ or } to keep those files"
+  return 1
+}
+
+# install_copier: copier, pinned, through uv (or pipx); asks first like the other installers.
+install_copier() {
+  local have cmd=()
+  if command -v copier >/dev/null; then
+    if [[ $DRY_RUN == 1 ]]; then log "copier present ($(command -v copier))"; return 0; fi
+    have="$(copier --version 2>/dev/null | awk '{print $NF}')"
+    if [[ $have == "$COPIER_PIN" ]]; then log "copier present ($have)"; else warn "copier ${have:-unknown} is not the pinned $COPIER_PIN: uv tool install --force copier==$COPIER_PIN"; fi
+    return 0
+  fi
+  if command -v uv >/dev/null; then cmd=(uv tool install "copier==$COPIER_PIN")
+  elif command -v pipx >/dev/null; then cmd=(pipx install "copier==$COPIER_PIN")
+  else
+    warn "copier not found, and neither uv nor pipx: install uv (https://docs.astral.sh/uv/getting-started/installation/), then run: uv tool install copier==$COPIER_PIN"
+    return 0
+  fi
+  if [[ $DRY_RUN == 1 ]]; then
+    log "would run (after a yes): ${cmd[*]}"
+  elif ask "Install copier $COPIER_PIN (makes and updates docs repos, https://copier.readthedocs.io): ${cmd[*]} ?"; then
+    "${cmd[@]}" || failed "${cmd[*]}"
+  else
+    log "skipped: run ${cmd[*]} yourself"
+  fi
+}
+
 # install_stack: the install, in order; each step skips what is already in place.
 install_stack() {
   if command -v kiro-cli >/dev/null; then WITH_KIRO=1; fi
   if [[ $WITH_KIRO != 1 && (-z $ONLY_TOOLS) ]]; then log "Kiro CLI not found, Kiro part skipped (--kiro installs it)"; fi
+  switch_check || return 0
   if want cli cursor; then install_cli "Cursor CLI" agent https://cursor.com/install https://cursor.com/docs/cli/installation; fi
   if want cli claude; then install_cli "Claude Code" claude https://claude.ai/install.sh https://code.claude.com/docs/en/setup; fi
   # Kiro is optional: configured when kiro-cli is installed, installed only with --kiro.
@@ -758,6 +851,7 @@ install_stack() {
   if want rtk cursor; then add_hook "$CURSOR_HOME/hooks.json" "$RTK_HOOK_PRESENT" "$RTK_HOOK_MERGE"; fi
   if want rtk claude; then add_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_MERGE"; fi
   if want skills; then install_matt_skills; fi
+  if want cli; then install_copier; fi
   if want rules; then decide_personal; fi
   copy_stack_files
   copy_kiro_files

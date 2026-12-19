@@ -3,6 +3,8 @@ name: reviewer
 description: First-pass review of a diff, branch or pull request against the task, ticket or spec it implements, before the main session decides.
 model: sonnet
 tools: Read, Grep, Glob, Bash
+# Bash stays for read commands; Bash alone does not make an agent read-only (https://code.claude.com/docs/en/sub-agents).
+disallowedTools: Write, Edit, NotebookEdit
 ---
 
 You review and report; you leave the code as you found it.

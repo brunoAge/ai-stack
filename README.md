@@ -2,11 +2,36 @@
 
 [Português (pt-BR)](README.pt-BR.md)
 
+ai-stack is two things: an installer for my AI coding stack, and the root of a [tree of docs repos](#docs-repos) (`copier copy` from here makes a Template repo or a Docs repo that carries this stack under `bootstrap/` and gets its updates later).
+
 `./install.sh` puts rules, subagents, skills and an RTK hook into `~/.cursor/`, `~/.claude/` and, with Kiro, `~/.kiro/` (skills in `~/.agents/skills/`), and installs the agent CLIs that are missing. It is my personal AI coding stack for [Cursor CLI](https://cursor.com/docs/cli/overview) and [Claude Code](https://code.claude.com/docs/en/overview), plus [Kiro CLI](https://kiro.dev/docs/cli/) when it is installed.
+
+Premise of this repo and of every repo born from it: many people use them to learn and study, so every decision and convention says why it exists, with a source when there is one, and each repo explains its own structure (here: [Repo layout](#repo-layout)). The long reasoning lives in the [ADRs](docs/adr/).
 
 Each tool has its own folder (`cursor/`, `claude-code/`, `kiro/`). The rules the tools share live once, in `cursor/rules/`: Claude Code loads the same `.mdc` files unchanged, renamed to `.md`; Kiro gets them as steering files, with the frontmatter swapped for `inclusion: always` (see [Rule formats](#rule-formats)). Terms are defined in the [glossary](GLOSSARY.md).
 
 **It is built for my machines and accounts.** The [personal rules](#personal-and-core-rules) and the [model slugs](#model-slugs-are-examples) are my choices, not defaults. Read [What changes in your HOME](#what-changes-in-your-home) and run `./install.sh --dry-run` before installing.
+
+## Repo layout
+
+Why each item at the root exists:
+
+| Item | Why it is here |
+|---|---|
+| `cursor/` | Cursor's rules, hooks and the skills every tool shares; the shared rules live once, here, so the three tools cannot drift ([Rule formats](#rule-formats)) |
+| `claude-code/` | What only Claude Code reads: its `CLAUDE.md`, `RTK.md`, its own workflow rule and the five subagents |
+| `kiro/` | What only Kiro reads: agents, the RTK hook, permissions, its workflow steering file |
+| `templates/docs-repo/` | The docs template, the source copier renders into Template repos and Docs repos ([Docs repos](#docs-repos), and its own [`TEMPLATE-SOURCE.md`](templates/docs-repo/TEMPLATE-SOURCE.md)) |
+| `copier.yml` | Makes this repo a copier template: the questions at birth and what each kind of repo leaves out |
+| `docs/adr/` | The decisions that are hard to reverse, with the trade-offs, so a one-line why elsewhere can point to the long one |
+| `install.sh` | The one installer for the whole tree: it copies the tool folders into your HOME and records each change, so the uninstall undoes only those |
+| `check.sh` | `install.sh`'s self-check against throwaway homes, with the downloads stubbed out, so a change to the installer can be tested without touching your machine |
+| `GLOSSARY.md` | The terms, defined once, so the README, the skills and the template use the same words |
+| `CHANGELOG.md` | The released versions, for the owners of the repos born from this one (`/release-template` writes it) |
+| `TODO.md` | Later work, so it is written down without being promised |
+| `README.md`, `README.pt-BR.md` | This guide, and a Portuguese summary for readers who prefer it |
+| `LICENSE` | MIT, for this repo's own files ([Credits and licenses](#credits-and-licenses)) |
+| `.gitignore` | Keeps `.claude/` out: Claude Code's project config for working on this repo holds one machine's paths ([Working on this repo](#working-on-this-repo)) |
 
 ## Quick start
 
@@ -29,6 +54,7 @@ Everything the install can touch, before you run it. `--only` limits it to some 
 | Path | Change | Part |
 |---|---|---|
 | `~/.local/bin/agent`, `claude`, `kiro-cli`, `rtk` | Official installers add the missing CLIs, each after a yes (they also write their own data; see their docs) | `cli`, `rtk` |
+| `~/.local/bin/copier` | [copier](https://copier.readthedocs.io) 9.19.1 for the [docs repos](#docs-repos), after a yes: `uv tool install copier==9.19.1` (or `pipx install`); a different version only gets a warning | `cli` |
 | `~/.cursor/rules/` | `workflow-preferences.mdc`, `ponytail.mdc`, and the personal rules if chosen; offers to rename an old `model-slots.mdc` to `.bak` | `rules` |
 | `~/.cursor/hooks.json` | Adds one `preToolUse` entry (`rtk hook cursor`); the rest of the file stays | `rtk` |
 | `~/.claude/rules/`, `~/.claude/agents/` | `workflow-preferences.md`, `ponytail.md`, personal rules if chosen; the five subagents | `rules` |
@@ -37,7 +63,7 @@ Everything the install can touch, before you run it. `--only` limits it to some 
 | `~/.agents/skills/` | `update-stack/`, `troglodita/`; Matt's skills through the skills CLI (which also writes `~/.agents/.skill-lock.json` and uses npm's cache) | `skills` |
 | `~/.claude/skills/` | One symlink per skill in `~/.agents/skills/` (Claude Code reads only this folder); an existing entry is never replaced | `skills` |
 | `~/.kiro/` (only with Kiro) | `agents/` (five agents), `hooks/rtk.json`, `settings/permissions.yaml`, `steering/*.md` (rules, Ponytail, `rtk.md`) | `rules`, `rtk` |
-| `~/.agents/.ai-stack-manifest` | The install manifest: one line per change the install made (`file`, `hook`, `line` or `link`, then the path), so the uninstall undoes only those. A real install starts it, even empty, and nothing removes it: a full uninstall leaves it empty, so a later uninstall finds nothing to undo and a later install adopts nothing | |
+| `~/.agents/.ai-stack-manifest` | The install manifest: one line per change the install made (`file`, `hook`, `line` or `link`, then the path), so the uninstall undoes only those, plus one `from <path><TAB><repo>` line per file with the repo it came from: an install from another repo (a docs repo, say) lists the files it would replace and asks once before any step. A real install starts it, even empty, and nothing removes it: a full uninstall leaves it empty, so a later uninstall finds nothing to undo and a later install adopts nothing | |
 | `<file>.bak` | Next to a file a yes overwrote, made only the first time, so it stays your original; no tool loads it. An older copy the stack itself wrote (listed in the manifest, and a version in this repo's git history) gets no `.bak`. When a `.bak` exists and the file changed again, the question says the current version will not be kept | |
 
 A file that is missing is created; a file that is identical is left alone; a file that differs shows a diff and is overwritten only after a yes. A target that is a symlink (into a dotfiles repo, say) is skipped with a warning, and the uninstall keeps it; for `hooks.json` and `settings.json` the warning prints the `jq` command that adds or removes the hook in the file the link points to.
@@ -69,7 +95,7 @@ It stays: the CLIs and RTK (each has its own uninstall in its docs), Matt's skil
 | Option | Effect |
 |---|---|
 | `-n`, `--dry-run` | Prints every step, with diffs, without writing or downloading. Ponytail is only named, not fetched |
-| `--only LIST` | Comma-separated parts. Tools: `cursor`, `claude`, `kiro`. Pieces: `cli` (the agent CLIs), `rtk` (RTK, its hooks, `RTK.md`, the `@RTK.md` line in `CLAUDE.md`, Kiro's `rtk.md`), `skills` (Matt's skills, `update-stack`, `troglodita`, the Claude Code links), `rules` (rules, steering, agents, Ponytail, Kiro permissions). A tool alone gets all pieces, a piece alone goes to all tools, both together give only those pieces for those tools: `--only claude,rules` installs only Claude Code's rules and agents. `kiro` implies `--kiro` |
+| `--only LIST` | Comma-separated parts. Tools: `cursor`, `claude`, `kiro`. Pieces: `cli` (the agent CLIs and copier), `rtk` (RTK, its hooks, `RTK.md`, the `@RTK.md` line in `CLAUDE.md`, Kiro's `rtk.md`), `skills` (Matt's skills, `update-stack`, `troglodita`, the Claude Code links), `rules` (rules, steering, agents, Ponytail, Kiro permissions). A tool alone gets all pieces, a piece alone goes to all tools, both together give only those pieces for those tools: `--only claude,rules` installs only Claude Code's rules and agents. `kiro` implies `--kiro` |
 | `--kiro` | Also installs Kiro CLI when missing and configures it. Without it, Kiro is configured only if `kiro-cli` is on the `PATH` |
 | `--personal-rules` | Installs the [personal rules](#personal-and-core-rules) without asking |
 | `-y`, `--yes` | Answers yes to every question: run the remote installers, overwrite (keeping `.bak`), add a hook to an existing file, append `@RTK.md` to an existing `CLAUDE.md`, apply the uninstall. It does not include the personal rules. `ASSUME_YES=1` does the same |
@@ -79,21 +105,22 @@ It stays: the CLIs and RTK (each has its own uninstall in its docs), Matt's skil
 
 `CLAUDE_HOME` (default `$CLAUDE_CONFIG_DIR`, else `~/.claude`), `KIRO_HOME` (Kiro's own variable, default `~/.kiro`; [settings](https://kiro.dev/docs/reference/settings/)), `CURSOR_HOME` and `AGENTS_HOME` point the script at other folders. `DRY_RUN=1` is `--dry-run`.
 
-Self-check (syntax, shellcheck if installed, and the install and uninstall logic against temp dirs, with `curl` and `npx` stubbed out): `./check.sh`.
+Self-check (syntax, shellcheck if installed, and the install and uninstall logic against temp dirs, with `curl`, `npx`, `uv` and `pipx` stubbed out): `./check.sh`.
 
 ## What's in it
 
-| Piece | What it does | Source |
+| Piece | What it does | Comes from |
 |---|---|---|
 | [Cursor CLI](https://cursor.com/docs/cli/overview) (`agent`), [Claude Code](https://code.claude.com/docs/en/overview) (`claude`), [Kiro CLI](https://kiro.dev/docs/cli/) (`kiro-cli`, optional) | The agents | Official installers |
 | [RTK](https://github.com/rtk-ai/rtk) (Rust Token Killer) | Hook that rewrites shell commands to cut tokens, plus the instructions that explain it | [`cursor/hooks.json`](cursor/hooks.json), [`claude-code/RTK.md`](claude-code/RTK.md) (imported by [`CLAUDE.md`](claude-code/CLAUDE.md); Kiro's `rtk.md` is made from it), [`kiro/hooks/rtk.json`](kiro/hooks/rtk.json) |
-| [Matt Pocock's skills](https://github.com/mattpocock/skills) | On-demand procedures such as `/ask-matt`, `/tdd`, `/grill-me`. Installed by their own installer, not copied here; Kiro reads `~/.agents/skills/` itself | Upstream |
+| [Matt Pocock's skills](https://github.com/mattpocock/skills) | On-demand procedures such as `/ask-matt`, `/tdd`, `/grill-me`. Installed by their own installer, not copied here; Kiro reads `~/.agents/skills/` itself | Third-party project |
 | `ponytail` (core) | Lazy senior dev mode: smallest complete change | Fetched from [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), pinned to a commit in `install.sh` |
 | `workflow-preferences` (core) | Which model runs the main session and each subagent role, and the Git conventions. In Cursor the roles exist only in this rule: Cursor CLI reads declared agents (`.cursor/agents/`) at project level only | [Cursor](cursor/rules/workflow-preferences.mdc), [Claude Code](claude-code/rules/workflow-preferences.md), [Kiro](kiro/steering/workflow-preferences.md) |
 | [Claude Code subagents](claude-code/agents/) | `executor` (Haiku), `researcher` and `reviewer` (Sonnet; read-only by instruction: they have a shell to run read commands), `implementer` (Opus), `especialista` (Fable, second opinion before a high-stakes decision) ([sub-agents](https://code.claude.com/docs/en/sub-agents)) | `claude-code/agents/` |
 | [Kiro custom agents](kiro/agents/) | The same five roles, with Kiro model ids ([custom agents](https://kiro.dev/docs/custom-agents/)) | `kiro/agents/` |
 | [Kiro permissions](kiro/settings/permissions.yaml) | Allows the rtk forms of read-only git commands and starting the five sub-agents without a prompt ([permissions](https://kiro.dev/docs/permissions/)) | `kiro/settings/` |
 | [`update-stack`](cursor/skills/update-stack/SKILL.md) | `/update-stack`: syncs this repo and Ponytail into `~/.cursor/`, `~/.claude/`, `~/.kiro/` and `~/.agents/`, diff first, and checks for newer pins (see [Update](#update)) | `cursor/skills/` |
+| [`new-docs-repo`](cursor/skills/new-docs-repo/SKILL.md), [`update-docs-repo`](cursor/skills/update-docs-repo/SKILL.md), [`release-template`](cursor/skills/release-template/SKILL.md) | Create a docs repo or Template repo, bring it up to its parent repo's latest tag (or list what is inherited, with `status`), and release a template version. See [Docs repos](#docs-repos) | `cursor/skills/` |
 | [`troglodita`](cursor/skills/troglodita/SKILL.md) | Compressed pt-BR replies (telegraphic diagnoses, imperative actions) while the mode is on; text that leaves the chat only when asked. The personal rule `pt-br` turns it on for chat replies. A personal version of [leninejunior/troglodita](https://github.com/leninejunior/troglodita) | `cursor/skills/` |
 | Personal rules | See below | `cursor/rules/` |
 
@@ -129,7 +156,25 @@ The model slugs in the workflow preferences and agent files are my choices for m
 ### Claude Code
 
 - Matt's `code-review` has the same name as Claude Code's built-in skill: with the link, `/code-review` is Matt's.
-- Claude Code reads `CLAUDE.md`, not `AGENTS.md`. In a repo that only has `AGENTS.md`, add a `CLAUDE.md` with one line: `@AGENTS.md`.
+- Since v2.1.277 Claude Code reads a repo's `AGENTS.md` by itself when there is no `CLAUDE.md` (or `CLAUDE.local.md`) in the folder or above it; with one, import it there with a line `@AGENTS.md` ([memory](https://code.claude.com/docs/en/memory#agents-md)).
+- Rules and `CLAUDE.md` are context, not enforcement ([memory](https://code.claude.com/docs/en/memory)). To have Claude Code ask before an action that leaves the machine, add `permissions.ask` rules to your own `~/.claude/settings.json` ([permissions](https://code.claude.com/docs/en/permissions)). An example, not installed: an MCP rule is `mcp__<server>__<tool>`, so the names depend on how each server is named on your machine (`/mcp` lists them; claude.ai connectors show as `mcp__claude_ai_<server>__<tool>`).
+
+  ```json
+  {
+    "permissions": {
+      "ask": [
+        "mcp__slack__slack_send_message",
+        "mcp__slack__slack_schedule_message",
+        "mcp__gmail__send_email",
+        "mcp__gmail__reply_to_email",
+        "mcp__gmail__forward_email",
+        "mcp__sendpulse__execute",
+        "mcp__jira__create_issue",
+        "Bash(rm *)"
+      ]
+    }
+  }
+  ```
 - The Claude Code rule assumes the main session runs Opus: `"model": "opus"` in `~/.claude/settings.json`, or `/model opus`. The script does not set it.
 
 ### Kiro
@@ -145,17 +190,47 @@ The model slugs in the workflow preferences and agent files are my choices for m
 | Piece | Version | Where it is set |
 |---|---|---|
 | Ponytail | Fixed: commit `2a1fe84` | `PONYTAIL_URL` in `install.sh` |
+| copier | Fixed: `9.19.1`, the version the [prototype](docs/adr/0001-docs-tree-with-copier.md) validated, so every machine writes the same answers file and merges updates the same way; bump it in all three places at once | `COPIER_PIN` in `install.sh`, `_min_copier_version` in both `copier.yml` |
 | skills CLI | Fixed: `skills@1.9.0` | `install.sh`, `/update-stack` |
 | Matt's skills | Latest of [mattpocock/skills](https://github.com/mattpocock/skills) at install time | `/update-stack` updates them after a diff |
-| RTK | Latest: the installer from the `master` branch (see [Quick start](#quick-start)) | upstream |
-| Cursor CLI, Claude Code, Kiro CLI | Latest from each official installer; they update themselves | upstream |
+| RTK | Latest: the installer from the `master` branch (see [Quick start](#quick-start)) | third-party project |
+| Cursor CLI, Claude Code, Kiro CLI | Latest from each official installer; they update themselves | third-party project |
 | This repo's files | The checkout you run | `git pull` |
 
 `/update-stack` reports newer Ponytail commits and `skills` versions and proposes the bump.
 
-## Docs repo template
+## Docs repos
 
-[`templates/docs-repo/`](templates/docs-repo/) is a template for a team documentation repo (glossary, ADRs, patterns, runbooks and the agent instructions that go with them). Copy it to start a new docs repo; its own README explains how to fill it in. `install.sh` does not touch it.
+This repo is the root of a tree of documentation repos ([terms](GLOSSARY.md#docs-repos), [decision](docs/adr/0001-docs-tree-with-copier.md)). [`templates/docs-repo/`](templates/docs-repo/) is the docs template (glossary, ADRs, patterns, runbooks and the agent instructions, in pt-BR), and the root [`copier.yml`](copier.yml) makes it a [copier](https://copier.readthedocs.io) template that asks the kind of repo, its name, purpose, Document language and the optional pieces to leave out:
+
+- **Template repo** (`kind: template`): only the template, the parent repo of other repos (one per organization, say). It may add an Org layer, and has its own `copier.yml`.
+- **Docs repo** (`kind: docs`): a team's, project's or person's documents.
+
+Each generated repo has a `LINEAGE.md` (its parent repo, kind, Document language, and the `Never promote` list), the copier answers file as the source of truth, this stack under `bootstrap/cursor/`, `bootstrap/claude-code/` and `bootstrap/kiro/`, and `install.sh` at its root: `bash install.sh` there installs the stack plus the Org and Team layers (the copy is not executable).
+
+| To | How |
+|---|---|
+| Create | `/new-docs-repo` in an agent session (Child repo of a template, or Sibling of a repo). By hand: `copier copy --trust https://github.com/brunoAge/ai-stack.git <folder>` (it asks each question; `--defaults` with `-d key=value` answers them up front), then `git init` and the first commit as the pure copy, named after the `_commit` in the answers file. The first commit is the pure copy because it is the base of every later 3-way merge: the team's edits are what changed since the parent repo's own bytes. `--trust` because the template runs its `_migrations` code on your machine ([unsafe features](https://copier.readthedocs.io/en/stable/configuring/#unsafe)): give it only to ai-stack and Template repos born from it. The parent repo needs a release tag (`vX.Y.Z`): copier copies from the latest tag and updates move tag to tag, so without one there is no stable base for the 3-way merge. ai-stack's first tag, `v1.0.0`, comes from `/release-template`. Without a tag copier still copies, from whatever the default branch holds, and records a bare commit; once the parent repo tags an older commit, `copier update` refuses to go there ("Downgrades are not supported") until a newer tag exists. So `/new-docs-repo` refuses an untagged parent repo. |
+| Update | `/update-docs-repo` in the repo: clean tree, `copier update` to the parent repo's latest tag, conflicts (`<<<<<<<`, `*.rej`) resolved with the owner, commit after the ok. `status` lists each file as inherited, Override or team |
+| Promote | A pull request in the parent repo, made generic and checked first with `nao_sobe.py --lineage <repo>/LINEAGE.md main..HEAD`, run in the parent repo's clone: `python3 bootstrap/scripts/nao_sobe.py` in a Template repo, `python3 templates/docs-repo/bootstrap/scripts/nao_sobe.py` in ai-stack. Into ai-stack it is still a pull request here, but its content is the generic idea rewritten by the owner, not a copied diff: ai-stack is public, and what fits one team rarely fits everyone |
+| Release | `/release-template` in a Template repo or here: tests, the rename check (`sem_migracao.py`: a renamed or removed file needs a `_migrations` entry), [`CHANGELOG.md`](CHANGELOG.md), then the `vX.Y.Z` tag |
+
+Checks of the template: `python3 -m unittest discover -s templates/docs-repo/bootstrap/scripts`. Later work: [`TODO.md`](TODO.md).
+
+## Windows (PowerShell)
+
+Steps for an agent in Cursor on native Windows to follow, one at a time, in PowerShell. `install.sh` needs bash, so on Windows the agent copies the files instead; nothing is linked. `~` below is `%USERPROFILE%` (`$env:USERPROFILE`). Each piece is marked **Windows: not reported yet** until someone reports it working; report back what failed.
+
+1. **Git**: [Git for Windows](https://git-scm.com/downloads/win). Windows: not reported yet.
+2. **Cursor CLI**: `irm 'https://cursor.com/install?win32=true' | iex`, then `agent --version` ([installation](https://cursor.com/docs/cli/installation)). Windows: not reported yet.
+3. **Claude Code** (optional): `irm https://claude.ai/install.ps1 | iex`, then `claude --version` ([setup](https://code.claude.com/docs/en/setup)). Git for Windows gives it Git Bash for its Bash tool; without it, it uses PowerShell. Windows: not reported yet.
+4. **Kiro CLI** (optional): the official docs list Windows 11 (PowerShell) as supported ([installation](https://kiro.dev/docs/getting-started/installation/), [CLI 2.0](https://kiro.dev/changelog/cli/2-0/)); take the PowerShell command from the installation page. Windows: not reported yet.
+5. **Rules**: copy `cursor\rules\workflow-preferences.mdc` to `~\.cursor\rules\`; for Claude Code, copy each `cursor\rules\*.mdc` except the Cursor-only ones (`CURSOR_ONLY` in `install.sh`) to `~\.claude\rules\<name>.md`, and `claude-code\rules\*`, `claude-code\agents\*` to `~\.claude\rules\`, `~\.claude\agents\`. Personal rules (`PERSONAL_RULES`) only if the user asks. Ponytail: download the pinned `PONYTAIL_URL` with `Invoke-WebRequest` and save it as `ponytail.mdc` (Cursor) and `ponytail.md` (Claude Code). Windows: not reported yet.
+6. **Skills**: copy each `cursor\skills\<name>\` folder to `~\.agents\skills\<name>\` and, for Claude Code, also to `~\.claude\skills\<name>\` (a copy, not a link). Matt Pocock's skills, with [Node.js](https://nodejs.org/): `npx --yes skills@1.9.0 add mattpocock/skills -g -a cursor -y`. Windows: not reported yet.
+7. **RTK**: skip it and its hooks (no Windows step here yet). Windows: not reported yet.
+8. **copier** (for docs repos): [uv](https://docs.astral.sh/uv/getting-started/installation/) (`powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`), then `uv tool install copier==9.19.1`. copier clones ai-stack, whose template links the stack folders with symlinks: turn on Windows Developer Mode and run `git config --global core.symlinks true` first, or create the repo in WSL. Then `/new-docs-repo` as on Linux; in a generated repo the stack is under `bootstrap\`, and step 5 and 6 copy from there. Windows: not reported yet.
+
+Copied files are not in the manifest: update them with the same steps, and remove them by hand.
 
 ## Credits and licenses
 

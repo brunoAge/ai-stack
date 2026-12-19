@@ -2,6 +2,8 @@
 
 Repo `<nome do repo>`. Fonte em git. Destino da Publicação (recorte do Vigente, não o original): `<destino da Publicação>`.
 
+Premissa: muita gente usa estes repos para aprender e estudar. Toda decisão e convenção diz por que existe, com a fonte quando houver, e o repo explica a própria estrutura ([`patterns/agentes.md`, Porquê de cada decisão](patterns/agentes.md#porquê-de-cada-decisão)).
+
 O agente começa pelo [`AGENTS.md`](AGENTS.md) ([quem o lê sozinho](patterns/documentacao.md#layout)). Glossário: [`CONTEXT.md`](CONTEXT.md).
 
 O obrigatório é o [Caminho mínimo](AGENTS.md#caminho-mínimo): prateleira e molde, os índices, `--check`, `--placeholders` e o commit. Opcionais, que o time liga ou deixa de lado: Revisão cega e Ensaio, skills do Matt Pocock, grafo no Obsidian, Publicação e incidente ([`patterns/incidente.md`](patterns/incidente.md)).
@@ -21,14 +23,17 @@ O obrigatório é o [Caminho mínimo](AGENTS.md#caminho-mínimo): prateleira e m
 
 Apague esta seção (de `MODELO_INI` a `MODELO_FIM`) depois do primeiro commit.
 
-1. Este modelo vem da pasta `templates/docs-repo` do repo [ai-stack](https://github.com/brunoAge/ai-stack), a origem dele; depois da cópia, o repo novo não depende do ai-stack. Clone o ai-stack, ou baixe o ZIP (**Code** → **Download ZIP**, [como](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)) e descompacte. Depois copie a pasta para o repo novo com `cp -a`, que leva os arquivos ocultos (`.gitignore`, `.gitattributes`, `.gitkeep`):
+1. Este modelo nasce com o [copier](https://copier.readthedocs.io) a partir do Parent repo (o [ai-stack](https://github.com/brunoAge/ai-stack) ou um Template repo que nasceu dele), de preferência pela skill `new-docs-repo`. O repo novo guarda o Parent repo no `LINEAGE.md` e recebe as atualizações pela `update-docs-repo`; o que é do time não muda, e nada dele sai do repo sem Promotion. À mão, com o copier 9.19.1 (o `install.sh` do Parent repo o instala):
 
    ```zsh
-   git clone https://github.com/brunoAge/ai-stack.git ~/git/ai-stack   # ou use a pasta do ZIP
-   mkdir -p ~/git/<nome do repo>
-   cp -a ~/git/ai-stack/templates/docs-repo/. ~/git/<nome do repo>/
-   cd ~/git/<nome do repo> && git init
+   copier copy --trust <Parent repo> ~/git/<nome do repo>
+   cd ~/git/<nome do repo> && git init -b main && git add -A
+   git commit -m "chore: copy <Parent repo> <_commit do arquivo de respostas>"
    ```
+
+   O `copier copy` assim faz cada pergunta; com `--defaults` e `-d chave=valor` (como a skill faz), as respostas vão de uma vez. O `--trust` deixa o modelo rodar o código das `_migrations` na máquina ([recursos inseguros](https://copier.readthedocs.io/en/stable/configuring/#unsafe)): só para o ai-stack e os Template repos que nasceram dele. O Parent repo precisa de uma tag de versão (`vX.Y.Z`): o copier copia da última tag e a atualização vai de tag em tag, então sem tag não há base estável para a mescla de três vias. A primeira tag (`v1.0.0`) vem da skill `release-template`. Sem tag o copier ainda copia, do que estiver no branch padrão, e grava um commit solto; quando o Parent repo puser a tag num commit mais antigo, o `copier update` se recusa a ir para ela ("Downgrades are not supported") até sair uma tag mais nova. Por isso a skill `new-docs-repo` recusa Parent repo sem tag.
+
+   O primeiro commit é a cópia pura porque ele é a base de toda mescla de três vias depois: a edição do time é o que mudou desde os bytes do próprio Parent repo. Ele é a cópia pura; o preenchimento (os passos abaixo) vem no seguinte. Num Template repo, pare aqui: os placeholders e esta seção ficam para os Docs repos que nascem dele.
 
 2. Troque os placeholders. Cada um aparece entre `<` e `>`. Em prosa, as crases saem junto com o placeholder (`` time `<time>` `` vira `time Infra`); em nome de repo, comando ou caminho, ficam, como código (`` Repo `<nome do repo>` `` vira ``Repo `docs-infra` ``):
 
@@ -66,16 +71,32 @@ Apague esta seção (de `MODELO_INI` a `MODELO_FIM`) depois do primeiro commit.
 
 As pastas têm nome em inglês: o **Mapa** é [`systems.md`](systems.md) (um arquivo por sistema em `systems/`), os **Casos** ficam em [`cases/`](cases/README.md), os **Padrões** em `patterns/`.
 
-- **Mapa**: [`systems.md`](systems.md), índice gerado de `systems/` (um arquivo por sistema já revisado, por seção). Snapshot, com `Verificado em`.
-- **To-do**: [`todo.md`](todo.md), índice gerado de `todo/` (um arquivo por item, com o prefixo do Documento dono).
-- **Bootstrap**: uma vez por máquina, em [`bootstrap/`](bootstrap/README.md).
-- **Padrão**: como o time trabalha, em `patterns/`.
-- **Runbook**: abre quando a atividade acontece, em [`runbooks/`](runbooks/README.md).
-- **Guia**: para quem não é do time fazer sozinho, em [`guias/`](guias/README.md).
-- **ADR**: decisões de plataforma, em [`adr/`](adr/README.md).
-- **Casos**: narrativas datadas depois da Portaria, em [`cases/`](cases/README.md) (`cases/AAAA/`). Fora da Publicação.
+Cada pasta existe para uma pergunta do [Onde gravar](AGENTS.md#onde-gravar) ter um lugar só, e cada arquivo da raiz, para uma ferramenta ou um leitor achá-lo sem procurar:
+
+- **Mapa**: [`systems.md`](systems.md), índice gerado de `systems/` (um arquivo por sistema já revisado, por seção). Snapshot, com `Verificado em`. Um arquivo por sistema para dois Documentos não brigarem pela mesma linha no merge.
+- **To-do**: [`todo.md`](todo.md), índice gerado de `todo/` (um arquivo por item, com o prefixo do Documento dono). Pelo mesmo motivo do Mapa ([`patterns/indices.md`](patterns/indices.md)).
+- **Bootstrap**: uma vez por máquina, em [`bootstrap/`](bootstrap/README.md), à parte porque se lê na instalação, não no dia a dia; os scripts do repo moram em `bootstrap/scripts/`.
+- **Padrão**: como o time trabalha, em `patterns/`, para a regra ter um dono e não se repetir em cada Runbook.
+- **Runbook**: abre quando a atividade acontece, em [`runbooks/`](runbooks/README.md), separado do Padrão porque é passo a passo, não regra.
+- **Guia**: para quem não é do time fazer sozinho, em [`guias/`](guias/README.md), à parte porque o leitor e a Publicação são outros.
+- **ADR**: decisões de plataforma, em [`adr/`](adr/README.md), para o porquê longo não inchar o Padrão.
+- **Casos**: narrativas datadas depois da Portaria, em [`cases/`](cases/README.md) (`cases/AAAA/`). Fora da Publicação. À parte porque contam o que aconteceu, não o que vale hoje.
+- **Config das skills**: `docs/agents/`, onde as skills do Matt Pocock leem o tracker, as etiquetas de triagem e onde ficam glossário e ADR; não é Documento ([`patterns/documentacao.md`](patterns/documentacao.md#layout)).
+- **Agente e glossário**: `AGENTS.md` (a primeira coisa que o agente lê) e `CONTEXT.md` (os termos), na raiz porque as ferramentas os procuram lá.
+- **Git**: `.gitignore` (tira `_scratch/` e o que não é Documento) e `.gitattributes` (mescla os índices gerados sem conflito).
+- **Linhagem**: `LINEAGE.md` e o arquivo de respostas do copier (`.copier-answers.yml`; num Template repo, `.copier-answers.org.yml`), para saber de onde o repo veio e receber atualizações ([De onde vem este repo](#de-onde-vem-este-repo)).
+- **Stack de IA**: `bootstrap/cursor/`, `bootstrap/claude-code/`, `bootstrap/kiro/` e o `install.sh` da raiz, para cada máquina do time ter as mesmas rules, subagentes e skills.
+- **Só num Template repo**: `copier.yml` (as perguntas e o que fica de fora para os repos que nascem dele), os arquivos `.tmpl` (renderizados um nível abaixo) e o `CHANGELOG.md` das versões.
 
 O Documento canônico de um sistema (README operacional, `CONTEXT.md`, ADR daquele sistema) mora no repo do sistema. Como criar cada um: [Receitas](AGENTS.md#receitas).
+
+## De onde vem este repo
+
+O `LINEAGE.md` diz o Parent repo, o tipo do repo (Template repo ou Docs repo), o Document language e o que nunca sai daqui (`Never promote`). Arquivo no mesmo caminho do Parent repo é herdado; o resto é a Team layer ([termos](CONTEXT.md#árvore-de-repos)). Atualizar: skill `update-docs-repo` (com `status`, a lista do que é herdado). Levar uma mudança para o Parent repo: Promotion, um pull request lá, conferido antes pelo `python3 bootstrap/scripts/nao_sobe.py`. A stack de IA de cada ferramenta vem em `bootstrap/cursor/`, `bootstrap/claude-code/` e `bootstrap/kiro/`; `bash install.sh`, na raiz, a instala no HOME.
+
+Por que assim: um só Parent repo para cada repo deixa a atualização num caminho só, sem dois modelos brigando pelo mesmo arquivo; o copier faz a mescla de três vias e as migrações, em vez de um script próprio; e o `LINEAGE.md` existe porque o arquivo de respostas é para o copier, não para quem lê. O raciocínio e as alternativas descartadas: [ADR 0001 do ai-stack](https://github.com/brunoAge/ai-stack/blob/main/docs/adr/0001-docs-tree-with-copier.md).
+
+**Para quem programa.** É herança simples: cada repo tem um único Parent repo. O Template repo é a classe abstrata (só modelo, nenhum Documento); o Docs repo, a classe final (ninguém herda dele). Reescrever um arquivo herdado é o Override. A interface comum, o polimorfismo, é o mesmo layout de `bootstrap/`, o mesmo `install.sh` e as mesmas skills em qualquer repo da árvore. Sobrecarga não se aplica. Onde a analogia quebra: a atualização não é automática (é como recompilar contra a versão nova do Parent repo, quando o dono quer), e o filho pode remover um arquivo herdado.
 
 ## Índice
 

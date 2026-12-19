@@ -50,6 +50,17 @@ built-in general-purpose sub-agent, which runs on the main session's model.
 Give every sub-agent the full context in its prompt (it has no access to the conversation),
 and ask for a concise conclusion rather than raw output. Review the result before acting.
 
+Every brief has five parts, because the sub-agent starts from nothing ([Anthropic, multi-agent
+research](https://www.anthropic.com/engineering/multi-agent-research-system)):
+
+1. **Goal**: the question or change, and why it matters.
+2. **Output**: a concise conclusion with its evidence; when the output is long, write it to a file
+   and return only the path.
+3. **Tools and sources**: where to look and with what (repos, docs, commands, URLs).
+4. **Limits**: scope, what not to touch, when to stop.
+5. **Effort**: scale it to the task. A simple fact: one sub-agent, a few calls. A comparison: 2 to
+   4 in parallel. Broad research: more, each with a distinct slice.
+
 At the end of a phase (plan agreed, feature done, review finished), `/compact` or start a
 fresh session before the next phase.
 

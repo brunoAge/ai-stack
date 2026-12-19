@@ -1,0 +1,61 @@
+# Template repo: the copier template of the Docs repos born from it
+# (`copier copy --trust <this repo> <new repo>`). It came from the parent repo (see LINEAGE.md);
+# Template updates merge into it like any Inherited file. Why copier: ai-stack's docs/adr/0001
+# (https://github.com/brunoAge/ai-stack/blob/main/docs/adr/0001-docs-tree-with-copier.md).
+# One pinned version in the whole tree (the one the prototype validated), so the answers file and
+# the update merge behave the same on every machine.
+_min_copier_version: "9.19.1"
+# .tmpl, not copier's default .jinja: ai-stack rendered the .jinja files when this repo was born,
+# and the .tmpl ones waited for this level. The rest is copied as it is, so <placeholders> survive.
+_templates_suffix: .tmpl
+_answers_file: .copier-answers.yml
+_exclude:
+  - ".git"
+  - "~*"
+  - "*.py[co]"
+  - "__pycache__"
+  - ".DS_Store"
+  # This repo's own: its questions, its answers from ai-stack, its versions, its release skill.
+  # A Docs repo born here is never a parent repo, so it needs none of them.
+  - "copier.yml"
+  - ".copier-answers.org.yml"
+  - "CHANGELOG.md"
+  - "bootstrap/cursor/skills/release-template"
+  # Org layer: one choice in `drop` and one line here per piece a team may leave out.
+  # A piece every team must keep gets neither.
+  - "{% if 'kiro' in drop %}bootstrap/kiro{% endif %}"
+  - "{% if 'troglodita' in drop %}bootstrap/cursor/skills/troglodita{% endif %}"
+
+project_name:
+  type: str
+  help: "Repo name (e.g. docs-infra)"
+  validator: "{% if not project_name.strip() %}Required{% endif %}"
+
+purpose:
+  type: str
+  help: "One sentence: what the repo is for"
+  validator: "{% if not purpose.strip() %}Required{% endif %}"
+
+language:
+  type: str
+  help: "Document language: the language the agent writes this repo's documents in (pt-BR, en, es...)"
+  default: pt-BR
+  validator: "{% if not language.strip() %}Required{% endif %}"
+
+drop:
+  type: str
+  help: "Optional pieces to leave out (space to toggle; none is fine)"
+  multiselect: true
+  choices:
+    Kiro CLI files (bootstrap/kiro): kiro
+    troglodita skill (compressed pt-BR replies): troglodita
+  default: []
+
+# A file renamed or removed in this repo needs an entry here, or
+# bootstrap/scripts/sem_migracao.py fails the release: without it the child keeps the old file next
+# to the new one. Python, so it runs on Windows (https://copier.readthedocs.io/en/stable/configuring/#migrations):
+#   - version: v1.1.0
+#     when: "{{ _stage == 'before' }}"
+#     command: ["{{ _copier_python }}", "-c", "import os, subprocess; p = 'patterns/a.md'; os.path.exists(p) and subprocess.run(['git', 'mv', p, 'patterns/b.md'], check=True)"]
+# `git mv`, not a plain move: copier merges the team's edits into the renamed file only when git sees the rename.
+_migrations: []

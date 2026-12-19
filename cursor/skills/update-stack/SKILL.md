@@ -10,7 +10,7 @@ Run when the user asks for `/update-stack`. Fetch, show the diff and stop. Write
 
 Folders: as `install.sh` reads them, `$CURSOR_HOME` (default `~/.cursor/`), `$CLAUDE_HOME` (default `$CLAUDE_CONFIG_DIR`, else `~/.claude/`), `$KIRO_HOME` (default `~/.kiro/`) and `$AGENTS_HOME` (default `~/.agents/`); every `~/.cursor/`, `~/.claude/`, `~/.kiro/` and `~/.agents/` below means that folder. Tools: Cursor, Claude Code or Kiro if its folder exists. Targets of a missing tool stay out of the report.
 
-Repo: the open workspace has `install.sh` and `cursor/rules/workflow-preferences.mdc`. If it does not, ask the user for the path of their `ai-stack` checkout. Without a repo, skip the repo part of the report; Matt and Ponytail still run.
+Repo: the open workspace has `install.sh` and `cursor/rules/workflow-preferences.mdc`, or is a repo born from ai-stack (docs repo or Template repo), with `install.sh` at its root and every repo path below under `bootstrap/`. If it does not, ask the user for the path of their `ai-stack` checkout. Without a repo, skip the repo part of the report; Matt and Ponytail still run.
 
 ## 1. Fetch
 

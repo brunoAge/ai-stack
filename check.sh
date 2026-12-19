@@ -20,7 +20,7 @@ WORK="$SCRATCH/work"
 mkdir -p "$CURSOR_HOME" "$AGENTS_HOME" "$CLAUDE_HOME" "$KIRO_HOME" "$WORK" "$SCRATCH/bin"
 export CURSOR_HOME AGENTS_HOME CLAUDE_HOME KIRO_HOME
 # A download would fail loudly and leave a trace.
-for stub in curl npx; do
+for stub in curl npx uv pipx; do
   printf '#!/bin/sh\necho "%s $*" >>"%s/downloads"\nexit 1\n' "$stub" "$SCRATCH" >"$SCRATCH/bin/$stub"
   chmod +x "$SCRATCH/bin/$stub"
 done
@@ -426,6 +426,7 @@ if HOME="$SCRATCH/home" CLAUDE_HOME="$SCRATCH/f1" PATH="$SCRATCH/bin:/usr/bin:/b
 grep -q 'WARN: curl -fsSL https://claude.ai/install.sh | bash failed, continuing' "$SCRATCH/out"
 grep -q 'WARN: npx skills@1.9.0 add mattpocock/skills failed, continuing' "$SCRATCH/out"
 grep -q 'WARN: these steps failed: curl -fsSL https://claude.ai/install.sh | bash, curl .*rtk.*, npx .*, fetching' "$SCRATCH/out"
+grep -q "WARN: uv tool install copier==$COPIER_PIN failed, continuing" "$SCRATCH/out"
 cmp -s "$REPO/claude-code/agents/executor.md" "$SCRATCH/f1/agents/executor.md"
 rm -r "$SCRATCH/f1" "$SCRATCH/downloads"
 
@@ -494,5 +495,30 @@ before="$(snapshot "$SCRATCH/ah")"
 )
 [[ $(snapshot "$SCRATCH/ah") == "$before" ]]
 rm -r "${SCRATCH:?}/a" "${SCRATCH:?}/ah"
+
+# A repo born from this one has the tool folders under bootstrap/ and install.sh at its root. The
+# manifest notes each file's repo; installing from the other one lists what it would replace and,
+# with no terminal, changes nothing.
+mkdir -p "$SCRATCH/g/bootstrap" && cp -a "$REPO/cursor" "$REPO/claude-code" "$REPO/kiro" "$SCRATCH/g/bootstrap/" && cp "$REPO/install.sh" "$SCRATCH/g/"
+echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
+(
+  export CURSOR_HOME="$SCRATCH/gh/cursor" CLAUDE_HOME="$SCRATCH/gh/claude" KIRO_HOME="$SCRATCH/gh/kiro" AGENTS_HOME="$SCRATCH/gh/agents" PATH="$SCRATCH/pbin:$PATH" # pbin: the fake Ponytail curl
+  out="$(bash "$SCRATCH/g/install.sh" --dry-run --only claude,rules </dev/null 2>&1)"
+  grep -q "would install $CLAUDE_HOME/agents/executor.md" <<<"$out"
+  bash "$REPO/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1
+  grep -qxF "from $CLAUDE_HOME/agents/executor.md"$'\t'"$REPO" "$AGENTS_HOME/$MANIFEST"
+  mid="$(snapshot "$SCRATCH/gh")"
+  out="$(bash "$SCRATCH/g/install.sh" --only claude,rules </dev/null 2>&1)"
+  grep -qF "      $CLAUDE_HOME/agents/executor.md (from $REPO)" <<<"$out"
+  if grep -q "reviewer.md (from" <<<"$out"; then false; fi # identical: not listed
+  grep -q "nothing changed: run install.sh from $REPO" <<<"$out"
+  [[ $(snapshot "$SCRATCH/gh") == "$mid" ]]
+  bash "$SCRATCH/g/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1
+  [[ $(tail -1 "$CLAUDE_HOME/agents/executor.md") == team ]]
+  grep -qxF "from $CLAUDE_HOME/agents/executor.md"$'\t'"$SCRATCH/g" "$AGENTS_HOME/$MANIFEST"
+  bash "$SCRATCH/g/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
+  [[ ! -s $AGENTS_HOME/$MANIFEST ]]
+)
+rm -r "${SCRATCH:?}/g" "${SCRATCH:?}/gh"
 
 echo "check.sh: OK"

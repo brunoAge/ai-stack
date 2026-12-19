@@ -2,6 +2,8 @@
 
 Resumo em português. Opções, lista de peças, notas, pins, créditos e links ficam no [README](README.md) (em inglês); os termos, no [glossário](GLOSSARY.md).
 
+Premissa deste repo e de todo repo que nasce dele: muita gente usa estes repos para aprender e estudar, então cada decisão e convenção diz por que existe, com a fonte quando houver, e cada repo explica a própria estrutura. O raciocínio longo fica nos [ADRs](docs/adr/). Por que existe cada pasta e arquivo da raiz deste repo: [Repo layout](README.md#repo-layout), no README.
+
 O `./install.sh` põe rules, subagentes, skills e um hook do RTK (Rust Token Killer) em `~/.cursor/`, `~/.claude/` e, com Kiro, `~/.kiro/` (as skills em `~/.agents/skills/`), e instala as CLIs dos agentes que faltam: Cursor CLI, Claude Code e, com `--kiro`, Kiro CLI (sem a flag, o Kiro só é configurado se o `kiro-cli` já estiver no PATH).
 
 As rules pessoais (`abbreviaturas`, `pt-br`, `horarios`, `shell-zsh`, `sudo-pkexec`, `model-budget`; a lista é `PERSONAL_RULES` no `install.sh`) são hábitos meus e só entram com `--personal-rules` ou com um sim à pergunta do install.
@@ -51,3 +53,15 @@ Upgrade de versão sem manifesto: o primeiro install lista os arquivos e links d
 ## Fluxo dos agentes
 
 Em cada ferramenta, a `workflow-preferences` faz da sessão principal o despachante: ela planeja, decide, delega e revisa. Trabalho volumoso vai para os papéis `executor` (mecânico), `researcher` e `reviewer` (só leitura por instrução; têm shell para comandos de leitura), `implementer` (julgamento a cada passo) e, no Claude Code e no Kiro, `especialista` (segunda opinião antes de decisão crítica; no Cursor, `advisor`). Os modelos de cada papel estão nas rules: [Cursor](cursor/rules/workflow-preferences.mdc), [Claude Code](claude-code/rules/workflow-preferences.md), [Kiro](kiro/steering/workflow-preferences.md).
+
+## Repos de docs
+
+Este repo é a raiz de uma árvore de repos de documentação (termos no [glossário](GLOSSARY.md#docs-repos)). O `copier copy` a partir daqui cria um Template repo (só o modelo, Parent repo de outros, como um por empresa) ou um Docs repo (os documentos de um time, projeto ou pessoa), perguntando nome, propósito, Document language (pt-BR, en, es...) e as peças opcionais a deixar de fora. Cada repo gerado traz o `LINEAGE.md` (de onde nasceu e o que nunca sai dele), esta stack em `bootstrap/` e o `install.sh` na raiz (`bash install.sh`). As skills: `/new-docs-repo` cria, `/update-docs-repo` atualiza até a última tag do Parent repo (`status` lista o que é herdado), `/release-template` lança versão de um modelo. Promotion é um pull request no Parent repo, conferido antes pelo `nao_sobe.py`. Detalhes na seção [Docs repos](README.md#docs-repos) do README.
+
+## Windows
+
+No Windows nativo não há `install.sh`: a seção [Windows (PowerShell)](README.md#windows-powershell) do README dá o passo a passo para o agente do Cursor seguir, copiando os arquivos em vez de linkar. Nenhuma peça tem relato no Windows ainda.
+
+## Claude Code e AGENTS.md
+
+Desde a v2.1.277, o Claude Code lê o `AGENTS.md` do repo sozinho quando não há `CLAUDE.md`; com `CLAUDE.md`, importe-o com a linha `@AGENTS.md` ([memória](https://code.claude.com/docs/en/memory#agents-md)).

@@ -6,7 +6,7 @@ A personal AI coding stack (the repo owner's): the repo defines it, and each com
 
 **Repo**:
 The definition of the stack.
-_Avoid_: machine, the other PC
+_Avoid_: machine, the other PC, docs repo
 
 **Machine**:
 One computer's installed copy of the stack.
@@ -88,3 +88,61 @@ The version of a file before the install first overwrote it, kept next to it as 
 
 **Dry run**:
 `install.sh --dry-run`: prints every step the install or uninstall would take, with diffs, and writes and downloads nothing.
+
+## Docs repos
+
+**Base stack**:
+The **Stack** this **Repo** defines for anyone: the tools' rules, subagents, skills and hooks, before any **Org layer** or **Team layer**.
+_Avoid_: core stack, our stack
+
+**Team layer**:
+What one **Docs repo** adds on top of the **Base stack** and any **Org layer** for its team: its own rules, subagents, skills and onboarding guide, kept as full copies so the team never depends on its **Parent repo**. A file is in the **Team layer** when its **Parent repo** has no file at that path.
+_Avoid_: company stack, overlay
+
+**Docs template**:
+The blank structure of a **Docs repo** that this **Repo** keeps in `templates/docs-repo/`, with an empty place for a **Team layer**. A piece of the **Stack**.
+_Avoid_: base repo, skeleton
+
+**Template repo**:
+A repository that keeps only a **Docs template**, with no documents, as the **Parent repo** of other **Docs repos**, often one per organization. It may hold an **Org layer**.
+_Avoid_: middle repo, hub
+
+**Org layer**:
+What a **Template repo** adds on top of the **Base stack** for every **Docs repo** born from it: the tools and rules the whole organization uses, on by default, which a team may remove when its **Docs repo** is born.
+_Avoid_: company stack, shared layer
+
+**Docs repo**:
+A repository born from the **Docs template** that holds one team's, project's or person's documents, and may hold a **Team layer**. It is never the **Parent repo** of another **Docs repo**.
+_Avoid_: vault
+
+**Sibling**:
+A **Docs repo** born with the same **Parent repo** as another and a one-time copy of its **Team layer**. Siblings never update each other; when several want the same changes, they get a **Template repo** of their own.
+_Avoid_: clone, fork
+
+**Parent repo**:
+The repository and commit a **Docs repo** or **Template repo** came from or was last updated to, recorded in the repo itself (the copier answers file is the source of truth; `LINEAGE.md` repeats it for people): this **Repo**, or a **Template repo**. Each has exactly one. Always "parent repo", never "parent" alone, which in git means a commit.
+_Avoid_: origin, upstream, source
+
+**Child repo**:
+A repo whose **Parent repo** is the one in question: a **Template repo** or **Docs repo** born from this **Repo**, or a **Docs repo** born from a **Template repo**. The plain word stays because "child of which template" reads naturally; it always pairs with **Parent repo**.
+_Avoid_: downstream, fork
+
+**Inherited file**:
+A file of a **Docs repo** or **Template repo** that exists at the same path in its **Parent repo**, changed by the team or not (a changed one is an **Override**). **Template updates** keep it in step.
+_Avoid_: base file, upstream file
+
+**Override**:
+An **Inherited file** the team rewrote for itself. From then on **Template updates** merge the parent's changes into it and stop for the owner only where both changed the same lines.
+_Avoid_: owned by team, fork, customization
+
+**Template update**:
+Bringing into a **Docs repo** or **Template repo** what changed in its **Parent repo** since the recorded commit (up to the parent repo's latest tag), only in the files that came from it, after a diff and the owner's ok. It only moves down.
+_Avoid_: sync, pull
+
+**Promotion**:
+Taking a change made in one **Docs repo** or **Template repo** back into its **Parent repo** as a pull request there, made generic and checked first against the names the repo says must never leave it (`Never promote` in its `LINEAGE.md`). It moves one level at a time, and it is the only way a change reaches another **Docs repo**.
+_Avoid_: backport, upstreaming
+
+**Document language**:
+The language the agent writes a **Docs repo**'s documents in, asked when the repo is born and recorded with its answers (`language`; `Document language` in `LINEAGE.md`): any, such as `pt-BR`, `en` or `es`. Apart from the language of the **Docs template** itself (that of its **Template repo**, pt-BR here) and of the chat (each person's rule).
+_Avoid_: repo language, locale

@@ -1,0 +1,43 @@
+---
+name: update-docs-repo
+description: Brings a docs repo or Template repo up to its parent repo's latest tag with copier (a Template update; it only moves down), or with `status` lists each file as inherited, override or team. Use when the user asks to update a docs repo from its template, or which files are inherited.
+---
+
+# Update docs repo
+
+Run in the root of the repo to update. Answers file: `.copier-answers.org.yml` in a Template repo, `.copier-answers.yml` in a Docs repo; `_src_path` is the parent repo, `_commit` the version it is at. `--trust` only when the parent repo is ai-stack or a Template repo born from it. Nothing here commits without the owner's ok, and nothing pushes.
+
+## Mode `status`
+
+1. Render the parent repo at the recorded version into a temp folder:
+
+   ```bash
+   copier copy --trust --defaults --vcs-ref <_commit> --data-file <answers file> <_src_path> <temp>
+   ```
+
+2. Compare every file outside `.git/` (`git diff --no-index --name-status <temp> .` lists the changed and the missing ones). Each file is one of:
+   - **inherited, same**: at the same path in `<temp>`, same bytes;
+   - **inherited, changed** (an Override): at the same path, different bytes;
+   - **inherited, removed by the team**: in `<temp>` only;
+   - **team** (Team layer): no file at that path in `<temp>`.
+3. Report the counts and the lists (the "same" list only as a count). Delete the temp folder.
+
+Done when every file of the repo is in exactly one list.
+
+## Mode update (default)
+
+1. `git status --porcelain` is empty. Otherwise stop: copier refuses a dirty tree, and the owner commits or stashes first.
+2. Run (Template repo: add `--answers-file .copier-answers.org.yml`):
+
+   ```bash
+   copier update --trust --defaults
+   ```
+
+   It goes to the parent repo's latest `v*` tag (a released version, never a half-done branch) and runs its `_migrations`. Exit 0 does not mean no conflict: copier writes the conflict into the file and still succeeds ([updating](https://copier.readthedocs.io/en/stable/updating/)).
+3. Conflicts: `git grep -n '^<<<<<<< '` and any `*.rej` in `git status --porcelain`. Each one is a place where the team and the parent repo changed the same lines of an Override: show both sides and resolve with the owner, keeping the team's intent. A file a migration renamed shows the team's edits as the `before updating` side of a conflict: keep them. Done when neither search finds anything.
+4. Show `git diff --stat` and the diff, with the old and new `_commit`. Commit only after the owner's ok: `chore: update from <parent repo> <old> to <new>`.
+5. Template repo: its Docs repos get the change only after its own `release-template` and their own update.
+
+A file the team removed may come back when the parent repo changed it: ask the owner, remove it again if they say so, and note it in the commit.
+
+Done when the commit exists, or the owner said no and `git status` shows the uncommitted update for them to decide.

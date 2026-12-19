@@ -22,7 +22,18 @@ Each role is a `Task` subagent (`subagent_type: generalPurpose`) with the model 
 | `implementer` | Execution that needs judgment at every step, in its own window. | `grok-4.7`, effort high, Fast on |
 | `advisor` | Read-only second opinion when the approach is not chosen yet and undo is expensive, including an irreversible change. | `claude-opus-5-5-medium` (third-party call) |
 
-Give every subagent the full context in its prompt (it has no access to the chat) and ask for a concise conclusion. Review the result before acting. At the end of a phase, compact or start a fresh chat.
+Give every subagent the full context in its prompt (it has no access to the chat). Review the result before acting. At the end of a phase, compact or start a fresh chat.
+
+Every brief has five parts, because the subagent starts from nothing ([Anthropic, multi-agent
+research](https://www.anthropic.com/engineering/multi-agent-research-system)):
+
+1. **Goal**: the question or change, and why it matters.
+2. **Output**: a concise conclusion with its evidence; when the output is long, write it to a file
+   and return only the path.
+3. **Tools and sources**: where to look and with what (repos, docs, commands, URLs).
+4. **Limits**: scope, what not to touch, when to stop.
+5. **Effort**: scale it to the task. A simple fact: one subagent, a few calls. A comparison: 2 to
+   4 in parallel. Broad research: more, each with a distinct slice.
 
 # Third-party calls
 

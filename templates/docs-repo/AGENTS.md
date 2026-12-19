@@ -1,8 +1,24 @@
 ## Documentação
 
+Premissa: muita gente usa estes repos para aprender e estudar. Toda decisão e convenção diz por que existe, com a fonte quando houver, e o repo explica a própria estrutura ([`patterns/agentes.md`, Porquê de cada decisão](patterns/agentes.md#porquê-de-cada-decisão)).
+
 Antes de tudo, na raiz: `python3 bootstrap/scripts/indices.py --placeholders`. Se a lista tiver `CONTEXT.md` ou `docs/agents/`, o modelo ainda não foi preenchido: pare e peça a quem cuida do repo, `<dono do repo>`, para trocar os placeholders. Placeholder num Documento que você grava: troque antes do commit. Fato que você não tem (comando, host, produto): pergunte; não invente comando num Runbook; se não der para perguntar, deixe um placeholder (`<...>`), que o `--placeholders` barra no commit.
 
 Use os termos de [`CONTEXT.md`](CONTEXT.md#termos-do-dia-a-dia). Regras de gravação: [`patterns/agentes.md`](patterns/agentes.md); leia só a seção que a tarefa pede. Receita da Sessão (Workspace, Layout, Git): [`patterns/documentacao.md`](patterns/documentacao.md). Skills opcionais (setup e grill): [`patterns/skills-matt.md`](patterns/skills-matt.md).
+
+Idioma: escreva todo Documento, Caso e To-do no `Document language` do `LINEAGE.md`, mesmo que este modelo esteja em outro: quem lê o repo é quem o escolheu quando ele nasceu. Os termos de `CONTEXT.md`, os nomes de campo (`- **To-do:**`) e os marcadores dos índices ficam como estão: os scripts os leem. O chat segue a rule de cada pessoa.
+
+### Onde estou
+
+Leia antes de gravar, porque o mesmo texto vale num Template repo e num Docs repo, e o que fazer muda. Os nomes de campo do `LINEAGE.md` (`Kind`, `Purpose`, `Never promote`...) ficam em inglês em qualquer idioma: são identificadores que as skills e os scripts leem, como os termos da árvore. O `LINEAGE.md`, na raiz, diz o repo, o tipo (`Kind`: Template repo ou Docs repo), o Parent repo e o `Document language`; o arquivo de respostas do copier que ele aponta é a fonte da verdade. Num Template repo não há Documento: mude o modelo e lance versão com a skill `release-template`, sem preencher placeholders, que são dos Docs repos que nascem dele.
+
+### O que é herdado e o que é do time
+
+Arquivo no mesmo caminho do Parent repo é herdado (Inherited file; reescrito pelo time, é Override); o resto é a Team layer ([termos](CONTEXT.md#árvore-de-repos)). A lista, arquivo por arquivo: skill `update-docs-repo` no modo `status`. Importa antes de editar: a Template update só mexe no herdado, e a edição num Override volta a cada atualização como mescla, às vezes com conflito; uma mudança daqui só sobe por Promotion.
+
+### Como validar
+
+Na raiz: os passos 2 e 3 do [Caminho mínimo](#caminho-mínimo) e `python3 -m unittest discover -s bootstrap/scripts`. Antes de uma Promotion, no clone do Parent repo: `python3 bootstrap/scripts/nao_sobe.py --lineage <este repo>/LINEAGE.md main..HEAD` (quando o Parent repo é o ai-stack, o script fica em `templates/docs-repo/bootstrap/scripts/`). Num Template repo, antes da tag: `python3 bootstrap/scripts/sem_migracao.py` ([Scripts](bootstrap/README.md#scripts)).
 
 ### Onde gravar
 

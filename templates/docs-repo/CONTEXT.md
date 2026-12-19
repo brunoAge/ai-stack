@@ -179,3 +179,63 @@ _Avoid_: dry-run, teste (quando o Runbook tem uma fase de teste, ela é o proced
 **Registro**:
 A linha no commit (ou no pull request, com merge squash) que diz as rodadas da Revisão cega e o que o Ensaio rodou ([formato](patterns/revisao-cega.md#escopo-e-rodadas)).
 _Avoid_: log, ata
+
+### Árvore de repos
+
+Os termos ficam em inglês, como no [glossário do ai-stack](https://github.com/brunoAge/ai-stack/blob/main/GLOSSARY.md#docs-repos); a explicação é esta. Onde este repo está na árvore: o `LINEAGE.md`.
+
+**Docs template**:
+O modelo: este repo antes de preenchido, que o ai-stack guarda em `templates/docs-repo/`. Não é o Molde (o arquivo de uma prateleira).
+_Avoid_: esqueleto, repo base
+
+**Parent repo**:
+O repo de que este nasceu e para cuja versão ele foi atualizado por último: o ai-stack ou um Template repo. Cada repo tem um só; o arquivo de respostas do copier o grava, e o `LINEAGE.md` o repete. Sempre "Parent repo", nunca "parent" sozinho (no git, é um commit).
+_Avoid_: origem, upstream, fonte
+
+**Template repo**:
+Repo que só guarda o Docs template, sem Documento, para outros repos nascerem dele (em geral um por organização). Pode ter Org layer.
+_Avoid_: repo do meio, hub
+
+**Docs repo**:
+Repo com os Documentos de um time, projeto ou pessoa. Nunca é Parent repo de outro.
+_Avoid_: vault
+
+**Base stack**:
+A stack de IA que o ai-stack define para qualquer um (rules, subagentes, skills, hooks), em `bootstrap/cursor/`, `bootstrap/claude-code/` e `bootstrap/kiro/`; o `install.sh` a instala no HOME. Não é o Bootstrap (a prateleira).
+_Avoid_: stack do time
+
+**Org layer**:
+O que um Template repo acrescenta à Base stack para todos os repos que nascem dele (skills e rules da organização). Vem ligado; o time pode tirar uma peça opcional quando o repo nasce.
+_Avoid_: stack da empresa, camada compartilhada
+
+**Team layer**:
+O que este repo acrescenta para o time: todo arquivo que não existe no mesmo caminho do Parent repo. Fica no repo, em cópia inteira.
+_Avoid_: overlay, stack da empresa
+
+**Child repo**:
+Repo cujo Parent repo é o repo de que se fala: um Template repo ou Docs repo que nasceu do ai-stack, ou um Docs repo que nasceu de um Template repo. Sempre em par com Parent repo.
+_Avoid_: downstream, fork
+
+**Inherited file**:
+Arquivo que existe no mesmo caminho do Parent repo, mudado pelo time ou não. A Template update o mantém em dia.
+_Avoid_: arquivo base, arquivo do upstream
+
+**Override**:
+Inherited file que o time reescreveu. A Template update mescla nele o que mudou no Parent repo e só para onde os dois mexeram nas mesmas linhas.
+_Avoid_: fork, customização
+
+**Sibling**:
+Repo que nasceu do mesmo Parent repo que outro, com as mesmas respostas e uma cópia única da Team layer dele (`Copied from` no `LINEAGE.md`). Irmãos nunca se atualizam.
+_Avoid_: clone, fork
+
+**Document language**:
+O idioma em que o agente escreve os Documentos deste repo, escolhido quando o repo nasce (`Document language` no `LINEAGE.md`). O do modelo é o do Template repo; o do chat, a rule de cada pessoa.
+_Avoid_: idioma do repo
+
+**Template update**:
+Trazer para este repo o que mudou no Parent repo desde a versão gravada, até a última tag dele, só nos Inherited files, com diff e o ok do dono (skill `update-docs-repo`). Só desce.
+_Avoid_: sync, pull
+
+**Promotion**:
+Levar uma mudança daqui para o Parent repo, num pull request lá, genérica e conferida antes contra o `Never promote` do `LINEAGE.md` (`bootstrap/scripts/nao_sobe.py`). Sobe um nível por vez, e é o único caminho de uma mudança até outro repo.
+_Avoid_: backport, upstreaming

@@ -14,6 +14,18 @@ Rodadas: uma, sempre. Uma segunda, com outro revisor novo, quando o veredito é 
 
 **Registro**: uma linha no corpo do commit, ou na descrição do pull request quando o merge for squash. Exemplos: `Revisão cega: 2 rodadas; Ensaio: dev, blocos 4.3 e 5 pulados (dependem de estado)` e, sem comando, `Revisão cega: 1 rodada; Ensaio: n/a`.
 
+## Rubrica fixa
+
+Antes da checklist, o revisor dá uma nota a cada critério: **ok** ou **falha**, com a linha. Um "falha" já impede o veredito "pronto". Os cinco são fixos porque são os que um revisor sem a conversa consegue julgar sozinho e os que mais custam depois do commit: fato sem fonte vira boato, termo trocado quebra a busca, link quebrado leva a lugar nenhum, texto que depende da conversa não serve a quem chega, e segredo publicado não volta. A nota fixa deixa as rodadas comparáveis.
+
+| Critério | Ok quando |
+|---|---|
+| Fatos com fonte | Toda afirmação técnica que dá para conferir tem link oficial ou `Verificado em` |
+| Termos | Os termos são os de [`CONTEXT.md`](../CONTEXT.md), sem palavra da lista `_Avoid_` |
+| Links | Todo link relativo acha o arquivo e a âncora (o `indices.py --check` confere), e todo link externo é do oficial |
+| Clareza sem contexto | Quem nunca viu a conversa entende e age só com o arquivo |
+| Sem segredo nem dado interno | Nenhum valor de segredo, token, senha, dado pessoal, nem nada que case com o `Never promote` do `LINEAGE.md` |
+
 ## Checklist comum
 
 Uma linha por regra; a regra mora no arquivo e na seção citados, quando houver. Item que começa com "Se for" só vale para aquele tipo.
@@ -21,6 +33,7 @@ Uma linha por regra; a regra mora no arquivo e na seção citados, quando houver
 - Clareza: o leitor entende sem a conversa, jargão definido na primeira vez, seções sem contradição entre si, texto escrito para o leitor certo.
 - Termos de [`CONTEXT.md`](../CONTEXT.md), nada da lista `_Avoid_`.
 - Referências: cada ferramenta ou produto nomeado tem o link oficial; cada afirmação técnica (versão, compatibilidade, limite, prazo) tem fonte com link ou `Verificado em` ([`agentes.md`, seção Links em Documentos vigentes](agentes.md#links-em-documentos-vigentes)).
+- Porquê: cada decisão ou convenção diz por que existe, com a fonte quando houver ([`agentes.md`, seção Porquê de cada decisão](agentes.md#porquê-de-cada-decisão)).
 - Se estiver neste repo: Etiqueta da lista fechada e Vínculo mínimo do tipo ([`agentes.md`, seção Etiqueta e Vínculo](agentes.md#etiqueta-e-vínculo)).
 - Se for Padrão: afirma o Alvo e separa o leftover, tem "O que não é", e os To-dos dele em arquivos de `todo/` com o prefixo do Padrão (molde [`modelo.md`](modelo.md); `Padrão`, `Alvo`, `Leftover` e `To-do` em [`CONTEXT.md`](../CONTEXT.md)).
 - Se tiver Snapshot: com data (`Snapshot` em [`CONTEXT.md`](../CONTEXT.md)).
@@ -44,7 +57,7 @@ Uma linha por regra; a regra mora no arquivo e na seção citados, quando houver
 ```text
 Revisão cega de <path absoluto>. Leitor: <quem é e o que já sabe>.
 Leia só esse arquivo, os moldes que ele cita, <clone do repo de docs>/CONTEXT.md, <clone do repo de docs>/patterns/revisao-cega.md e os arquivos que a checklist linka.
-Use a checklist comum de revisao-cega.md e, se houver, a do tipo (<tipo>).
+Dê ok ou falha, com a linha, a cada critério da Rubrica fixa de revisao-cega.md; depois use a checklist comum e, se houver, a do tipo (<tipo>).
 Para cada problema: linha, o que está errado e a correção. Não reescreva o arquivo.
 Termine com o veredito: pronto, pronto com ajustes ou precisa reestruturar.
 ```

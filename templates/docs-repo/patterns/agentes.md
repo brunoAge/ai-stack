@@ -44,6 +44,14 @@ Ao escrever ou atualizar um Documento, cada ferramenta ou produto nomeado leva o
 
 Cada bloco de ferramenta no Vigente termina com `Verificado em AAAA-MM-DD.` quando houver oficial. Atualize a data só depois de conferir o upstream. Use o termo **Verificado em** (está no `CONTEXT.md`).
 
+## Porquê de cada decisão
+
+É premissa de todo repo da árvore: muita gente usa estes repos para aprender e estudar, e quem aprende precisa do porquê tanto quanto do quê.
+
+Cada decisão ou convenção que um Documento afirma (uma regra, um nome, um formato, um passo que parece arbitrário) leva o porquê onde o leitor a encontra: uma frase ali, e a fonte quando houver (doc oficial, ADR, Caso). O raciocínio longo e as alternativas descartadas ficam no ADR, e o Documento aponta para ele. Sem o porquê, quem vem depois não sabe se a regra ainda vale, e a remove ou a segue às cegas.
+
+O repo documenta a própria estrutura do mesmo jeito: por que cada pasta e cada arquivo da raiz existe está em [O que mora aqui](../README.md#o-que-mora-aqui), e os arquivos da árvore de repos (`LINEAGE.md`, arquivo de respostas do copier, `bootstrap/<ferramenta>/`, `install.sh`) em [De onde vem este repo](../README.md#de-onde-vem-este-repo). Pasta ou arquivo novo na raiz entra lá no mesmo commit.
+
 ## Etiqueta e Vínculo
 
 Neste repo, ao gravar ou atualizar Bootstrap, Padrão, Runbook, Guia ou Caso.

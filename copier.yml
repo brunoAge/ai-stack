@@ -1,0 +1,76 @@
+# ai-stack as the root of the docs tree: `copier copy --trust <this repo> <new repo>` makes a
+# Template repo (kind: template) or a Docs repo (kind: docs). Only templates/docs-repo/ is rendered;
+# its bootstrap/cursor, bootstrap/claude-code, bootstrap/kiro and install.sh are symlinks to this
+# repo's root, so every generated repo carries the stack under bootstrap/ (copier follows a
+# symlink that stays inside the template repo). Why copier and this layout: docs/adr/0001.
+# copier settings: https://copier.readthedocs.io/en/stable/configuring/
+# One pinned version everywhere, so the answers file and the update merge behave the same.
+_min_copier_version: "9.19.1"
+# Only the template folder renders: the rest of ai-stack (README, check.sh) stays out of the repos.
+_subdirectory: templates/docs-repo
+# Two suffixes, because copier renders only its own: .jinja files render at this level; .tmpl files
+# wait one level, copied as they are into a Template repo (kind: template), whose copier.yml renders
+# .tmpl, or left out (kind: docs), where their .jinja twins render now.
+_templates_suffix: .jinja
+# A Template repo keeps its own answers (.org) apart from the .copier-answers.yml.tmpl it renders for
+# its children; a Docs repo has only the default name, so `copier update` finds it without a flag.
+_answers_file: "{{ '.copier-answers.org.yml' if kind == 'template' else '.copier-answers.yml' }}"
+_exclude:
+  - ".git"
+  - "~*"
+  - "*.py[co]"
+  - "__pycache__"
+  - ".DS_Store"
+  # The notice for people browsing the template folder; it describes the source, not the repo.
+  - "TEMPLATE-SOURCE.md"
+  # A Docs repo is never a parent repo: no template machinery, no release skill.
+  - "{% if kind == 'docs' %}copier.yml{% endif %}"
+  - "{% if kind == 'docs' %}*.tmpl{% endif %}"
+  - "{% if kind == 'docs' %}bootstrap/cursor/skills/release-template{% endif %}"
+  # One line per choice of `drop`. The answer is recorded, so the piece stays out on every update.
+  - "{% if 'kiro' in drop %}bootstrap/kiro{% endif %}"
+  - "{% if 'troglodita' in drop %}bootstrap/cursor/skills/troglodita{% endif %}"
+
+kind:
+  type: str
+  help: "What the new repo is: a Template repo (only the template, parent repo of other repos) or a Docs repo (documents)"
+  choices:
+    Template repo (parent repo of Docs repos, e.g. one per organization): template
+    Docs repo (a team's, project's or person's documents): docs
+  default: docs
+
+project_name:
+  type: str
+  help: "Repo name (e.g. docs-infra)"
+  validator: "{% if not project_name.strip() %}Required{% endif %}"
+
+purpose:
+  type: str
+  help: "One sentence: what the repo is for"
+  validator: "{% if not purpose.strip() %}Required{% endif %}"
+
+language:
+  type: str
+  help: "Document language: the language the agent writes this repo's documents in (pt-BR, en, es...)"
+  default: pt-BR
+  validator: "{% if not language.strip() %}Required{% endif %}"
+
+drop:
+  type: str
+  help: "Optional pieces to leave out (space to toggle; none is fine)"
+  multiselect: true
+  choices:
+    Kiro CLI files (bootstrap/kiro): kiro
+    troglodita skill (compressed pt-BR replies): troglodita
+  default: []
+
+# A file renamed or removed under templates/docs-repo/ (or cursor/, claude-code/, kiro/,
+# install.sh) needs an entry here and the same one in templates/docs-repo/copier.yml, or
+# templates/docs-repo/bootstrap/scripts/sem_migracao.py fails the release: without it the child
+# keeps the old file next to the new one (prototype finding). Python, so it runs on Windows
+# (https://copier.readthedocs.io/en/stable/configuring/#migrations):
+#   - version: v1.1.0
+#     when: "{{ _stage == 'before' }}"
+#     command: ["{{ _copier_python }}", "-c", "import os, subprocess; p = 'patterns/a.md'; os.path.exists(p) and subprocess.run(['git', 'mv', p, 'patterns/b.md'], check=True)"]
+# `git mv`, not a plain move: copier merges the team's edits into the renamed file only when git sees the rename.
+_migrations: []

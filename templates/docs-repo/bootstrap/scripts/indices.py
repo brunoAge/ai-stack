@@ -301,10 +301,15 @@ def solto(x):
     return not TAG_HTML.match(x) and "://" not in x and "@" not in x
 
 
+# A stack de IA de cada ferramenta (install.sh a instala no HOME): config herdada, não Documento.
+STACK = {"bootstrap/cursor", "bootstrap/claude-code", "bootstrap/kiro"}
+
+
 def arquivos_md(raiz):
-    """(caminho relativo à raiz com /, caminho real) de cada .md, fora de pasta oculta e de _scratch."""
+    """(caminho relativo à raiz com /, caminho real) de cada .md, fora de pasta oculta, de _scratch e da STACK."""
     for pasta, dirs, arqs in os.walk(raiz):
-        dirs[:] = sorted(d for d in dirs if not d.startswith((".", "_scratch")))
+        base = posixpath.relpath(pasta.replace(os.sep, "/"), raiz.replace(os.sep, "/"))
+        dirs[:] = sorted(d for d in dirs if not d.startswith((".", "_scratch")) and posixpath.normpath(f"{base}/{d}") not in STACK)
         for nome in sorted(arqs):
             if nome.endswith(".md"):
                 caminho = os.path.join(pasta, nome)

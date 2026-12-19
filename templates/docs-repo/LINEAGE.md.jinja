@@ -1,0 +1,20 @@
+{#- Template source: ai-stack renders this into LINEAGE.md of a new Template repo or Docs repo. Its .tmpl twin does the same one level down. This comment does not reach the repo. -#}
+# Linhagem
+
+De onde este repo nasceu, em que idioma ele escreve e o que nunca sai dele. A fonte da verdade é o arquivo de respostas do copier (`Answers`, abaixo): Parent repo, versão e respostas da criação. Este arquivo existe porque aquele é para o copier (ele o reescreve a cada atualização), não para quem lê: os campos de cima repetem o que ele grava, e `Copied from` e `Never promote`, que o copier não tem, são à mão. Os nomes de campo ficam em inglês em qualquer idioma: são identificadores que as skills e os scripts leem. Por quê da árvore: [ADR 0001 do ai-stack](https://github.com/brunoAge/ai-stack/blob/main/docs/adr/0001-docs-tree-with-copier.md).
+
+- **Repo:** {{ project_name }}
+- **Kind:** {{ 'Template repo' if kind == 'template' else 'Docs repo' }}
+- **Purpose:** {{ purpose }}
+- **Parent repo:** {{ _copier_answers._src_path }}
+- **Document language:** {{ language }}
+- **Answers:** `{{ _copier_conf.answers_file }}`
+- **Copied from:** —
+- **Never promote:**
+  - `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}` — e-mail
+  - `\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b` — IPv4 privado 10.0.0.0/8
+  - `\b172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}\b` — IPv4 privado 172.16.0.0/12
+  - `\b192\.168\.\d{1,3}\.\d{1,3}\b` — IPv4 privado 192.168.0.0/16
+  - `\b\d{12}\b` — número de 12 dígitos (conta AWS)
+
+`Copied from`: só num Sibling, o repo de que a Team layer foi copiada uma vez (informativo; irmãos nunca se atualizam). `Never promote`: uma expressão regular (Python) entre crases por item; o `bootstrap/scripts/nao_sobe.py` lê esta lista e barra a Promotion cujo diff case com alguma, porque uma mudança que sobe chega a todos os repos do Parent repo, e conta, IP ou e-mail do time não devem ir junto. Os cinco itens de fábrica pegam o que mais vaza sem ninguém notar: e-mail (dado pessoal e endereço de alguém), as três faixas de IPv4 privado da [RFC 1918](https://www.rfc-editor.org/rfc/rfc1918) (mostram a rede interna) e número de 12 dígitos (o formato do [ID de conta AWS](https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-identifiers.html)). São um piso, não a lista inteira: o time acrescenta os seus. E podem dar falso positivo (qualquer número de 12 dígitos, um e-mail de exemplo): aí troque o valor na mudança por um nome genérico (`ID-DA-CONTA`, `HOST-INTERNO`), em vez de tirar o item da lista. Acrescente nomes de conta, domínio e host do time.

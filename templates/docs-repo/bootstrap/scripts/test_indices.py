@@ -184,6 +184,14 @@ class Test(unittest.TestCase):
             "patterns/deploy.md:3: <etiqueta>", "patterns/deploy.md:6: # Modelo de Padrão", "patterns/deploy.md:8: <!-- Molde",
             "systems/01-x/s.md:3: <etiqueta>"])
 
+    def test_stack_fora(self):
+        """A stack em bootstrap/cursor, claude-code e kiro não é Documento: nem placeholder nem link."""
+        grava(self.raiz, "bootstrap/cursor/skills/x/SKILL.md", "Run `<dest>` and see [x](../../../../nada.md).\n")
+        grava(self.raiz, "bootstrap/kiro/steering/y.md", "`<repo>`\n")
+        self.assertEqual([r for r, _ in ix.arquivos_md(self.raiz) if r.startswith("bootstrap/")], [])
+        grava(self.raiz, "bootstrap/outro/z.md", "`<repo>`\n")
+        self.assertIn("bootstrap/outro/z.md", [r for r, _ in ix.arquivos_md(self.raiz)])
+
     def test_links_quebrados(self):
         grava(self.raiz, "systems.md", MARCAS.replace("manual", "manual\n\n## Legado"))
         roda("--raiz", self.raiz)

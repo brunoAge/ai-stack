@@ -19,6 +19,8 @@ Do not copy this glossary into an operational repo. System language belongs in t
 /
 ├── AGENTS.md
 ├── CONTEXT.md
+├── LINEAGE.md            ← parent repo, kind, Document language, Never promote
+├── install.sh            ← installs bootstrap/<tool>/ into HOME
 ├── README.md             ← generated index of Documents
 ├── todo.md               ← generated from todo/
 ├── systems.md            ← generated from systems/ (the Mapa)
@@ -26,7 +28,8 @@ Do not copy this glossary into an operational repo. System language belongs in t
 │   ├── README.md
 │   └── 0000-modelo.md
 ├── bootstrap/
-│   └── scripts/          ← indices.py and its test
+│   ├── cursor/, claude-code/, kiro/   ← the AI stack (config, not documents)
+│   └── scripts/          ← indices.py, nao_sobe.py, sem_migracao.py and their tests
 ├── cases/                ← Casos, cases/AAAA/
 ├── guias/
 ├── patterns/
