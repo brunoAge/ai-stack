@@ -1,0 +1,27 @@
+---
+description: The owner's Cursor budget for third-party models - an open/closed switch, Gemini Carbon for the ceiling, a hand-off for effort high, and the models left out.
+globs:
+alwaysApply: true
+---
+
+# Third-party budget
+
+This rule extends "Third-party calls" in `workflow-preferences.mdc` with the owner's budget. Two words the user may say: "ceiling" asks for the strongest model on hand for one question (here Gemini Carbon); "high" asks for effort high.
+
+`other_models: open`
+
+When `other_models` is `open`, at most one third-party call per task. Pick before spending:
+- Approach not chosen yet and undo is expensive: the `advisor`, `claude-opus-5-5-medium`.
+- User asks for the ceiling, or the question is a closed-book fact and the material is not in the prompt: one subagent, `gemini-4-carbon-medium`. "Ceiling" picks the model (Carbon); "high" picks the effort.
+- One task gets Opus or Carbon, not both.
+- Everything else stays on Grok or Composer.
+
+When `other_models` is `closed`, the advisor and Carbon cases stay on the parent Grok. Make no third-party call and no hand-off: answer on the parent Grok and say Opus and Carbon are closed until the user reopens them.
+
+If the user asks for high before that call, do not launch the medium subagent. Ceiling alone launches one `gemini-4-carbon-medium` subagent; ceiling plus high launches nothing and hands off with `gemini-4-carbon`, Effort high. Reply with the model the task would have used (`claude-opus-5-5` or `gemini-4-carbon`), Effort high (Tab to the Effort field), the absolute workspace path, and a self-contained prompt. The user starts that agent. If the medium subagent already ran, the task is finished. Do not offer a second call.
+
+If a third-party launch is rejected for the spending limit, stop, say so, and suggest setting `other_models: closed`. Any other rejection: stop and say so. In both cases do not substitute another model and do not change the parent model.
+
+Do not use the Fable, Sonnet or Hydrogen models, even when Cursor's model list offers them. Leave the CLI Explore model at `default`.
+
+The user sets `other_models` to `closed` when Spending hits zero or a third-party request is rejected for the limit, and back to `open` by hand when the budget resets; nothing changes it automatically. Change a model id only after the user finishes a comparison.

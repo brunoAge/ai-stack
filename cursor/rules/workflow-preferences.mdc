@@ -16,7 +16,7 @@ Each role is a `Task` subagent (`subagent_type: generalPurpose`) with the model 
 
 | Role | Use for | Model |
 |---|---|---|
-| `executor` | Specified mechanical work with bulky output or many steps: find-and-replace across many files, a test run with long logs, a scripted batch. Pick it without asking; a single command or one short edit stays inline. | Composer 2.5 (Cursor pool) |
+| `executor` | Specified mechanical work with bulky output or many steps: find-and-replace across many files, a test run with long logs, a scripted batch. Pick it without asking; a single command or one short edit stays inline. | Composer 2.5 (Cursor's own model, billed to the plan's included usage; slug as Cursor's model list shows it) |
 | `researcher` | Read-only investigation where only the conclusion matters. The prompt says to change nothing. | `grok-4.7`, effort high, Fast on |
 | `reviewer` | Read-only first-pass review of a diff against its task. The prompt says to change nothing. | `grok-4.7`, effort high, Fast on |
 | `implementer` | Execution that needs judgment at every step, in its own window. | `grok-4.7`, effort high, Fast on |
@@ -26,24 +26,12 @@ Give every subagent the full context in its prompt (it has no access to the chat
 
 # Third-party calls
 
-`other_models: open`
+A third-party model (any model other than Grok and Composer here) is billed apart from the plan. At most one third-party call per task, unless another rule here adds a case: the `advisor`, when the approach is not chosen yet and undo is expensive. Give it the problem, constraints and files, not your conclusion. Ask for trade-offs and a recommendation, then present the plan yourself. Everything else stays on Grok or Composer.
 
-When `other_models` is `open`, at most one third-party call per task. Pick before spending:
-- Approach not chosen yet and undo is expensive: the `advisor`, `claude-opus-5-5-medium`. Give it the problem, constraints and files, not your conclusion. Ask for trade-offs and a recommendation, then present the plan yourself.
-- User asks for the ceiling, or the question is a closed-book fact and the material is not in the prompt: one subagent, `gemini-4-carbon-medium`. "Ceiling" picks the model (Carbon); "high" picks the effort.
-- One task gets Opus or Carbon, not both.
-- Everything else stays on Grok or Composer.
+If a third-party launch is rejected, stop and say so. Do not substitute another model and do not change the parent model.
 
-When `other_models` is `closed`, the advisor and Carbon cases stay on the parent Grok. Make no third-party call and no hand-off: answer on the parent Grok and say Opus and Carbon are closed until Bruno reopens them.
+# Git: branches and commits
 
-If the user asks for high before that call, do not launch the medium subagent. Ceiling alone launches one `gemini-4-carbon-medium` subagent; ceiling plus high launches nothing and hands off with `gemini-4-carbon`, Effort high. Reply with the model the task would have used (`claude-opus-5-5` or `gemini-4-carbon`), Effort high (Tab to the Effort field), the absolute workspace path, and a self-contained prompt. The user starts that agent. If the medium subagent already ran, the task is finished. Do not offer a second call.
+Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): succinct English summary`, no period at the end. Add a body only when it explains a non-obvious "why".
 
-If a third-party launch is rejected for the spending limit, stop, say so, and suggest setting `other_models: closed`. Any other rejection: stop and say so. In both cases do not substitute another model and do not change the parent model.
-
-Do not use Fable, Sonnet, or Hydrogen. Leave the CLI Explore model at `default`.
-
-Bruno sets `other_models` to `closed` when Spending hits zero or a third-party request is rejected for the limit. On 5 December 2026 Bruno sets it back to `open` by hand; nothing changes it automatically. Change a model id only after Bruno finishes a comparison.
-
-# Commits
-
-Use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): succinct English summary`, no period at the end.
+When the work is tied to an issue-tracker ticket (Jira, GitHub, Linear...), also name the branch exactly after the issue key (e.g. `PROJ-123`, no `feat/` prefix, no description) and use the key as the commit scope (`feat(PROJ-123): add nginx upstream probe`). Without a ticket, pick the scope from the repo's `git log`. A repo's own convention (`AGENTS.md`, contributing guide) wins over this section.
