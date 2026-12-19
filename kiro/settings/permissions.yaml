@@ -1,0 +1,42 @@
+# User-level Kiro permissions (https://kiro.dev/docs/permissions/). Kiro keeps its own
+# defaults (workspace reads, common read-only git and system commands); this file adds to them.
+# No "rtk *": the RTK hook rewrites e.g. `git push` to `rtk git push`, and Kiro checks the
+# rewritten command, so `rtk *` would allow it silently. Only the rtk forms of read-only
+# commands are allowed.
+rules:
+  - capability: shell
+    effect: allow
+    match:
+      - "git diff"
+      - "git diff *"
+      - "git log"
+      - "git log *"
+      - "git show"
+      - "git show *"
+      - "git remote"
+      - "git remote *"
+      - "git rev-parse"
+      - "git rev-parse *"
+      - "which"
+      - "which *"
+      - "rtk git status"
+      - "rtk git status *"
+      - "rtk git diff"
+      - "rtk git diff *"
+      - "rtk git log"
+      - "rtk git log *"
+      - "rtk git show"
+      - "rtk git show *"
+      - "rtk git remote"
+      - "rtk git remote *"
+      - "rtk git rev-parse"
+      - "rtk git rev-parse *"
+      - "rtk gain"
+      - "rtk gain *"
+      - "rtk --version"
+
+  # Starting the stack's sub-agents does not prompt, as with the Agent tool in Claude Code.
+  # Their tool calls still follow this file (the stricter of parent and sub-agent wins).
+  - capability: subagent
+    effect: allow
+    match: ["executor", "researcher", "reviewer", "implementer", "especialista"]

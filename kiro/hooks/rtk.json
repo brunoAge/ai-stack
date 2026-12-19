@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "rtk-rewrite",
+      "description": "RTK (Rust Token Killer): rewrite shell commands to their token-optimized rtk form. rtk hook claude reads tool_input.command and returns hookSpecificOutput.updatedInput with the other fields kept, which is the Kiro PreToolUse shape.",
+      "trigger": "PreToolUse",
+      "matcher": "shell",
+      "action": { "type": "command", "command": "rtk hook claude" },
+      "timeout": 10
+    }
+  ]
+}
