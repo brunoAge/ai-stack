@@ -1,0 +1,5 @@
+# Índices gerados por bootstrap/scripts/indices.py: no merge, junta as linhas dos dois lados; depois rode o script.
+todo.md merge=union
+systems.md merge=union
+# Lista de Etiquetas: um slug por linha; no merge, junta os dois lados (confira a ordem e o slug repetido).
+patterns/etiquetas.md merge=union
