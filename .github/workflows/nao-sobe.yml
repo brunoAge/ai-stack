@@ -1,0 +1,61 @@
+# Leak guard of this public repo, the server side of .githooks/pre-push: a push without the hook
+# (another clone, the web editor, git push --no-verify) or a pull request is still scanned. It scans
+# the whole tree of every new commit with nao_sobe.py --arvore: the format patterns always, and the
+# owner's named patterns from the repo secret NAO_SOBE (one regex per line). Why: README, Leak guard.
+# A pull request from a fork gets no secrets from GitHub, so there only the format layer runs. A pull
+# request from a branch of this repo runs its own copy of this workflow and of the scanner, so it
+# could weaken them; acceptable because the repo has one owner, the only one with write access.
+name: nao-sobe
+on:
+  push:
+    # Branches only: a tag points at a commit its branch push already scanned, and its event has no
+    # `before`, which would mean scanning the whole history.
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      # Pinned by commit, not tag, since a tag can be moved: v7.0.1. The whole history, so every
+      # commit of the push or the pull request is there to scan.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan every new commit
+        # Event values reach the script as variables, never as ${{ }} inside it, so no value can
+        # become shell code.
+        env:
+          NAO_SOBE: ${{ secrets.NAO_SOBE }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "$NAO_SOBE" ]; then
+            # A file in the runner's temp dir, gone with the job; its content is never printed.
+            printf '%s\n' "$NAO_SOBE" >"$RUNNER_TEMP/nao-sobe.txt"
+            args=(--padroes-arquivo "$RUNNER_TEMP/nao-sobe.txt")
+          elif [ "$EVENT" = push ]; then
+            # Fails closed: a push to this repo without the named layer would let names through.
+            echo "::error::The NAO_SOBE secret is not set: the named patterns cannot run"
+            exit 1
+          else
+            echo "::warning::No NAO_SOBE secret (a pull request from a fork): only the format patterns run"
+          fi
+          if [ "$EVENT" = pull_request ]; then
+            range=("$BASE..$HEAD_SHA")
+          elif [[ $BEFORE == *[!0]* ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range=("$BEFORE..$GITHUB_SHA")
+          else
+            # A new branch (before is all zeros) or a force push (before is gone): every commit after
+            # v1.2.0, the last release before this guard. The history up to it was public before the
+            # guard existed and keeps the old internal example, so scanning it would always fail.
+            range=(HEAD ^v1.2.0)
+          fi
+          git rev-list "${range[@]}" >"$RUNNER_TEMP/revs"
+          python3 templates/docs-repo/bootstrap/scripts/nao_sobe.py "${args[@]}" --arvore - <"$RUNNER_TEMP/revs"

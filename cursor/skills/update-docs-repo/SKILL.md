@@ -1,6 +1,6 @@
 ---
 name: update-docs-repo
-description: Brings a docs repo or Template repo up to its parent repo's latest tag with copier (a Template update; it only moves down), or with `status` lists each file as inherited, override or team. Use when the user asks to update a docs repo from its template, or which files are inherited.
+description: Brings a docs repo or Template repo up to its parent repo's latest tag with copier, after reviewing the parent repo's diff (a Template update; it only moves down), or with `status` lists each file as inherited, override or team. Use when the user asks to update a docs repo from its template, or which files are inherited.
 ---
 
 # Update docs repo
@@ -27,16 +27,24 @@ Done when every file of the repo is in exactly one list.
 ## Mode update (default)
 
 1. `git status --porcelain` is empty. Otherwise stop: copier refuses a dirty tree, and the owner commits or stashes first.
-2. Run (Template repo: add `--answers-file .copier-answers.org.yml`):
+2. Pick the new tag: the parent repo's latest `vX.Y.Z`, the first line of
 
    ```bash
-   copier update --trust --defaults
+   git -c versionsort.suffix=- ls-remote --tags --sort=-v:refname <_src_path> 'v*' | grep -v '\^{}'
    ```
 
-   It goes to the parent repo's latest `v*` tag (a released version, never a half-done branch) and runs its `_migrations`. Exit 0 does not mean no conflict: copier writes the conflict into the file and still succeeds ([updating](https://copier.readthedocs.io/en/stable/updating/)).
-3. Conflicts: `git grep -n '^<<<<<<< '` and any `*.rej` in `git status --porcelain`. Each one is a place where the team and the parent repo changed the same lines of an Override: show both sides and resolve with the owner, keeping the team's intent. A file a migration renamed shows the team's edits as the `before updating` side of a conflict: keep them. Done when neither search finds anything.
-4. Show `git diff --stat` and the diff, with the old and new `_commit`. Commit only after the owner's ok: `chore: update from <parent repo> <old> to <new>`.
-5. Template repo: its Docs repos get the change only after its own `release-template` and their own update.
+   (version order, so `v1.10.0` comes before `v1.9.0`; `versionsort.suffix=-` puts a `v2.0.0-rc1` before its `v2.0.0`; the `grep` drops the peeled `^{}` lines of annotated tags). Never `HEAD` or a branch: a tag is a released version, past the tests and the migration check, and its commit becomes the base of the next 3-way merge. Same tag as `_commit`: nothing to do, stop.
+3. Review the parent repo's diff before running it: in a clone of the parent repo, `git diff <_commit>..<new tag>`, with the owner, reading `copier.yml` (`_tasks`, `_migrations`) and `bootstrap/scripts/` (in ai-stack: `copier.yml` and `templates/docs-repo/`) closely, since `--trust` runs that code on this machine as this user. The parent repo's `CHANGELOG.md` summarizes; only the diff shows the code. Stop if the owner does not ok it.
+4. Run, at that tag (Template repo: add `--answers-file .copier-answers.org.yml`):
+
+   ```bash
+   copier update --trust --defaults --vcs-ref <new tag>
+   ```
+
+   It runs the parent repo's `_migrations` for the versions in between. Exit 0 does not mean no conflict: copier writes the conflict into the file and still succeeds ([updating](https://copier.readthedocs.io/en/stable/updating/)).
+5. Conflicts: `git grep -n '^<<<<<<< '` and any `*.rej` in `git status --porcelain`. Each one is a place where the team and the parent repo changed the same lines of an Override: show both sides and resolve with the owner, keeping the team's intent. A file a migration renamed shows the team's edits as the `before updating` side of a conflict: keep them. Done when neither search finds anything.
+6. Show `git diff --stat` and the diff, with the old and new `_commit`. Commit only after the owner's ok: `chore: update from <parent repo> <old> to <new>`, with the body line `Diff do Parent revisado: <old>..<new>`, so the history shows someone read the code that came in (the same line at every level of the tree; the repo's `bootstrap/README.md`, Atualizar do Parent repo).
+7. Template repo: its Docs repos get the change only after its own `release-template` and their own update.
 
 A file the team removed may come back when the parent repo changed it: ask the owner, remove it again if they say so, and note it in the commit.
 

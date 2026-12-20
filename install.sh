@@ -36,6 +36,11 @@ COPIER_PIN=9.19.1 # copier makes and updates the docs repos; pinned so every mac
 SKILLS_CLI=skills@1.9.0
 MATT_SKILLS=mattpocock/skills@6634aff3416b6cd9cc6ac825ab68349096ff35eb
 PONYTAIL_URL=https://raw.githubusercontent.com/DietrichGebert/ponytail/2a1fe842d078cf66ec7f3e6096a8ca4279c2cad7/.cursor/rules/ponytail.mdc
+# RTK: the installer script at the commit of the release tag, and the release it installs. The installer
+# reads RTK_VERSION instead of asking GitHub for the latest release, and refuses a binary whose SHA-256
+# is not the one in that release's checksums.txt. Bump both together, after reading RTK's changelog.
+RTK_PIN=v0.45.0
+RTK_URL=https://raw.githubusercontent.com/rtk-ai/rtk/b34be37caf3796b69a50952a28e60e32b5daad43/install.sh
 # The owner's habits (acronyms in Portuguese, language, time zone, shell, sudo, Cursor model budget); installed only on request.
 # A repo born with the copier answer `drop: personal-rules` has none of them, and a rule its Org layer file lists is not one.
 PERSONAL_RULES="abbreviaturas pt-br horarios shell-zsh sudo-pkexec model-budget"
@@ -487,15 +492,18 @@ failed() {
   [[ ", $FAILED, " == *", $1, "* ]] || FAILED+="${FAILED:+, }$1"
 }
 
-# run_installer url shell: runs an official installer after a yes (it runs whatever the URL
-# serves today); a dry run only prints it.
+# run_installer url shell [VAR=value...]: runs an official installer after a yes, with those
+# variables in its environment (it runs whatever the URL serves today); a dry run only prints it.
 run_installer() {
+  local url=$1 shell=$2 cmd
+  shift 2
+  cmd="curl -fsSL $url | ${*:+$* }$shell"
   if [[ $DRY_RUN == 1 ]]; then
-    log "would run (after a yes): curl -fsSL $1 | $2"
-  elif ask "Run the remote installer: curl -fsSL $1 | $2 ?"; then
-    curl -fsSL "$1" | "$2" || failed "curl -fsSL $1 | $2"
+    log "would run (after a yes): $cmd"
+  elif ask "Run the remote installer: $cmd ?"; then
+    curl -fsSL "$url" | env "$@" "$shell" || failed "$cmd"
   else
-    log "skipped: run curl -fsSL $1 | $2 yourself, then re-run"
+    log "skipped: run $cmd yourself, then re-run"
   fi
 }
 
@@ -522,7 +530,7 @@ install_rtk() {
     log "RTK present ($(rtk --version))"
   else
     log "installing RTK (https://github.com/rtk-ai/rtk)"
-    run_installer https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh sh
+    run_installer "$RTK_URL" sh "RTK_VERSION=$RTK_PIN"
   fi
 }
 

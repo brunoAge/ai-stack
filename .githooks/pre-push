@@ -1,0 +1,41 @@
+#!/bin/sh
+# Leak guard of this public repo: before a push, scans the whole tree of every commit being pushed
+# (not only the tip: a name one commit adds and the next removes stays in the history) with
+# nao_sobe.py --arvore. Two layers: the format patterns inside the script, and the owner's named
+# patterns in ~/.config/ai-stack/nao-sobe.txt, kept out of the repo because each pattern is a name
+# that must not leak. Turn it on once per clone: git config core.hooksPath .githooks
+# (README, Leak guard). POSIX sh, so Git for Windows runs it too.
+root=$(git rev-parse --show-toplevel) || exit 1
+script="$root/templates/docs-repo/bootstrap/scripts/nao_sobe.py"
+# python3 on Linux and macOS, python on Windows.
+py=$(command -v python3 || command -v python) || {
+  echo "pre-push: no python3 or python on the PATH, so nothing was scanned; push refused" >&2
+  exit 1
+}
+named="$HOME/.config/ai-stack/nao-sobe.txt"
+if [ -f "$named" ]; then
+  set -- --padroes-arquivo "$named"
+elif [ "${NAO_SOBE_SO_FORMATO:-}" = 1 ]; then
+  set --
+  echo "pre-push: no $named; NAO_SOBE_SO_FORMATO=1, so only the format patterns run" >&2
+else
+  # Fails closed: a machine without the file would push names the format layer cannot see.
+  echo "pre-push: no $named, so the named patterns cannot run; push refused." >&2
+  echo "pre-push: create it (one regex per line), or push with NAO_SOBE_SO_FORMATO=1 for the format patterns only" >&2
+  exit 1
+fi
+rc=0
+# git passes one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+while read -r _ sha _ remote; do
+  case $sha in *[!0]*) ;; *) continue ;; esac # all zeros: a ref being deleted, nothing to scan
+  # A new ref (remote all zeros), or a remote commit this clone does not have: every commit not on
+  # a remote-tracking branch yet.
+  case $remote in
+    *[!0]*) revs=$(git rev-list "$remote..$sha" 2>/dev/null) || revs=$(git rev-list "$sha" --not --remotes) ;;
+    *) revs=$(git rev-list "$sha" --not --remotes) ;;
+  esac || { rc=1; continue; }
+  [ -n "$revs" ] || continue # nothing new: the commits are already on the remote
+  # The commits on stdin, not as arguments: Windows limits the length of a command line.
+  printf '%s\n' "$revs" | "$py" "$script" --repo "$root" "$@" --arvore - || rc=1
+done
+exit $rc

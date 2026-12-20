@@ -1,3 +1,11 @@
+# Fim de linha: LF no repo e na cópia de trabalho, em qualquer sistema, e vale mais que o
+# core.autocrlf do Windows. Sem isso, um clone no Windows troca LF por CRLF e o script com shebang
+# quebra no WSL e no Git Bash ("bad interpreter"); e o git grava LF mesmo quando o editor salva CRLF,
+# então o diff não mostra o arquivo inteiro mudado.
+# https://git-scm.com/docs/gitattributes#_end_of_line_conversion
+* text=auto eol=lf
+# Script do PowerShell fica em CRLF, a convenção do Windows, onde ele roda e é editado.
+*.ps1 text eol=crlf
 # Índices gerados por bootstrap/scripts/indices.py: no merge, junta as linhas dos dois lados; depois rode o script.
 todo.md merge=union
 systems.md merge=union

@@ -1,4 +1,4 @@
-import contextlib, io, os, re, shutil, subprocess, tempfile, unittest
+import contextlib, io, os, re, shutil, subprocess, tempfile, unittest, unittest.mock
 import nao_sobe as ns
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -70,6 +70,105 @@ class Test(unittest.TestCase):
         for limpo in ("172.15.1.1", "8.8.8.8", "12345678901", "`<e-mail>`"):
             self.assertFalse(any(r.search(limpo) for r in regs), limpo)
         self.assertFalse(any(r.search(p) for r in regs for p in padroes))  # a própria lista sobe
+
+
+class TestArvore(unittest.TestCase):
+    """--arvore: a árvore inteira de um commit, com FORMATOS e um arquivo de nomes."""
+
+    def setUp(self):
+        self.raiz = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.raiz)
+        git(self.raiz, "init", "-q")
+
+    def arvore(self, texto, *args, nome="a.md"):
+        with open(os.path.join(self.raiz, nome), "w", encoding="utf-8") as f:
+            f.write(texto)
+        git(self.raiz, "add", "-A")
+        git(self.raiz, "commit", "-q", "--allow-empty", "-m", "x")
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = ns.main(["--repo", self.raiz, "--arvore", *args])
+        return rc, out.getvalue() + err.getvalue()
+
+    def nomes(self, texto):
+        caminho = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-nao-sobe.txt")
+        self.addCleanup(os.remove, caminho)
+        with open(caminho, "w", encoding="utf-8") as f:
+            f.write(texto)
+        return caminho
+
+    def test_slack_id_so_com_digito(self):
+        rc, out = self.arvore("canal C0ABCD12EF\n")  # nao-sobe: ok
+        self.assertEqual((rc, out.splitlines()[0]), (1, "a.md:1: casa com slack-id"))
+        self.assertEqual(self.arvore("CHANGELOG COPYRIGHT USERPROFILE WORKSPACES\n")[0], 0)
+
+    def test_formatos(self):
+        amostras = ("INFRA-4521", "conta 210987654321", "db.corp.internal", "printer.local.", "10.9.8.7", "172.31.0.5", "192.168.10.20")  # nao-sobe: ok
+        rc, out = self.arvore("".join(f"{x}\n" for x in amostras))
+        self.assertEqual(rc, 1)
+        for n, nome in enumerate(("chave-jira", "conta-aws", "host-interno", "host-interno", "ipv4-privado", "ipv4-privado", "ipv4-privado"), 1):
+            self.assertIn(f"a.md:{n}: casa com {nome}", out)
+        for x in amostras:
+            self.assertNotIn(x.split()[-1], out)  # nunca repete o que casou
+
+    def test_permitidos_e_nome_de_arquivo(self):
+        texto = "PROJ-123 ABC-42 SHA-256 UTF-8 123456789012 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 10.0.0.1\nCLAUDE.local.md settings.local.json 172.15.1.1 8.8.8.8\n"
+        self.assertEqual(self.arvore(texto)[0], 0)
+
+    def test_marca_pula_a_linha(self):
+        self.assertEqual(self.arvore("host 10.9.8.7 de exemplo nao-sobe: ok\n")[0], 0)  # nao-sobe: ok
+        self.assertEqual(self.arvore("nao-sobe: ok 10.9.8.7\n")[0], 1)  # nao-sobe: ok
+
+    def test_arquivo_de_nomes(self):
+        f = self.nomes("# nomes que não sobem\n\nAcme\\s?Corp\n")
+        rc, out = self.arvore("feito na Acme Corp\n", "HEAD", "--padroes-arquivo", f)
+        self.assertEqual(rc, 1)
+        self.assertIn(f"a.md:1: casa com {os.path.basename(f)}:3", out)
+        self.assertNotIn("Acme", out)  # nem o texto nem o padrão
+        self.assertEqual(self.arvore("limpo\n", "--padroes-arquivo", f)[0], 0)  # sem REV: HEAD
+
+    def test_caminho_do_arquivo_conta(self):
+        f = self.nomes("Acme\n")
+        rc, out = self.arvore("limpo\n", "--padroes-arquivo", f, nome="Acme.md")
+        self.assertEqual((rc, out.splitlines()[0]), (1, f"Acme.md:0: casa com {os.path.basename(f)}:1"))
+
+    def test_slack_t_e_b_e_cve(self):
+        rc, out = self.arvore("time T01ABCDEF2\nbot B0123ABCDE\n")  # nao-sobe: ok
+        self.assertEqual(rc, 1)
+        self.assertIn("a.md:1: casa com slack-id", out)
+        self.assertIn("a.md:2: casa com slack-id", out)
+        self.assertEqual(self.arvore("CVE-2024-1234 RFC-1918 ISO-8601 AES-256 TLS-1 HTTP-2\n")[0], 0)
+
+    def test_cr_solto_nao_quebra(self):
+        rc, out = self.arvore("a\rU01ABCDEF23\n")  # nao-sobe: ok
+        self.assertEqual((rc, out.splitlines()[0]), (1, "a.md:1: casa com slack-id"))
+
+    @unittest.skipIf(os.name == "nt", "o Windows não aceita quebra de linha no nome de arquivo")
+    def test_registro_ilegivel_vira_achado(self):
+        rc, out = self.arvore("limpo\n", nome="x\ny.md")
+        self.assertEqual(rc, 1)
+        self.assertIn("registro ilegível", out)
+
+    def test_varios_commits(self):
+        self.arvore("host 10.9.8.7\n")  # nao-sobe: ok
+        rc, out = self.arvore("limpo\n")
+        self.assertEqual(rc, 0)  # a ponta está limpa
+        rev = subprocess.run(["git", "-C", self.raiz, "rev-list", "HEAD"], capture_output=True, text=True).stdout
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()), \
+                unittest.mock.patch("sys.stdin", io.StringIO(rev)):
+            rc = ns.main(["--repo", self.raiz, "--arvore", "-"])
+        self.assertEqual(rc, 1)  # o commit do meio, não
+        self.assertRegex(out.getvalue(), r"^[0-9a-f]{12} a\.md:1: casa com ipv4-privado$")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(ns.main(["--repo", self.raiz, "--arvore", "HEAD~1", "HEAD"]), 1)
+
+    def test_erros(self):
+        f = self.nomes("ok\n(sem fechar\n")
+        rc, out = self.arvore("x\n", "--padroes-arquivo", f)
+        self.assertEqual(rc, 2)
+        self.assertIn(":2:", out)
+        self.assertNotIn("sem fechar", out)
+        self.assertEqual(self.arvore("x\n", "nao-existe")[0], 2)
+        self.assertEqual(self.arvore("x\n", "--padroes-arquivo", os.path.join(self.raiz, "nao.txt"))[0], 2)
 
 
 if __name__ == "__main__":

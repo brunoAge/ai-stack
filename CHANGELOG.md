@@ -2,6 +2,15 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## Unreleased (draft of v1.3.0)
+
+- `nao_sobe.py --arvore [REV ...]` scans the whole tree of each commit (`-` reads the commits from stdin), not a diff, for a public repo: format patterns in the script (Slack ID with a U, C, D, G, W, T, B, S, F or E prefix and at least one digit, Jira key, 12-digit AWS account, `.local` and `.internal` hosts, private IPv4) and, with `--padroes-arquivo`, named patterns kept out of the repo (one regex per line). Known examples pass (technical names such as `SHA-256` and `CVE-2024-1234` included), a line ending with `nao-sobe: ok` is skipped, and the output never repeats the matched content or a named pattern; a match in a file path prints the path. Binary files are not read, only their paths. git output is read as bytes, so a lone carriage return no longer breaks the scan. The Promotion mode (`--lineage ... main..HEAD`) is unchanged.
+- ai-stack runs that scan on every pushed commit, not only the tip: before each push (`.githooks/pre-push`, turned on with `git config core.hooksPath .githooks`, reading `~/.config/ai-stack/nao-sobe.txt`) and in CI on branch push and pull request (`.github/workflows/nao-sobe.yml`, full clone, reading the `NAO_SOBE` secret). Both fail closed without the named patterns: the hook refuses the push unless `NAO_SOBE_SO_FORMATO=1`, and a push fails in CI without the secret; a pull request from a fork, which gets no secret, runs the format layer with a warning. Neither reaches a child repo.
+- `install.sh` pins RTK: the installer at the commit of tag `v0.45.0`, run with `RTK_VERSION=v0.45.0`, which checks the binary's SHA-256 against the release's `checksums.txt`. `run_installer` takes the installer's environment as extra `VAR=value` arguments.
+- Template updates go to a tag (`copier update --vcs-ref vX.Y.Z`, the latest from `git ls-remote --tags --sort=-v:refname`), never `HEAD`, after reading the parent repo's `git diff <current tag>..<new tag>` (`copier.yml`, `_tasks`, `_migrations`, `bootstrap/scripts/`: `--trust` runs that code), with `Diff do Parent revisado: vA..vB` in the commit body. In `bootstrap/README.md` (Atualizar do Parent repo) and the `update-docs-repo` skill.
+- The template's `.gitattributes` sets `* text=auto eol=lf` and `*.ps1 text eol=crlf`, and ai-stack's root gets `* text=auto eol=lf`. A repo with files already committed in CRLF: `git add --renormalize .` once after the update. `bootstrap/README.md` has a WSL section (clone under `~/git/`, not `/mnt/c`); Windows is not tested yet, only Linux.
+- The Org layer example in `bootstrap/README.md` names a generic optional guide (`painel-interno.md`).
+
 ## v1.2.0 (2026-12-20)
 
 - `bootstrap/README.md` names the `bootstrap/kiro/` folder only when the repo has Kiro (the `drop` answer). A Template repo born without Kiro passes its own `bootstrap/README.md` to its children as it is.

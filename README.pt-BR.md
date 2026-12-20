@@ -18,7 +18,7 @@ git clone https://github.com/brunoAge/ai-stack.git && cd ai-stack
 ./install.sh               # pergunta antes de cada sobrescrita, de cada instalador remoto e das rules pessoais
 ```
 
-Precisa de `bash`, `curl`, `jq` e Node.js (`npx`) para as [skills do Matt Pocock](https://github.com/mattpocock/skills) (uma coleção pública de skills para agentes, do educador de TypeScript Matt Pocock). Os instaladores remotos rodam o que o upstream servir no dia, e cada um pergunta antes; se um falhar, o install avisa, segue com o resto e sai com código 1.
+Precisa de `bash`, `curl`, `jq` e Node.js (`npx`) para as [skills do Matt Pocock](https://github.com/mattpocock/skills) (uma coleção pública de skills para agentes, do educador de TypeScript Matt Pocock). Os instaladores oficiais das CLIs rodam o que o upstream servir no dia (o do RTK vai fixo numa versão, conferida pelo SHA-256), e cada um pergunta antes; se um falhar, o install avisa, segue com o resto e sai com código 1.
 
 ## Rodado por agente
 
@@ -61,6 +61,10 @@ Este repo é a raiz de uma árvore de repos de documentação (termos no [gloss�
 ## Windows
 
 No Windows nativo não há `install.sh`: a seção [Windows (PowerShell)](README.md#windows-powershell) do README dá o passo a passo para o agente do Cursor seguir, copiando os arquivos em vez de linkar. Nenhuma peça tem relato no Windows ainda.
+
+## Trava de vazamento
+
+Este repo é público. Um hook de pre-push versionado (ligue uma vez por clone: `git config core.hooksPath .githooks`) e um workflow no CI conferem a árvore inteira de cada commit novo, não só a ponta, com o `nao_sobe.py --arvore`: padrões de formato no script (ID do Slack, chave Jira, conta AWS, host interno, IPv4 privado) e os nomes fora do repo, em `~/.config/ai-stack/nao-sobe.txt` e no secret `NAO_SOBE`, porque o padrão é o próprio nome que não pode vazar. Sem os nomes, os dois recusam: o hook só passa com `NAO_SOBE_SO_FORMATO=1`, e o push falha no CI; pull request de fork não recebe o secret e roda só o formato, com aviso. Arquivo binário não é lido, só o caminho. Detalhes na seção [Leak guard](README.md#leak-guard) do README.
 
 ## Claude Code e AGENTS.md
 

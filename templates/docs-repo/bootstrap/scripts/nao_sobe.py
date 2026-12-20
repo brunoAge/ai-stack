@@ -12,6 +12,25 @@ Cada item de `Never promote` é uma expressão regular (Python) entre crases. S�
 contam. A saída diz arquivo, linha e o item, sem repetir o texto que casou (ele é o que não pode
 vazar). Por quê: o que sobe ao Parent repo chega a todos os repos dele. Só biblioteca padrão, para
 rodar também no Windows.
+
+Modo árvore, para um repo público (o ai-stack o roda no pre-push e no CI): confere todo arquivo de
+texto da árvore de cada commit, não só um diff, porque o que já está no repo público também vaza, e
+o que um commit do meio pôs e outro tirou continua no histórico:
+
+    python3 bootstrap/scripts/nao_sobe.py [--padroes-arquivo <arquivo>] --arvore [REV ...]
+    git rev-list <de>..<até> | python3 bootstrap/scripts/nao_sobe.py --arvore -
+
+Sem REV, HEAD; `-` lê os commits da entrada, um por linha (a linha de comando do Windows tem limite).
+
+Duas camadas. A de formato (FORMATOS, abaixo) fica no script: diz só o formato (ID do Slack, chave
+Jira, conta AWS, host interno, IPv4 privado), não um nome. A de nomes (empresa, pessoas, hosts) fica
+fora do repo, num arquivo com uma expressão regular por linha (linha que começa com `#` é
+comentário), porque o próprio padrão é o nome que não pode vazar. Um achado que é inteiro um
+exemplo conhecido (PERMITIDOS) passa; a linha que termina com `nao-sobe: ok` também, e a marca fica
+visível no diff de propósito, para quem revisa ver a exceção. A saída diz arquivo, linha e o nome
+do padrão; do arquivo de nomes, só `arquivo:linha` dele, nunca o padrão nem o texto que casou. O
+caminho de um arquivo também é conferido (linha 0), e aí a saída o mostra: ele já está no repo.
+Arquivo binário não é lido (git grep -I), só o caminho dele.
 """
 import argparse
 import os
@@ -22,6 +41,33 @@ import sys
 CAMPO = re.compile(r"^- \*\*Never promote:\*\*")
 ITEM = re.compile(r"^\s+- `([^`]+)`")
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
+
+# Camada de formato do modo --arvore: revela só o formato, então fica versionada.
+FORMATOS = [
+    # ID do Slack (usuário, canal, DM, grupo, workspace, time, bot, arquivo, enterprise...): uma
+    # dessas letras e 8 a 11 maiúsculas ou dígitos, com ao menos um dígito, para não pegar palavra em
+    # maiúsculas como CHANGELOG ou USERPROFILE.
+    ("slack-id", r"\b[UCDGWTBSFE](?=[A-Z\d]*\d)[A-Z\d]{8,11}\b"),
+    ("chave-jira", r"\b[A-Z][A-Z\d]{1,9}-\d+\b"),
+    # O formato do ID de conta AWS: https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-identifiers.html
+    ("conta-aws", r"\b\d{12}\b"),
+    # Host que termina em .local ou .internal; não pega nome de arquivo como CLAUDE.local.md ou
+    # settings.local.json, em que o .local vem seguido de outra extensão.
+    ("host-interno", r"\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:local|internal)(?![A-Za-z0-9-]|\.[A-Za-z0-9])"),
+    # As três faixas da RFC 1918: https://www.rfc-editor.org/rfc/rfc1918
+    ("ipv4-privado", r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b"),
+]
+# Exemplos que casam com um formato e não revelam nada: o achado que é inteiro um destes passa.
+PERMITIDOS = [re.compile(p) for p in (
+    r"PROJ-123", r"ABC-\d+",  # chaves de exemplo das rules e dos moldes
+    # Nomes técnicos no formato de chave Jira (SHA-256, UTF-8, RFC-1918, TLS-1, CVE-2024-1234 inteiro).
+    r"(?:SHA|UTF|CVE|RFC|ISO|AES|TLS|HTTP)-\d+(?:-\d+)?",
+    r"123456789012",  # a conta de exemplo da documentação da AWS
+    # As redes da RFC 1918 e os IPs de exemplo dos moldes e dos testes.
+    r"10\.0\.0\.0", r"172\.16\.0\.0", r"192\.168\.0\.0",
+    r"10\.1\.2\.3", r"10\.0\.0\.1", r"172\.20\.1\.1", r"192\.168\.0\.10",
+)]
+MARCA = "nao-sobe: ok"
 
 
 def entradas(texto):
@@ -61,12 +107,96 @@ def achados(diff, padroes):
     return [(arq, n, p) for arq, n, texto in adicionadas(diff) for p, r in regs if r.search(texto)]
 
 
+def padroes_do_arquivo(caminho):
+    """(nome, regex) de cada linha de um arquivo de nomes; o nome é `arquivo:linha`, nunca o padrão."""
+    base, out = os.path.basename(caminho), []
+    with open(caminho, encoding="utf-8") as f:
+        for i, linha in enumerate(f, 1):
+            p = linha.strip()
+            if not p or p.startswith("#"):
+                continue
+            try:
+                out.append((f"{base}:{i}", re.compile(p)))
+            except re.error as e:
+                raise ValueError(f"{base}:{i}: expressão regular inválida ({e.msg})") from None
+    return out
+
+
+def linhas_da_arvore(repo, rev):
+    """(arquivo, linha, texto) de cada linha dos arquivos de texto de rev; a linha 0 é o caminho do arquivo."""
+    git = ["git", "-C", repo, "-c", "core.quotePath=false"]
+    # Bytes, não texto: o modo texto do Python troca um \r solto por quebra de linha e parte o registro.
+    def roda(*args):
+        r = subprocess.run([*git, *args], capture_output=True)
+        if r.returncode > (1 if args[0] == "grep" else 0):  # grep sai 1 quando não acha nada
+            raise ValueError(r.stderr.decode("utf-8", "replace").strip() or f"git {args[0]} {rev} falhou")
+        return r.stdout
+    for arq in filter(None, roda("ls-tree", "-r", "-z", "--name-only", rev).split(b"\0")):
+        arq = arq.decode("utf-8", "replace")
+        yield arq, 0, arq
+    # -I pula arquivo binário; -e '' casa com toda linha. Com -z: "<rev>:<arquivo>\0<linha>\0<texto>".
+    for reg in filter(None, roda("grep", "-I", "-n", "-z", "--no-color", "-e", "", rev, "--").split(b"\n")):
+        partes = [x.decode("utf-8", "replace") for x in reg.split(b"\0", 2)]
+        nome = partes[0][len(rev) + 1:] if partes[0].startswith(rev + ":") else partes[0]
+        if len(partes) < 3 or not partes[1].isdigit():
+            yield nome, 0, None  # registro que não se lê (caminho com quebra de linha): vira achado
+        else:
+            yield nome, int(partes[1]), partes[2]
+
+
+def achados_arvore(linhas, padroes):
+    """(arquivo, linha, nome do padrão) de cada linha com um achado fora de PERMITIDOS e sem a MARCA."""
+    out = []
+    for arq, n, texto in linhas:
+        if texto is None:
+            out.append((arq, n, "registro ilegível do git grep (confira o arquivo à mão)"))
+            continue
+        if n and texto.rstrip().endswith(MARCA):
+            continue
+        for nome, r in padroes:
+            if any(not any(ok.fullmatch(m.group(0)) for ok in PERMITIDOS) for m in r.finditer(texto)):
+                out.append((arq, n, nome))
+    return out
+
+
+def arvore(a):
+    revs = sys.stdin.read().split() if a.arvore == ["-"] else a.arvore or ["HEAD"]
+    try:
+        padroes = [(n, re.compile(p)) for n, p in FORMATOS]
+        for f in a.padroes_arquivo:
+            padroes += padroes_do_arquivo(f)
+        vistos, lista = set(), []
+        for rev in revs:  # o mesmo achado em vários commits sai uma vez, com o primeiro commit
+            for achado in achados_arvore(linhas_da_arvore(a.repo, rev), padroes):
+                if achado not in vistos:
+                    vistos.add(achado)
+                    lista.append((rev, *achado))
+    except (OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    for rev, arq, n, nome in lista:
+        print(f"{rev[:12] + ' ' if len(revs) > 1 else ''}{arq}:{n}: casa com {nome}")
+    print(f"{len(lista)} linha(s) que não sobem: troque por um nome genérico ou, se é só um exemplo, termine a linha com `{MARCA}`."
+          if lista else f"Nada dos padrões em {len(revs)} commit(s).", file=sys.stderr)
+    return 1 if lista else 0
+
+
 def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    a.add_argument("range", help="intervalo do git diff, como main..HEAD ou v1.0.0..HEAD")
+    a.add_argument("range", nargs="?", help="intervalo do git diff, como main..HEAD ou v1.0.0..HEAD")
     a.add_argument("--lineage", default="LINEAGE.md", help="LINEAGE.md com a lista (padrão: o da pasta atual)")
     a.add_argument("--repo", default=".", help="repo do diff (padrão: pasta atual)")
-    a = a.parse_args(argv)
+    a.add_argument("--arvore", nargs="*", metavar="REV",
+                   help="confere a árvore inteira de cada REV (padrão: HEAD; `-` lê da entrada) com FORMATOS, em vez de um diff")
+    a.add_argument("--padroes-arquivo", action="append", default=[], metavar="ARQUIVO",
+                   help="com --arvore: arquivo de nomes, uma expressão regular por linha (repita para mais de um)")
+    p, a = a, a.parse_args(argv)
+    if a.arvore is not None:
+        if a.range:
+            p.error("--arvore não leva intervalo")
+        return arvore(a)
+    if not a.range:
+        p.error("falta o intervalo (main..HEAD) ou --arvore")
     if not os.path.isfile(a.lineage):
         print(f"Sem {a.lineage}: rode na raiz ou passe --lineage.", file=sys.stderr)
         return 2

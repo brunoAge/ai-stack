@@ -1,0 +1,6 @@
+# Line endings: LF in the repo and in the working copy on every system, overriding a Windows
+# core.autocrlf, so install.sh and check.sh keep working in WSL and Git Bash ("bad interpreter" with
+# CRLF), and git stores LF even when an editor saves CRLF, so a diff never shows a whole file changed.
+# The docs template has its own:
+# templates/docs-repo/.gitattributes. https://git-scm.com/docs/gitattributes#_end_of_line_conversion
+* text=auto eol=lf
