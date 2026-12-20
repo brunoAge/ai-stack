@@ -13,6 +13,7 @@ com a migração; sem ela, o filho fica com o arquivo velho (e a edição do tim
 Só biblioteca padrão, para rodar também no Windows.
 """
 import argparse
+import fnmatch
 import os
 import posixpath
 import re
@@ -38,6 +39,23 @@ def migracoes(texto):
     """O trecho de `_migrations:` até a próxima chave de primeiro nível."""
     m = re.search(r"^_migrations:.*?(?=^\S|\Z)", texto, re.M | re.S)
     return m.group(0) if m else ""
+
+
+def excluidos(texto):
+    """As entradas literais de `_exclude:` (sem Jinja): o que nunca chega ao filho, em nenhuma resposta."""
+    m = re.search(r"^_exclude:.*?(?=^\S|\Z)", texto, re.M | re.S)
+    itens = re.findall(r"^\s+-\s+[\"']?([^\"'#\n]+?)[\"']?\s*$", m.group(0), re.M) if m else []
+    return [i.strip() for i in itens if "{{" not in i and "{%" not in i]
+
+
+def excluido(caminho, padroes):
+    """Se o `_exclude` cobre o caminho: a própria entrada, uma pasta dela, ou o glob (sem barra, vale para o nome em qualquer nível)."""
+    for p in padroes:
+        if caminho == p or caminho.startswith(p.rstrip("/") + "/") or fnmatch.fnmatch(caminho, p):
+            return True
+        if "/" not in p and any(fnmatch.fnmatch(parte, p) for parte in caminho.split("/")):
+            return True
+    return False
 
 
 def links(repo, tag, sub):
@@ -87,10 +105,11 @@ def faltando(repo, tag):
     sub = chave(texto, "_subdirectory", "").strip("/")
     sufixo = chave(texto, "_templates_suffix", ".jinja")
     confs = ["copier.yml"] + ([f"{sub}/copier.yml"] if sub and os.path.isfile(os.path.join(repo, sub, "copier.yml")) else [])
-    blocos = {}
+    blocos, fora = {}, {}
     for c in confs:
         with open(os.path.join(repo, c), encoding="utf-8") as f:
-            blocos[c] = migracoes(f.read())
+            t = f.read()
+        blocos[c], fora[c] = migracoes(t), excluidos(t)
     mapa = links(repo, tag, sub) if sub else {}
     # Um caminho que ainda chega ao filho não sumiu para ele (README.md que virou README.md.jinja).
     vivos = {destino(c, sub, mapa, sufixo) for c in git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines()}
@@ -103,7 +122,8 @@ def faltando(repo, tag):
             print(f"Aviso: {caminho} tem Jinja no nome; confira a migração à mão.", file=sys.stderr)
             continue
         achou = re.compile(r"(?<![\w./-])" + re.escape(dst) + r"(?![\w./-])")
-        out += [(dst, caminho, c) for c, bloco in blocos.items() if not achou.search(bloco)]
+        # Caminho no _exclude daquele copier.yml não chega ao filho por ele: o copier nem o manda nem o apaga, e a migração não teria o que fazer.
+        out += [(dst, caminho, c) for c, bloco in blocos.items() if not achou.search(bloco) and not excluido(dst, fora[c])]
     return out
 
 

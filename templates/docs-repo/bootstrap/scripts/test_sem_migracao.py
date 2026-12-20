@@ -83,5 +83,27 @@ class Test(unittest.TestCase):
         self.assertIsNone(sm.destino("CHANGELOG.md", "", {}, ".tmpl"))
 
 
+class Exclude(unittest.TestCase):
+    """Um Template repo sem subpasta: o que está no _exclude não pede migração."""
+
+    def test_caminho_no_exclude_nao_pede_migracao(self):
+        raiz = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, raiz)
+        git(raiz, "init", "-q")
+        grava(raiz, "copier.yml", '_exclude:\n  - ".git"\n  - "pessoas"\n  - "{% if x %}patterns/c.md{% endif %}"\n_migrations: []\n')
+        for c in ("pessoas/fulano.md", "patterns/b.md", "patterns/c.md"):
+            grava(raiz, c, "x\n")
+        git(raiz, "add", "-A")
+        git(raiz, "commit", "-qm", "1")
+        git(raiz, "tag", "v1.0.0")
+        git(raiz, "rm", "-q", "pessoas/fulano.md", "patterns/b.md", "patterns/c.md")
+        git(raiz, "commit", "-qm", "rm")
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(sm.main(["--repo", raiz]), 1)
+        self.assertNotIn("pessoas/fulano.md", out.getvalue())
+        self.assertIn("patterns/b.md", out.getvalue())
+        self.assertIn("patterns/c.md", out.getvalue())  # excluído só com Jinja: ainda chega a algum filho
+
+
 if __name__ == "__main__":
     unittest.main()
