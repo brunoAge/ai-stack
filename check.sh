@@ -46,6 +46,10 @@ snapshot() {
 [[ $(jq -S . "$REPO/cursor/hooks.json") == "$(jq -nS "$RTK_HOOK_MERGE")" ]]
 # The rule lists name files in cursor/rules/, and every flag of --help is in the README.
 for name in $PERSONAL_RULES $CURSOR_ONLY; do [[ -e $REPO/cursor/rules/$name.mdc ]]; done
+# The copier answer `drop: personal-rules` leaves out every personal rule, at both levels.
+for name in $PERSONAL_RULES; do
+  for f in copier.yml templates/docs-repo/copier.yml; do grep -qF "'personal-rules' in drop %}bootstrap/cursor/rules/$name.mdc{% endif %}" "$REPO/$f"; done
+done
 for flag in $(usage | grep -oE -- '(^| )--?[a-z][a-z-]*' | sort -u); do grep -qF -- "\`$flag\`" "$REPO/README.md"; done
 
 # --only and options: tools and pieces are split, kiro implies --kiro, typos stop the run.
@@ -178,6 +182,8 @@ echo '{"model":"opus"}' >"$CLAUDE_HOME/settings.json"
 # Personal rules: without --personal-rules and without a terminal they stay out; --yes skips them too.
 (
   PERSONAL="" CLAUDE_HOME="$SCRATCH/p1" CURSOR_HOME="$SCRATCH/p2" KIRO_HOME="$SCRATCH/p3"
+  out="$(decide_personal </dev/null 2>&1)"
+  grep -qF "personal rules ($PERSONAL_RULES)? They set acronym expansion in Portuguese, the reply language, the -03 time zone, zsh habits, pkexec habits, the owner's Cursor model budget." <<<"$out"
   decide_personal </dev/null 2>/dev/null
   [[ $PERSONAL == 0 ]]
   copy_stack_files >/dev/null
@@ -424,7 +430,8 @@ rm -r "$SCRATCH/p"
 mkdir -p "$SCRATCH/home"
 if HOME="$SCRATCH/home" CLAUDE_HOME="$SCRATCH/f1" PATH="$SCRATCH/bin:/usr/bin:/bin" bash "$REPO/install.sh" --yes --only claude </dev/null >"$SCRATCH/out" 2>&1; then false; fi
 grep -q 'WARN: curl -fsSL https://claude.ai/install.sh | bash failed, continuing' "$SCRATCH/out"
-grep -q 'WARN: npx skills@1.9.0 add mattpocock/skills failed, continuing' "$SCRATCH/out"
+grep -qF "WARN: npx $SKILLS_CLI add $MATT_SKILLS failed, continuing" "$SCRATCH/out"
+[[ $MATT_SKILLS =~ ^mattpocock/skills@[0-9a-f]{40}$ ]] # a full commit: the skills CLI reads a shorter one as a skill name
 grep -q 'WARN: these steps failed: curl -fsSL https://claude.ai/install.sh | bash, curl .*rtk.*, npx .*, fetching' "$SCRATCH/out"
 grep -q "WARN: uv tool install copier==$COPIER_PIN failed, continuing" "$SCRATCH/out"
 cmp -s "$REPO/claude-code/agents/executor.md" "$SCRATCH/f1/agents/executor.md"
@@ -520,5 +527,42 @@ echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
   [[ ! -s $AGENTS_HOME/$MANIFEST ]]
 )
 rm -r "${SCRATCH:?}/g" "${SCRATCH:?}/gh"
+
+# A Template repo's Org layer file (bootstrap/org-layer.txt), in a repo born with `drop: personal-rules`:
+# the org's own horarios installs without the personal rules question, a missing required piece warns,
+# a present optional one installs, a missing optional one is listed as left out, a last line without a newline
+# is read, and a line it cannot read (or a path out of the stack root) stops the run before any write.
+mkdir -p "$SCRATCH/o/bootstrap" && cp -a "$REPO/cursor" "$REPO/claude-code" "$SCRATCH/o/bootstrap/" && cp "$REPO/install.sh" "$SCRATCH/o/"
+for name in $PERSONAL_RULES; do rm "$SCRATCH/o/bootstrap/cursor/rules/$name.mdc"; done
+printf -- '---\nalwaysApply: true\n---\n# Horários da org\n' >"$SCRATCH/o/bootstrap/cursor/rules/horarios.mdc"
+for d in org-skill org-opt; do mkdir -p "$SCRATCH/o/bootstrap/cursor/skills/$d" && echo org >"$SCRATCH/o/bootstrap/cursor/skills/$d/SKILL.md"; done
+printf '# pieces\nrequired cursor/rules/horarios.mdc\nrequired cursor/skills/org-skill/  # a comment\nrequired cursor/skills/gone\noptional cursor/skills/org-opt\noptional cursor/skills/left-out' >"$SCRATCH/o/bootstrap/org-layer.txt"
+(
+  export CURSOR_HOME="$SCRATCH/oh/cursor" CLAUDE_HOME="$SCRATCH/oh/claude" KIRO_HOME="$SCRATCH/oh/kiro" AGENTS_HOME="$SCRATCH/oh/agents" PATH="$SCRATCH/pbin:$PATH"
+  out="$(bash "$SCRATCH/o/install.sh" --dry-run --only claude,rules,skills </dev/null 2>&1)"
+  grep -q "would install $CLAUDE_HOME/rules/horarios.md" <<<"$out"
+  grep -q "would install $AGENTS_HOME/skills/org-skill/SKILL.md" <<<"$out"
+  grep -q "would install $AGENTS_HOME/skills/org-opt/SKILL.md" <<<"$out"
+  if grep -qi 'personal rules' <<<"$out"; then false; fi
+  grep -q "the Org layer piece cursor/skills/gone is required but missing" <<<"$out"
+  grep -qF "required: cursor/rules/horarios.mdc cursor/skills/org-skill; optional: cursor/skills/org-opt; left out when this repo was born: cursor/skills/left-out" <<<"$out"
+  bash "$SCRATCH/o/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1
+  grep -q '^# Horários da org' "$CLAUDE_HOME/rules/horarios.md"
+  mid="$(snapshot "$SCRATCH/oh")"
+  cp "$SCRATCH/o/bootstrap/org-layer.txt" "$SCRATCH/o/good"
+  printf '\nrequird cursor/skills/x\n' >>"$SCRATCH/o/bootstrap/org-layer.txt"
+  if out="$(bash "$SCRATCH/o/install.sh" --yes </dev/null 2>&1)"; then false; fi
+  grep -qF "org-layer.txt:7: expected 'required <path>' or 'optional <path>'" <<<"$out"
+  for bad in /abs ../x cursor/../x cursor/skills/..; do
+    { cat "$SCRATCH/o/good" && printf '\noptional %s\n' "$bad"; } >"$SCRATCH/o/bootstrap/org-layer.txt"
+    if out="$(bash "$SCRATCH/o/install.sh" --yes </dev/null 2>&1)"; then false; fi
+    grep -qF "org-layer.txt:7: expected" <<<"$out"
+  done
+  [[ $(snapshot "$SCRATCH/oh") == "$mid" ]]
+  { cat "$SCRATCH/o/good" && printf '\nrequired cursor/skills/a..b\n'; } >"$SCRATCH/o/bootstrap/org-layer.txt"
+  out="$(bash "$SCRATCH/o/install.sh" --dry-run --only claude,rules </dev/null 2>&1)"
+  grep -q "the Org layer piece cursor/skills/a..b is required but missing" <<<"$out"
+)
+rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
 
 echo "check.sh: OK"

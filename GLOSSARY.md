@@ -69,7 +69,7 @@ _Avoid_: Rust Type Kit, an unrelated crate with the same binary name
 The upstream "lazy senior dev" rule ([DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail)): solve the task with the smallest complete change. Fetched at install time, not copied into the repo.
 
 **Pin**:
-A fixed version of an upstream piece written in `install.sh`, so every machine gets the same bytes: Ponytail at a commit, the skills CLI at `skills@<version>`. `/update-stack` reports newer versions; bumping a pin is a repo change.
+A fixed version of an upstream piece written in `install.sh`, so every machine gets the same bytes: Ponytail and Matt Pocock's skills at a commit, the skills CLI at `skills@<version>`. `/update-stack` reports newer versions; bumping a pin is a repo change.
 
 **Model slug**:
 The id a tool uses to pick a model (`opus`, `claude-sonnet-5.5`, `grok-4.7`). The ones in the workflow preferences and agent files are the owner's choice and plan; change them to the ones your account lists.
@@ -108,7 +108,7 @@ A repository that keeps only a **Docs template**, with no documents, as the **Pa
 _Avoid_: middle repo, hub
 
 **Org layer**:
-What a **Template repo** adds on top of the **Base stack** for every **Docs repo** born from it: the tools and rules the whole organization uses, on by default, which a team may remove when its **Docs repo** is born.
+What a **Template repo** adds on top of the **Base stack** for every **Docs repo** born from it: the tools and rules the whole organization uses, on by default. Each piece is marked required or optional in the **Template repo**'s `bootstrap/org-layer.txt`; a team may remove an optional one when its **Docs repo** is born.
 _Avoid_: company stack, shared layer
 
 **Docs repo**:

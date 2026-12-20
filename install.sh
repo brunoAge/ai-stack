@@ -29,9 +29,24 @@ export PATH="$HOME/.local/bin:$PATH"
 # It is never removed: emptied by a full uninstall, it still tells a later run that nothing is left.
 MANIFEST=.ai-stack-manifest
 COPIER_PIN=9.19.1 # copier makes and updates the docs repos; pinned so every machine merges updates the same way (docs/adr/0001)
+# Matt Pocock's skills: the skills CLI version and the mattpocock/skills commit, both pinned so every
+# machine installs the same skill files; /update-stack reports newer ones and the bump is deliberate.
+# `owner/repo@<full commit>` pins a commit since skills 1.9.0 (Source Formats in
+# https://github.com/vercel-labs/skills/blob/main/docs/commands.md).
+SKILLS_CLI=skills@1.9.0
+MATT_SKILLS=mattpocock/skills@6634aff3416b6cd9cc6ac825ab68349096ff35eb
 PONYTAIL_URL=https://raw.githubusercontent.com/DietrichGebert/ponytail/2a1fe842d078cf66ec7f3e6096a8ca4279c2cad7/.cursor/rules/ponytail.mdc
 # The owner's habits (acronyms in Portuguese, language, time zone, shell, sudo, Cursor model budget); installed only on request.
+# A repo born with the copier answer `drop: personal-rules` has none of them, and a rule its Org layer file lists is not one.
 PERSONAL_RULES="abbreviaturas pt-br horarios shell-zsh sudo-pkexec model-budget"
+# The Org layer file of a Template repo, at the stack root (bootstrap/ in a repo born from ai-stack), so a
+# Template repo declares its Org layer without an Override of this script: one piece per line,
+# "required <path>" or "optional <path>", the path under the stack root (cursor/skills/aws-login).
+# A rule listed there is the organization's: it installs by default, without the personal rules
+# question, even when its name is in PERSONAL_RULES. Optional means a team may leave the piece out when
+# its repo is born (a `drop` choice in the Template repo's copier.yml); a required piece has no such choice.
+ORG_LAYER=org-layer.txt
+ORG_RULES="" # the rules the Org layer file lists (only cursor/rules/<name>.mdc: the other tools get their rules from there), filled by load_org_layer
 # Rules in cursor/rules/ that only Cursor loads: Claude Code and Kiro have their own workflow-preferences.
 CURSOR_ONLY="workflow-preferences model-budget"
 TOOLS="cursor claude kiro"
@@ -163,15 +178,83 @@ act() {
   if [[ $DRY_RUN == 1 ]]; then log "would $what"; else "$@"; log "done: $what"; fi
 }
 
-# Asks once, before the files, whether the personal rules go in.
+# org_pieces: prints "<required|optional> <path>" per piece of the Org layer file, when the repo has one.
+# A line it cannot read stops the run: a typo must not turn an organization's rule into a personal one.
+# The path stays under the stack root: no absolute path and no `..` segment (a name such as a..b is fine).
+org_pieces() {
+  local file line kind path rest n=0
+  file="$(stack_root)/$ORG_LAYER"
+  [[ -f $file ]] || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    n=$((n + 1))
+    kind="" path="" rest=""
+    read -r kind path rest <<<"${line%%#*}" || true
+    [[ -n $kind ]] || continue
+    [[ ($kind == required || $kind == optional) && -n $path && -z $rest && $path != /* && /$path/ != */../* ]] ||
+      die "$file:$n: expected 'required <path>' or 'optional <path>', with the path under $(stack_root); got: $line"
+    printf '%s %s\n' "$kind" "${path%/}"
+  done <"$file"
+}
+
+# load_org_layer: reads the Org layer file once, before the files: notes its rules in ORG_RULES, logs
+# the pieces and warns about a required one that is missing (a team removed it after the birth).
+load_org_layer() {
+  local pieces kind path stack required="" optional="" out=""
+  stack="$(stack_root)"
+  pieces="$(org_pieces)"
+  [[ -n $pieces ]] || return 0
+  while read -r kind path; do
+    if [[ $path == cursor/rules/*.mdc ]]; then ORG_RULES+=" $(basename "$path" .mdc)"; fi
+    if [[ -e $stack/$path ]]; then
+      if [[ $kind == required ]]; then required+=" $path"; else optional+=" $path"; fi
+    elif [[ $kind == required ]]; then
+      warn "the Org layer piece $path is required but missing from $stack: restore it from the parent repo (/update-docs-repo, status lists it as removed by the team)"
+    else
+      out+=" $path"
+    fi
+  done <<<"$pieces"
+  log "Org layer ($stack/$ORG_LAYER): required:${required:- none}; optional:${optional:- none}${out:+; left out when this repo was born:$out}"
+}
+
+# personal_here: the personal rules this repo has (one born with `drop: personal-rules` has none), less the Org layer's.
+personal_here() {
+  local name here="" stack
+  stack="$(stack_root)"
+  for name in $PERSONAL_RULES; do
+    if [[ -e $stack/cursor/rules/$name.mdc && " $ORG_RULES " != *" $name "* ]]; then here+="${here:+ }$name"; fi
+  done
+  printf '%s\n' "$here"
+}
+
+# personal_about names: what each of the given personal rules sets, for the question.
+personal_about() {
+  local name what=""
+  for name in $1; do
+    case $name in
+      abbreviaturas) what+=", acronym expansion in Portuguese" ;;
+      pt-br) what+=", the reply language" ;;
+      horarios) what+=", the -03 time zone" ;;
+      shell-zsh) what+=", zsh habits" ;;
+      sudo-pkexec) what+=", pkexec habits" ;;
+      model-budget) what+=", the owner's Cursor model budget" ;;
+    esac
+  done
+  if [[ -n $what ]]; then printf 'They set %s.' "${what#, }"; fi
+}
+
+# Asks once, before the files, whether the personal rules go in; a repo without any asks nothing.
 decide_personal() {
+  local here
   [[ -z $PERSONAL ]] || return 0
-  if [[ $DRY_RUN == 1 ]]; then
-    log "personal rules ($PERSONAL_RULES) are listed below; the real run asks first (--personal-rules skips the question)"
+  here="$(personal_here)"
+  if [[ -z $here ]]; then
+    PERSONAL=0
+  elif [[ $DRY_RUN == 1 ]]; then
+    log "personal rules ($here) are listed below; the real run asks first (--personal-rules skips the question)"
   elif [[ $ASSUME_YES == 1 ]]; then
     PERSONAL=0
     log "personal rules skipped: --yes does not include them (add --personal-rules)"
-  elif ask "Also install the owner's personal rules ($PERSONAL_RULES)? They set acronym expansion in Portuguese, the reply language, the -03 time zone, zsh and pkexec habits, and the owner's Cursor model budget (see README)."; then
+  elif ask "Also install the owner's personal rules ($here)? $(personal_about "$here") They are the ai-stack owner's habits, not defaults (README, Personal and core rules)."; then
     PERSONAL=1
   else
     PERSONAL=0
@@ -180,7 +263,7 @@ decide_personal() {
 
 # personal_ok name: true unless name is a personal rule the user did not ask for.
 personal_ok() {
-  [[ " $PERSONAL_RULES " == *" $1 "* ]] || return 0
+  [[ " $PERSONAL_RULES " == *" $1 "* && " $ORG_RULES " != *" $1 "* ]] || return 0
   [[ $PERSONAL == 1 || ($DRY_RUN == 1 && -z $PERSONAL) ]]
 }
 
@@ -511,14 +594,14 @@ install_matt_skills() {
   if [[ -d $AGENTS_HOME/skills/setup-matt-pocock-skills || -d $CURSOR_HOME/skills/setup-matt-pocock-skills ]]; then
     log "Matt Pocock skills present (update them with /update-stack)"
   elif ! command -v npx >/dev/null; then
-    warn "npx not found: install Node.js, then run: npx skills@1.9.0 add mattpocock/skills -g -a cursor"
+    warn "npx not found: install Node.js, then run: npx $SKILLS_CLI add $MATT_SKILLS -g -a cursor"
   elif [[ $DRY_RUN == 1 ]]; then
-    log "would run (after a yes): npx --yes skills@1.9.0 add mattpocock/skills -g -a cursor -y"
-  elif ask "Install Matt Pocock's skills (latest of https://github.com/mattpocock/skills): npx --yes skills@1.9.0 add mattpocock/skills -g -a cursor -y ?"; then
+    log "would run (after a yes): npx --yes $SKILLS_CLI add $MATT_SKILLS -g -a cursor -y"
+  elif ask "Install Matt Pocock's skills (https://github.com/mattpocock/skills at the pinned commit): npx --yes $SKILLS_CLI add $MATT_SKILLS -g -a cursor -y ?"; then
     log "installing Matt Pocock skills (https://github.com/mattpocock/skills)"
-    npx --yes skills@1.9.0 add mattpocock/skills -g -a cursor -y || failed "npx skills@1.9.0 add mattpocock/skills"
+    npx --yes "$SKILLS_CLI" add "$MATT_SKILLS" -g -a cursor -y || failed "npx $SKILLS_CLI add $MATT_SKILLS"
   else
-    log "skipped: run npx --yes skills@1.9.0 add mattpocock/skills -g -a cursor -y yourself"
+    log "skipped: run npx --yes $SKILLS_CLI add $MATT_SKILLS -g -a cursor -y yourself"
   fi
 }
 
@@ -672,7 +755,7 @@ install_ponytail() {
 model_note() {
   local notes=()
   if want rules cursor; then notes+=("$CURSOR_HOME/rules/workflow-preferences.mdc: grok-4.7, Composer 2.5, claude-opus-5-5-medium"); fi
-  if want rules cursor && personal_ok model-budget; then notes+=("$CURSOR_HOME/rules/model-budget.mdc: gemini-4-carbon"); fi
+  if want rules cursor && personal_ok model-budget && [[ -e $(stack_root)/cursor/rules/model-budget.mdc ]]; then notes+=("$CURSOR_HOME/rules/model-budget.mdc: gemini-4-carbon"); fi
   if want rules claude; then notes+=("$CLAUDE_HOME/agents/especialista.md: model: fable"); fi
   if want rules kiro; then notes+=("$KIRO_HOME/agents/*.md: model: claude-*-5.5 (paid plan), especialista gpt-5.6-sol"); fi
   ((${#notes[@]})) || return 0
@@ -841,6 +924,7 @@ install_copier() {
 install_stack() {
   if command -v kiro-cli >/dev/null; then WITH_KIRO=1; fi
   if [[ $WITH_KIRO != 1 && (-z $ONLY_TOOLS) ]]; then log "Kiro CLI not found, Kiro part skipped (--kiro installs it)"; fi
+  load_org_layer
   switch_check || return 0
   if want cli cursor; then install_cli "Cursor CLI" agent https://cursor.com/install https://cursor.com/docs/cli/installation; fi
   if want cli claude; then install_cli "Claude Code" claude https://claude.ai/install.sh https://code.claude.com/docs/en/setup; fi

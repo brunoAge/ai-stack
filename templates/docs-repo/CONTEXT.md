@@ -205,7 +205,7 @@ A stack de IA que o ai-stack define para qualquer um (rules, subagentes, skills,
 _Avoid_: stack do time
 
 **Org layer**:
-O que um Template repo acrescenta à Base stack para todos os repos que nascem dele (skills e rules da organização). Vem ligado; o time pode tirar uma peça opcional quando o repo nasce.
+O que um Template repo acrescenta à Base stack para todos os repos que nascem dele (skills e rules da organização). Vem ligado. Cada peça é obrigatória (`required`) ou opcional (`optional`) no `bootstrap/org-layer.txt` do Template repo; o time pode tirar uma opcional quando o repo nasce.
 _Avoid_: stack da empresa, camada compartilhada
 
 **Team layer**:

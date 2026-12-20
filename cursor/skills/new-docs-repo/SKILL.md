@@ -14,7 +14,7 @@ One question at a time, in the user's language:
 1. "Child of which template, or Sibling of which repo?" A child takes a parent repo: ai-stack (`https://github.com/brunoAge/ai-stack.git` or a local checkout) or a Template repo (URL or path). A Sibling takes the path of an existing docs repo: its parent repo is the `_src_path` of its `.copier-answers.yml`, and its answers are the Sibling's answers.
 2. Only when the parent repo is ai-stack: kind, `template` (a Template repo, parent repo of other repos) or `docs` (a Docs repo).
 3. Repo name, purpose (one sentence), Document language (`pt-BR`, `en`, `es`...; a Sibling keeps the other's unless the user says otherwise).
-4. Pieces to leave out: the choices of `drop` in the parent repo's `copier.yml` (with `_subdirectory`, the root one). None is a fine answer.
+4. Pieces to leave out: the choices of `drop` in the parent repo's `copier.yml` (with `_subdirectory`, the root one). None is a fine answer. When the parent repo has a `bootstrap/org-layer.txt`, say which of its Org layer pieces are `required` (they stay; no choice) and which `optional`.
 5. Destination folder: missing or empty.
 
 Done when every answer is known and the destination is missing or empty.

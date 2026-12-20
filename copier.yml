@@ -30,6 +30,14 @@ _exclude:
   # One line per choice of `drop`. The answer is recorded, so the piece stays out on every update.
   - "{% if 'kiro' in drop %}bootstrap/kiro{% endif %}"
   - "{% if 'troglodita' in drop %}bootstrap/cursor/skills/troglodita{% endif %}"
+  # PERSONAL_RULES in install.sh, one line each: an organization that has rules of the same name
+  # (its Org layer) drops these and keeps its own, so the owner's changes never merge into them.
+  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/abbreviaturas.mdc{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/pt-br.mdc{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/horarios.mdc{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/shell-zsh.mdc{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/sudo-pkexec.mdc{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/model-budget.mdc{% endif %}"
 
 kind:
   type: str
@@ -62,6 +70,7 @@ drop:
   choices:
     Kiro CLI files (bootstrap/kiro): kiro
     troglodita skill (compressed pt-BR replies): troglodita
+    The owner's personal rules (abbreviaturas, pt-br, horarios, shell-zsh, sudo-pkexec, model-budget): personal-rules
   default: []
 
 # A file renamed or removed under templates/docs-repo/ (or cursor/, claude-code/, kiro/,

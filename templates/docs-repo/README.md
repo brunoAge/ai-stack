@@ -85,7 +85,7 @@ Cada pasta existe para uma pergunta do [Onde gravar](AGENTS.md#onde-gravar) ter 
 - **Agente e glossário**: `AGENTS.md` (a primeira coisa que o agente lê) e `CONTEXT.md` (os termos), na raiz porque as ferramentas os procuram lá.
 - **Git**: `.gitignore` (tira `_scratch/` e o que não é Documento) e `.gitattributes` (mescla os índices gerados sem conflito).
 - **Linhagem**: `LINEAGE.md` e o arquivo de respostas do copier (`.copier-answers.yml`; num Template repo, `.copier-answers.org.yml`), para saber de onde o repo veio e receber atualizações ([De onde vem este repo](#de-onde-vem-este-repo)).
-- **Stack de IA**: `bootstrap/cursor/`, `bootstrap/claude-code/`, `bootstrap/kiro/` e o `install.sh` da raiz, para cada máquina do time ter as mesmas rules, subagentes e skills.
+- **Stack de IA**: `bootstrap/cursor/`, `bootstrap/claude-code/`, `bootstrap/kiro/` e o `install.sh` da raiz, para cada máquina do time ter as mesmas rules, subagentes e skills. Com Org layer, o `bootstrap/org-layer.txt` diz quais peças dela são obrigatórias e quais opcionais ([Bootstrap](bootstrap/README.md)).
 - **Só num Template repo**: `copier.yml` (as perguntas e o que fica de fora para os repos que nascem dele), os arquivos `.tmpl` (renderizados um nível abaixo) e o `CHANGELOG.md` das versões.
 
 O Documento canônico de um sistema (README operacional, `CONTEXT.md`, ADR daquele sistema) mora no repo do sistema. Como criar cada um: [Receitas](AGENTS.md#receitas).

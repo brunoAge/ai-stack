@@ -16,7 +16,7 @@ Repo: the open workspace has `install.sh` and `cursor/rules/workflow-preferences
 
 Three sources. If a fetch this round needs fails: stop, name the source and write nothing.
 
-1. **Matt.** Shallow clone of `https://github.com/mattpocock/skills.git` into a temp dir. Stable set = the skills listed in `.claude-plugin/plugin.json` of that clone (the `skills` array, read with `jq`; or `gh api repos/mattpocock/skills/contents/.claude-plugin/plugin.json`). Installed = keys of `~/.agents/.skill-lock.json` whose `source` is `mattpocock/skills`.
+1. **Matt.** Clone of `https://github.com/mattpocock/skills.git` into a temp dir, checked out at the commit of `MATT_SKILLS` in the repo's `install.sh` (the pin, so the diff is what the install gives; at the latest commit only after the user's ok to bump it). Stable set = the skills listed in `.claude-plugin/plugin.json` of that clone (the `skills` array, read with `jq`; or `gh api repos/mattpocock/skills/contents/.claude-plugin/plugin.json`). Installed = keys of `~/.agents/.skill-lock.json` whose `source` is `mattpocock/skills`.
 2. **Ponytail.** Raw bytes of the `PONYTAIL_URL` pinned in the repo's `install.sh`.
 3. **Repo.** If the checkout has an `origin` remote, run `git fetch origin main` and read `origin/main`; otherwise read the working tree. Keep the temp dir: the ok reuses these bytes.
 
@@ -46,12 +46,13 @@ Build the report and stop. Write nothing in this step.
 | `kiro/<path>` | `~/.kiro/<path>` |
 | `cursor/rules/<name>.mdc`, except the Cursor-only ones, and `claude-code/RTK.md` | `~/.kiro/steering/<name>.md`, `~/.kiro/steering/rtk.md`, built as `copy_kiro_files` in `install.sh` does (frontmatter replaced by `inclusion: always`) |
 
-Unified diff for every file the ok may write. A missing machine file is listed as new, except a personal rule (`PERSONAL_RULES` in `install.sh`) missing on every tool: list it once as "personal, not installed", outside the ok unless the user names it. For each hook, report only whether the rtk entry is present; the ok adds that one entry and keeps everything else in the file. `~/.cursor/rules/model-slots.mdc` present: list it as "rename to `model-slots.mdc.bak`", part of the ok.
+Unified diff for every file the ok may write. A missing machine file is listed as new, except a personal rule (`PERSONAL_RULES` in `install.sh`, less the rules the repo's `bootstrap/org-layer.txt` lists, which are the organization's) missing on every tool: list it once as "personal, not installed", outside the ok unless the user names it. For each hook, report only whether the rtk entry is present; the ok adds that one entry and keeps everything else in the file. `~/.cursor/rules/model-slots.mdc` present: list it as "rename to `model-slots.mdc.bak`", part of the ok.
 
 **Pins.** Latest upstream versions against the pins in `install.sh`:
 
 - Ponytail: `gh api 'repos/DietrichGebert/ponytail/commits?path=.cursor/rules/ponytail.mdc&per_page=1' --jq '.[0].sha'`. If it differs from the pinned commit, show the unified diff of `ponytail.mdc` between the pinned and the latest commit.
-- Skills CLI: `npm view skills version` against the `skills@<version>` in `install.sh`.
+- Skills CLI: `npm view skills version` against `SKILLS_CLI` in `install.sh`.
+- Matt's skills: `git ls-remote https://github.com/mattpocock/skills HEAD` against the commit in `MATT_SKILLS`. If it differs, list the skills whose folder changed between the two commits.
 
 Propose bumping the pin in `install.sh`; edit it only after the user's ok.
 
@@ -64,7 +65,7 @@ Done when the user has the report and no file was written.
 After the ok, in this order, with the bytes already fetched:
 
 1. **Ponytail** to `~/.cursor/rules/ponytail.mdc` and `~/.claude/rules/ponytail.md`, converted to `~/.kiro/steering/ponytail.md` (and the bumped pin in `install.sh`, if confirmed).
-2. **Matt**, only the names in the diff. Remove one only when the user asks (`npx --yes skills@<pinned> remove <names> -g -y`). Update the ones that stayed (`npx --yes skills@<pinned> update -g -y <names>`). Add the new ones (`npx --yes skills@<pinned> add mattpocock/skills -g -a cursor -y -s <name>`, repeating `-s`).
+2. **Matt**, only the names in the diff. `<SKILLS_CLI>` and `<MATT_SKILLS>` are the values in `install.sh` (bumped, if confirmed). Remove one only when the user asks (`npx --yes <SKILLS_CLI> remove <names> -g -y`). Update the changed ones and add the new ones with `npx --yes <SKILLS_CLI> add <MATT_SKILLS> -g -a cursor -y -s <name>`, repeating `-s`: a skill installed at a commit stays on it under `skills update`, so the add at the pinned commit is the update.
 3. **Repo** files. Single file: keep the old one as `<file>.bak` unless a `.bak` already exists or the old one is an older committed version of the repo file that the manifest lists, or any older committed version when there is no manifest (`ours` and `past_version` in `install.sh`: a stack copy, not the user's) (the first `.bak` is the user's original; if the target also differs from that `.bak`, say before the ok that its current version will not be kept), then copy over the target; a target that is a symlink is left alone and reported. `~/.claude/CLAUDE.md`: create it with `@RTK.md` when missing, append that line when absent, never replace it. Directory: the target becomes that copy. Hooks: add the entry with `jq`, keeping the rest of `~/.cursor/hooks.json` or `~/.claude/settings.json` (same `.bak` rule; a hook config that is a symlink is left alone and reported with the `jq` command). Rename `model-slots.mdc` if it was in the ok.
 4. **Claude Code links**: `ln -s ~/.agents/skills/<name> ~/.claude/skills/<name>` for each new link, including skills step 2 or 3 just added, and `rm` each broken link in the ok. Never remove a real folder in `~/.claude/skills/`, only a link.
 5. **Manifest**: if `~/.agents/.ai-stack-manifest` exists, append one line `<kind> <path>` for each path written that it does not list yet (`file` for a file, `hook` for a hook entry, `line` for the `@RTK.md` line, `link` for a skill link), so `install.sh --uninstall` removes it later.

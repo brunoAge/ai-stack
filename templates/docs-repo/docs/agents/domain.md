@@ -29,7 +29,7 @@ Do not copy this glossary into an operational repo. System language belongs in t
 │   └── 0000-modelo.md
 ├── bootstrap/
 │   ├── cursor/, claude-code/, kiro/   ← the AI stack (config, not documents)
-│   └── scripts/          ← indices.py, nao_sobe.py, sem_migracao.py and their tests
+│   └── scripts/          ← indices.py, nao_sobe.py, sem_migracao.py, obrigatorias.py and their tests
 ├── cases/                ← Casos, cases/AAAA/
 ├── guias/
 ├── patterns/
