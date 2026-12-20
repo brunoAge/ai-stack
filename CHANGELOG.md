@@ -2,6 +2,14 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v1.2.0 (2026-12-20)
+
+- `bootstrap/README.md` names the `bootstrap/kiro/` folder only when the repo has Kiro (the `drop` answer). A Template repo born without Kiro passes its own `bootstrap/README.md` to its children as it is.
+- `obrigatorias.py` exits 0 in a Docs repo (no `copier.yml`) instead of failing; `sem_migracao.py` no longer asks for a migration when a file `X` becomes `X.jinja`, since the child gets it at the same path.
+- `install.sh` warns when `--kiro` (or `--only kiro`) runs in a repo without `kiro/`: only the Kiro CLI is installed.
+- `new-docs-repo` runs `indices.py` when the `drop` left out an indexed Document; `LINEAGE.md` says a `Never promote` item must not match another item's text.
+- A team with an Override of `bootstrap/README.md` gets the new text as a merge, as with any inherited file.
+
 ## v1.1.0 (2026-12-19)
 
 - A Template repo can declare its Org layer in `bootstrap/org-layer.txt`, one `required <path>` or `optional <path>` per line: `install.sh` installs those rules for everyone, without the personal rules question, and warns when a required one is missing. Rules of the Org layer go in `bootstrap/cursor/rules/`. Why a plain text file: `docs/adr/0002-org-layer-file.md`.
