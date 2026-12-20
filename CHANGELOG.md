@@ -2,7 +2,7 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
-## Unreleased (draft of v1.3.0)
+## v1.3.0 (2026-12-20)
 
 - `nao_sobe.py --arvore [REV ...]` scans the whole tree of each commit (`-` reads the commits from stdin), not a diff, for a public repo: format patterns in the script (Slack ID with a U, C, D, G, W, T, B, S, F or E prefix and at least one digit, Jira key, 12-digit AWS account, `.local` and `.internal` hosts, private IPv4) and, with `--padroes-arquivo`, named patterns kept out of the repo (one regex per line). Known examples pass (technical names such as `SHA-256` and `CVE-2024-1234` included), a line ending with `nao-sobe: ok` is skipped, and the output never repeats the matched content or a named pattern; a match in a file path prints the path. Binary files are not read, only their paths. git output is read as bytes, so a lone carriage return no longer breaks the scan. The Promotion mode (`--lineage ... main..HEAD`) is unchanged.
 - ai-stack runs that scan on every pushed commit, not only the tip: before each push (`.githooks/pre-push`, turned on with `git config core.hooksPath .githooks`, reading `~/.config/ai-stack/nao-sobe.txt`) and in CI on branch push and pull request (`.github/workflows/nao-sobe.yml`, full clone, reading the `NAO_SOBE` secret). Both fail closed without the named patterns: the hook refuses the push unless `NAO_SOBE_SO_FORMATO=1`, and a push fails in CI without the secret; a pull request from a fork, which gets no secret, runs the format layer with a warning. Neither reaches a child repo.
