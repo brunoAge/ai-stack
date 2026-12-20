@@ -45,6 +45,8 @@ class Test(unittest.TestCase):
             with open(os.path.join(raiz, "bootstrap", "org-layer.txt"), "a", encoding="utf-8") as f:
                 f.write("\nrequired cursor/rules/horarios.mdc\n")
             self.assertEqual(roda(), 1)
+            os.remove(os.path.join(raiz, "copier.yml"))
+            self.assertEqual(roda(), 0)  # Docs repo: org-layer.txt herdado, sem copier.yml
 
 
 if __name__ == "__main__":

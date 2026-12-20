@@ -43,7 +43,7 @@ Done when the listed files are in and committed. Siblings never update each othe
 ## 4. Fill
 
 - Template repo: skip this step. Its placeholders stay for the Docs repos born from it; the next step for it is `release-template` (tag `v1.0.0`).
-- Docs repo: follow "Como usar este modelo" in its `README.md`. Ask the user each value `python3 bootstrap/scripts/indices.py --placeholders` lists; replace them; run the checks of "Como validar" in `AGENTS.md`. Commit with the user's ok: `docs: fill the template placeholders`.
+- Docs repo: follow "Como usar este modelo" in its `README.md`. Ask the user each value `python3 bootstrap/scripts/indices.py --placeholders` lists; replace them; run the checks of "Como validar" in `AGENTS.md`. When `drop` left out a Document the parent's index lists (an optional piece of the Org layer), `indices.py --check` fails until `python3 bootstrap/scripts/indices.py` rewrites the index: run it before the checks. Commit with the user's ok: `docs: fill the template placeholders`.
 
 ## Close
 

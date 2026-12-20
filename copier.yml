@@ -29,6 +29,10 @@ _exclude:
   - "{% if kind == 'docs' %}bootstrap/cursor/skills/release-template{% endif %}"
   # One line per choice of `drop`. The answer is recorded, so the piece stays out on every update.
   - "{% if 'kiro' in drop %}bootstrap/kiro{% endif %}"
+  # A Template repo without Kiro has no bootstrap/kiro/, yet its children's copier.yml still offers
+  # the kiro choice: with drop=[] the .tmpl would name a folder that is not there. Without the .tmpl,
+  # the child inherits this repo's bootstrap/README.md as it is, already without the Kiro folder.
+  - "{% if 'kiro' in drop %}bootstrap/README.md.tmpl{% endif %}"
   - "{% if 'troglodita' in drop %}bootstrap/cursor/skills/troglodita{% endif %}"
   # PERSONAL_RULES in install.sh, one line each: an organization that has rules of the same name
   # (its Org layer) drops these and keeps its own, so the owner's changes never merge into them.

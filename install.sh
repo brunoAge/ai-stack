@@ -922,6 +922,8 @@ install_copier() {
 
 # install_stack: the install, in order; each step skips what is already in place.
 install_stack() {
+  # Before the kiro-cli check, so it fires only for --kiro (or --only kiro), not for kiro-cli on the PATH.
+  if [[ $WITH_KIRO == 1 && ! -d $(stack_root)/kiro ]]; then warn "this repo has no Kiro files (it was born without the kiro piece): --kiro or --only kiro only installs the Kiro CLI"; fi
   if command -v kiro-cli >/dev/null; then WITH_KIRO=1; fi
   if [[ $WITH_KIRO != 1 && (-z $ONLY_TOOLS) ]]; then log "Kiro CLI not found, Kiro part skipped (--kiro installs it)"; fi
   load_org_layer

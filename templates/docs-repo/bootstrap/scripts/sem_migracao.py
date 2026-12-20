@@ -92,10 +92,12 @@ def faltando(repo, tag):
         with open(os.path.join(repo, c), encoding="utf-8") as f:
             blocos[c] = migracoes(f.read())
     mapa = links(repo, tag, sub) if sub else {}
+    # Um caminho que ainda chega ao filho não sumiu para ele (README.md que virou README.md.jinja).
+    vivos = {destino(c, sub, mapa, sufixo) for c in git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines()}
     out = []
     for caminho in sumidos(repo, tag):
         dst = destino(caminho, sub, mapa, sufixo)
-        if dst is None:
+        if dst is None or dst in vivos:
             continue
         if "{{" in dst or "{%" in dst:
             print(f"Aviso: {caminho} tem Jinja no nome; confira a migração à mão.", file=sys.stderr)

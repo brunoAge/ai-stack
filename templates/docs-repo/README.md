@@ -85,14 +85,14 @@ Cada pasta existe para uma pergunta do [Onde gravar](AGENTS.md#onde-gravar) ter 
 - **Agente e glossário**: `AGENTS.md` (a primeira coisa que o agente lê) e `CONTEXT.md` (os termos), na raiz porque as ferramentas os procuram lá.
 - **Git**: `.gitignore` (tira `_scratch/` e o que não é Documento) e `.gitattributes` (mescla os índices gerados sem conflito).
 - **Linhagem**: `LINEAGE.md` e o arquivo de respostas do copier (`.copier-answers.yml`; num Template repo, `.copier-answers.org.yml`), para saber de onde o repo veio e receber atualizações ([De onde vem este repo](#de-onde-vem-este-repo)).
-- **Stack de IA**: `bootstrap/cursor/`, `bootstrap/claude-code/`, `bootstrap/kiro/` e o `install.sh` da raiz, para cada máquina do time ter as mesmas rules, subagentes e skills. Com Org layer, o `bootstrap/org-layer.txt` diz quais peças dela são obrigatórias e quais opcionais ([Bootstrap](bootstrap/README.md)).
+- **Stack de IA**: uma pasta por ferramenta em `bootstrap/` e o `install.sh` da raiz, para cada máquina do time ter as mesmas rules, subagentes e skills. Com Org layer, o `bootstrap/org-layer.txt` diz quais peças dela são obrigatórias e quais opcionais ([Bootstrap](bootstrap/README.md)).
 - **Só num Template repo**: `copier.yml` (as perguntas e o que fica de fora para os repos que nascem dele), os arquivos `.tmpl` (renderizados um nível abaixo) e o `CHANGELOG.md` das versões.
 
 O Documento canônico de um sistema (README operacional, `CONTEXT.md`, ADR daquele sistema) mora no repo do sistema. Como criar cada um: [Receitas](AGENTS.md#receitas).
 
 ## De onde vem este repo
 
-O `LINEAGE.md` diz o Parent repo, o tipo do repo (Template repo ou Docs repo), o Document language e o que nunca sai daqui (`Never promote`). Arquivo no mesmo caminho do Parent repo é herdado; o resto é a Team layer ([termos](CONTEXT.md#árvore-de-repos)). Atualizar: skill `update-docs-repo` (com `status`, a lista do que é herdado). Levar uma mudança para o Parent repo: Promotion, um pull request lá, conferido antes pelo `python3 bootstrap/scripts/nao_sobe.py`. A stack de IA de cada ferramenta vem em `bootstrap/cursor/`, `bootstrap/claude-code/` e `bootstrap/kiro/`; `bash install.sh`, na raiz, a instala no HOME.
+O `LINEAGE.md` diz o Parent repo, o tipo do repo (Template repo ou Docs repo), o Document language e o que nunca sai daqui (`Never promote`). Arquivo no mesmo caminho do Parent repo é herdado; o resto é a Team layer ([termos](CONTEXT.md#árvore-de-repos)). Atualizar: skill `update-docs-repo` (com `status`, a lista do que é herdado). Levar uma mudança para o Parent repo: Promotion, um pull request lá, conferido antes pelo `python3 bootstrap/scripts/nao_sobe.py`. A stack de IA vem numa pasta por ferramenta em `bootstrap/` ([Bootstrap](bootstrap/README.md)); `bash install.sh`, na raiz, a instala no HOME.
 
 Por que assim: um só Parent repo para cada repo deixa a atualização num caminho só, sem dois modelos brigando pelo mesmo arquivo; o copier faz a mescla de três vias e as migrações, em vez de um script próprio; e o `LINEAGE.md` existe porque o arquivo de respostas é para o copier, não para quem lê. O raciocínio e as alternativas descartadas: [ADR 0001 do ai-stack](https://github.com/brunoAge/ai-stack/blob/main/docs/adr/0001-docs-tree-with-copier.md).
 

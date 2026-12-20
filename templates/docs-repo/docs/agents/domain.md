@@ -28,7 +28,7 @@ Do not copy this glossary into an operational repo. System language belongs in t
 │   ├── README.md
 │   └── 0000-modelo.md
 ├── bootstrap/
-│   ├── cursor/, claude-code/, kiro/   ← the AI stack (config, not documents)
+│   ├── cursor/, claude-code/, kiro/ (when the repo has it)  ← the AI stack, one folder per tool (config, not documents)
 │   └── scripts/          ← indices.py, nao_sobe.py, sem_migracao.py, obrigatorias.py and their tests
 ├── cases/                ← Casos, cases/AAAA/
 ├── guias/

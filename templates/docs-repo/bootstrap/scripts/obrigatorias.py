@@ -58,9 +58,14 @@ def main(argv=None):
     if not os.path.isfile(org):
         print("Sem bootstrap/org-layer.txt: nada a conferir.", file=sys.stderr)
         return 0
+    copier = os.path.join(a.repo, "copier.yml")
+    if not os.path.isfile(copier):
+        # Um Docs repo herda o org-layer.txt, mas não tem copier.yml: não há _exclude a conferir.
+        print("Sem copier.yml: não é Template repo, nada a conferir.", file=sys.stderr)
+        return 0
     with open(org, encoding="utf-8") as f:
         texto_org = f.read()
-    with open(os.path.join(a.repo, "copier.yml"), encoding="utf-8") as f:
+    with open(copier, encoding="utf-8") as f:
         texto_copier = f.read()
     lista, erros = colisoes(texto_org, texto_copier)
     for e in erros:

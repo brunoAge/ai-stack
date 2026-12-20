@@ -63,6 +63,12 @@ class Test(unittest.TestCase):
         self.assertIn("LINEAGE.md (de t/LINEAGE.md.jinja)", out)
         self.assertNotIn("README.md", out)  # fora do modelo
 
+    def test_virar_jinja_nao_some(self):
+        """`a.md` que vira `a.md.jinja` chega ao filho no mesmo caminho: não pede migração."""
+        git(self.raiz, "mv", "t/patterns/a.md", "t/patterns/a.md.jinja")
+        git(self.raiz, "commit", "-qm", "jinja")
+        self.assertEqual(self.roda()[0], 0)
+
     def test_sem_tag_e_sem_mudanca(self):
         self.assertEqual(self.roda()[0], 0)
         git(self.raiz, "tag", "-d", "v1.0.0")

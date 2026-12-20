@@ -44,6 +44,8 @@ snapshot() {
 
 # cursor/hooks.json is what a fresh install writes.
 [[ $(jq -S . "$REPO/cursor/hooks.json") == "$(jq -nS "$RTK_HOOK_MERGE")" ]]
+# The bootstrap/README.md twins differ only in their first line, the template-source comment.
+diff <(tail -n +2 "$REPO/templates/docs-repo/bootstrap/README.md.jinja") <(tail -n +2 "$REPO/templates/docs-repo/bootstrap/README.md.tmpl")
 # The rule lists name files in cursor/rules/, and every flag of --help is in the README.
 for name in $PERSONAL_RULES $CURSOR_ONLY; do [[ -e $REPO/cursor/rules/$name.mdc ]]; done
 # The copier answer `drop: personal-rules` leaves out every personal rule, at both levels.
