@@ -114,6 +114,30 @@ class Test(unittest.TestCase):
         grava(self.raiz, "marca", "ruim")  # e o contrário: o índice certo passa, com a pasta errada
         self.assertEqual(self.roda("--hook")[0], 0)
 
+    def test_hook_barra_marcador_de_conflito(self):
+        self._repo_com_indice()
+        grava(self.raiz, "marca", "ok")
+        grava(self.raiz, "velho.md", "Um Runbook que mostra a mescla:\n<<<<<<< HEAD\n")
+        git = ["git", "-C", self.raiz, "-c", "user.name=t", "-c", "user.email=t@t.invalid"]
+        subprocess.run([*git, "add", "-A"], check=True)
+        self.assertEqual(self.roda("--hook")[0], 1)  # sem HEAD (primeiro commit), o arquivo inteiro é acrescentado
+        subprocess.run([*git, "commit", "-qm", "1", "--no-verify"], check=True)
+        grava(self.raiz, "velho.md", "Um Runbook que mostra a mescla:\n<<<<<<< HEAD\nmais uma linha\n")
+        grava(self.raiz, "README.md", "# T\n\n<<<<<<< before updating\nnosso\n=======\ndo pai\n>>>>>>> after updating\n")
+        grava(self.raiz, "titulo.md", "Título\n========\n\n<<<<<<<sem espaço\n")  # sublinhado de 8 e marcador colado passam
+        subprocess.run([*git, "add", "-A"], check=True)
+        rc, err = self.roda("--hook")
+        self.assertEqual(rc, 1)
+        self.assertIn("README.md:3: <<<<<<< before updating", err)
+        self.assertIn("README.md:5: =======", err)
+        self.assertIn("README.md:7: >>>>>>> after updating", err)
+        self.assertNotIn("velho.md", err)  # o marcador antigo não é deste commit
+        self.assertNotIn("titulo.md", err)
+        grava(self.raiz, "README.md", "# T\n\nnosso\n")
+        subprocess.run([*git, "add", "-A"], check=True)
+        self.assertEqual(self.roda("--hook")[0], 0)
+        self.assertEqual(self.roda()[0], 0)
+
     def test_checagem_presa_para_no_prazo(self):
         grava(self.raiz, "bootstrap/scripts/test_preso.py", "import time\ntime.sleep(30)\n")
         velho, conferir.TEMPO = conferir.TEMPO, 1

@@ -21,7 +21,7 @@ Para acrescentar ao `AGENTS.md`, ao `CONTEXT.md` ou ao `README.md` sem fazer del
 
 ### Como validar
 
-Na raiz: `python3 bootstrap/scripts/conferir.py`, o mesmo que o hook `.githooks/pre-commit` roda a cada commit (índices e links, os testes de `bootstrap/scripts/` e das skills, os selftests dos hooks{% if kind is defined and kind == 'template' %}, `sem_migracao.py` e `obrigatorias.py`{% endif %}, as peças `required` da Org layer), e o passo 3 do [Caminho mínimo](#caminho-mínimo), que o `conferir.py` deixa de fora por não ser defeito ([Scripts](bootstrap/README.md#scripts)). Antes de uma Promotion, no clone do Parent repo: `python3 bootstrap/scripts/nao_sobe.py --lineage <este repo>/LINEAGE.md main..HEAD` (quando o Parent repo é o ai-stack, o script fica em `templates/docs-repo/bootstrap/scripts/`).
+Na raiz: `python3 bootstrap/scripts/conferir.py`, o mesmo que o hook `.githooks/pre-commit` roda a cada commit (índices e links, os testes de `bootstrap/scripts/` e das skills, os selftests dos hooks{% if kind is defined and kind == 'template' %}, `sem_migracao.py` e `obrigatorias.py`{% endif %}, as peças `required` da Org layer; o hook barra também marcador de conflito esquecido), e o passo 3 do [Caminho mínimo](#caminho-mínimo), que o `conferir.py` deixa de fora por não ser defeito ([Scripts](bootstrap/README.md#scripts)). Antes de uma Promotion, no clone do Parent repo: `python3 bootstrap/scripts/nao_sobe.py --lineage <este repo>/LINEAGE.md main..HEAD` (quando o Parent repo é o ai-stack, o script fica em `templates/docs-repo/bootstrap/scripts/`).
 
 ### Onde gravar
 

@@ -13,7 +13,13 @@ Lê o `Kind` do `LINEAGE.md` e roda o que vale para o repo, na ordem:
 - `--selftest` de cada hook em `bootstrap/*/hooks/*.py` que o aceita;
 - num Template repo, `sem_migracao.py` e `obrigatorias.py`, quando existem;
 - num Template repo, `diretorio.py --check`, quando existe (o diretório de pessoas que um Template repo pode ter);
-- cada peça `required` do `bootstrap/org-layer.txt`, quando há um, existe em `bootstrap/`.
+- cada peça `required` do `bootstrap/org-layer.txt`, quando há um, existe em `bootstrap/`;
+- com `--hook`, nenhuma linha que o commit acrescenta é marcador de conflito: começa com `<<<<<<< ` ou
+  `>>>>>>> `, ou é só `=======` (o que sobra de uma mescla do copier ou do git resolvida pela metade).
+  Só as linhas acrescentadas, para um arquivo antigo que mostre um marcador não barrar todo commit. Não o
+  `git diff --cached --check`, que também barra espaço no fim da linha (a quebra de linha do Markdown).
+  `=======` sozinho também é sublinhado de título no Markdown (setext); os repos da árvore usam `#` e não
+  têm nenhum, e quem usar escreve o título com `#` ou commita com `--no-verify`.
 
 Só checagem determinística e sem rede: um teste que dependa da rede ou do relógio barraria o commit de
 quem não tem nada com ele (no meio de um incidente, por exemplo). Por isso o `--placeholders` fica de fora:
@@ -34,6 +40,7 @@ import tempfile
 import time
 
 S = "bootstrap/scripts"
+MARCADOR = re.compile(r"^(?:<<<<<<< |>>>>>>> |=======$)")
 # Teto por checagem: a mais lenta leva uns 3 s; um teste preso (rede, entrada) não pode segurar o commit para sempre.
 TEMPO = 120
 
@@ -93,6 +100,27 @@ def checagens(raiz, k, arvore=None, repo=None):
     return out
 
 
+def marcadores(raiz):
+    """As linhas que o commit acrescenta e são marcador de conflito, como `arquivo:linha: texto`."""
+    # Prefixos e cores fixos: a config da pessoa (diff.noprefix, color.diff=always) não muda o que se lê.
+    r = subprocess.run(["git", "-C", raiz, "-c", "core.quotePath=false", "diff", "--cached", "-U0", "--no-color",
+                        "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMR"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode:
+        return [f"(git diff --cached falhou: {r.stderr.strip()})"]
+    achados, arq, n = [], None, 0
+    for linha in r.stdout.split("\n"):
+        if linha.startswith("+++ "):
+            arq = linha[6:] if linha.startswith("+++ b/") else None
+        elif linha.startswith("@@ "):
+            n = int(re.search(r"\+(\d+)", linha).group(1))
+        elif linha.startswith("+") and arq:
+            if MARCADOR.match(linha[1:]):
+                achados.append(f"{arq}:{n}: {linha[1:]}")
+            n += 1
+    return achados
+
+
 def arvore_do_indice(raiz):
     """A árvore do que o commit vai gravar (o índice do git, com o GIT_INDEX_FILE que o git passa ao hook), ou None."""
     r = subprocess.run(["git", "-C", raiz, "write-tree"], capture_output=True, text=True)
@@ -120,6 +148,12 @@ def main(argv=None):
                 print(f"conferir: não consegui copiar o índice ({r.stderr.strip()}); commit barrado", file=sys.stderr)
                 return 1
             base = tmp
+        if a.hook:
+            achados = marcadores(raiz)
+            if achados:
+                falhas.append("marcador de conflito")
+                print("--- marcador de conflito: resolva a mescla nestas linhas, ou escreva o título com #\n"
+                      + "\n".join(achados[:20]) + "\n", file=sys.stderr)
         return roda_tudo(base, arvore, raiz if a.hook else None, env, falhas, t0)
 
 
