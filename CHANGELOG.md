@@ -2,6 +2,17 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v1.4.0 (2026-12-21)
+
+Minor, not patch: `--padroes`, a repeatable `--lineage` with `--arvore` and the hook's paths file are new, backward-compatible features; the e-mail format can fail a tree scan that passed before.
+
+- `nao_sobe.py`: an added line that starts with `++ ` (shown as `+++ ` in the diff) no longer switches off the Promotion check for the rest of its file; `+++ ` is a file header only before a file's first hunk.
+- `nao_sobe.py --arvore` has an `e-mail` format pattern. Passing: the `noreply@anthropic.com` trailer, addresses at the domains RFC 2606 reserves for examples (`example.com`, `.invalid`, `.test`...), Claude Code's `@file.md` imports and the SSH user `git@` of GitHub, GitLab and Bitbucket.
+- `nao_sobe.py --arvore` takes `--lineage` (repeatable, also in the Promotion mode), summing every item of each `Never promote` list, named `<folder>/LINEAGE.md:<line>` in the output; each item is a regex, as in the Promotion mode. A `LINEAGE.md` that is missing, unreadable or has an empty list exits 2. `--padroes` prints the named list of `--lineage` and `--padroes-arquivo`, one regex per line.
+- ai-stack's `.githooks/pre-push` builds the named list from the `LINEAGE.md` paths in `~/.config/ai-stack/nao-sobe-lineages.txt`, plus `~/.config/ai-stack/nao-sobe-extra.txt` when present, and refuses the push when one is missing (`NAO_SOBE_SO_FORMATO=1` runs the format layer only). Without the paths file it reads `~/.config/ai-stack/nao-sobe.txt` as before. After a clean scan, when the list changed, it updates the repo secret `NAO_SOBE` with `gh secret set` (list on stdin) and records its hash only after gh succeeds; a gh failure warns and the push goes on. CI's fallback for a new branch or a force push scans the commits after `v1.3.2`, and the `LICENSE` copyright line carries the `nao-sobe: ok` marker.
+- New workflow `tests.yml`: the template scripts' tests, the pre-push hook's test and `check.sh` on every branch push and pull request, read-only, no secret. `check.sh` asks shellcheck for warnings only and also checks the hook; a pipefail race in `install.sh` (`grep -q` at the end of a pipe) is fixed.
+- `install.sh`, `new-docs-repo` (after `git init`) and `update-docs-repo` (at the end) run `git config core.hooksPath .githooks` in a repo with `.githooks/`, and leave another `core.hooksPath` as it is, with a warning.
+
 ## v1.3.2 (2026-12-20)
 
 - `release-template`: when the default branch only takes pull requests and one pull request is the whole release, the CHANGELOG entry goes in that pull request and the tag follows the merge; several pull requests in one release keep a CHANGELOG pull request of their own.
