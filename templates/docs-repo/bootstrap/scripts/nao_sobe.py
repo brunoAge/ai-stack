@@ -430,7 +430,7 @@ def arvore(a):
     for rev, arq, n, nome in lista:
         print(f"{rev[:12] + ' ' if rev and len(revs) > 1 else ''}{arq}:{n}: casa com {nome}")
     print(f"{len(lista)} linha(s) que não sobem: troque por um nome genérico ou, se é só um exemplo, termine a linha com `{MARCA}`."
-          if lista else f"Nada dos padrões em {len(revs)} commit(s).", file=sys.stderr)
+          if lista else f"Nada dos padrões em {len(revs)} commit(s){f' e {len(a.ref)} nome(s) de ref' if a.ref else ''}.", file=sys.stderr)
     return 1 if lista else 0
 
 
