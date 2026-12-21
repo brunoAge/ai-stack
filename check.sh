@@ -669,22 +669,25 @@ if command -v python3 >/dev/null; then
   rm -r "${SCRATCH:?}/rg" "${SCRATCH:?}/ctmp"
 fi
 
-# Claude Code allow rules: opt-in (no terminal, or --yes alone, adds nothing), only the missing ones
-# go in and are recorded, a second run finds them present, and the uninstall gives the file back.
+# Claude Code permission rules: opt-in (no terminal, or --yes alone, adds nothing), only the missing
+# ones go in and are recorded, a second run finds them present, and the uninstall gives the file back.
 (
   export CLAUDE_HOME="$SCRATCH/cp/claude" AGENTS_HOME="$SCRATCH/cp/agents"
   mkdir -p "$CLAUDE_HOME" "$AGENTS_HOME"
   : >"$AGENTS_HOME/$MANIFEST"
-  printf '{"model":"opus","permissions":{"allow":["Bash(npm test)","Bash(git diff *)"],"ask":["Bash(git push *)"]}}\n' >"$CLAUDE_HOME/settings.json"
+  printf '{"model":"opus","permissions":{"allow":["Bash(npm test)","Bash(rtk gain)"],"ask":["Bash(git push *)"]}}\n' >"$CLAUDE_HOME/settings.json"
   before="$(snapshot "$SCRATCH/cp")"
   [[ $(claude_permissions add 2>&1) == *"no terminal, answering no"* ]]
   [[ $(ASSUME_YES=1 claude_permissions add) == *"--yes does not include them"* ]]
-  [[ $(DRY_RUN=1 claude_permissions add) == *"would ask to add these allow rules"* ]]
+  [[ $(DRY_RUN=1 claude_permissions add) == *"would ask to add these permission rules"* ]]
   [[ $(snapshot "$SCRATCH/cp") == "$before" ]]
   CLAUDE_PERMS=1 claude_permissions add >/dev/null
   want="$(jq '.permissions.allow | length' "$REPO/claude-code/permissions.json")"
-  jq -e --argjson n "$want" '.model == "opus" and .permissions.ask == ["Bash(git push *)"] and .permissions.allow[0:2] == ["Bash(npm test)","Bash(git diff *)"] and (.permissions.allow | length) == $n + 1' "$CLAUDE_HOME/settings.json" >/dev/null
-  [[ $(grep -c '^allow ' "$AGENTS_HOME/$MANIFEST") == $((want - 1)) ]] && ! grep -qF 'allow:Bash(git diff *)' "$AGENTS_HOME/$MANIFEST"
+  asks="$(jq '.permissions.ask | length' "$REPO/claude-code/permissions.json")"
+  jq -e --argjson n "$want" --argjson a "$asks" '.model == "opus" and .permissions.ask[0] == "Bash(git push *)" and (.permissions.ask | length) == $a + 1 and .permissions.allow[0:2] == ["Bash(npm test)","Bash(rtk gain)"] and (.permissions.allow | length) == $n + 1' "$CLAUDE_HOME/settings.json" >/dev/null
+  [[ $(grep -c '^allow ' "$AGENTS_HOME/$MANIFEST") == $((want - 1)) && $(grep -c '^ask ' "$AGENTS_HOME/$MANIFEST") == "$asks" ]] && ! grep -qF 'allow:Bash(rtk gain)' "$AGENTS_HOME/$MANIFEST"
+  # Only rtk forms: the plain read-only git commands are Claude Code's built-in set, and a rule for them would only widen it (git log --output writes a file).
+  jq -e '[.permissions.allow[] | select(startswith("Bash(rtk ") | not)] == [] and (.permissions.allow | index("Bash(rtk *)")) == null' "$REPO/claude-code/permissions.json" >/dev/null
   [[ $(CLAUDE_PERMS=1 claude_permissions add) == *"are present in"* ]]
   MODE=uninstall ASSUME_YES=1 claude_permissions remove >/dev/null
   [[ $(snapshot "$SCRATCH/cp") == "$before" ]]

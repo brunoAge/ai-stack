@@ -18,7 +18,7 @@ Your file is `~/.claude/settings.json` ([settings](https://code.claude.com/docs/
 | `permissions.defaultMode` | `"default"` | Every session starts in manual mode ([Permission modes](#permission-modes)) |
 | `remoteControlAtStartup` | `true` | Every interactive session connects to [Remote Control](https://code.claude.com/docs/en/remote-control) at start, so you can follow it and answer from the phone or claude.ai/code without typing `/remote-control` ([setting](https://code.claude.com/docs/en/settings-reference#remotecontrolatstartup)) |
 
-An allow list is personal: add only the commands you run, and do not copy someone else's. File reads, `ls`, `grep` and the read-only forms of `git` already run without a prompt in your working directories ([read-only commands](https://code.claude.com/docs/en/permissions#read-only-commands)).
+An allow list is personal: add only the commands you run, and do not copy someone else's. File reads, `ls`, `grep` and the read-only forms of `git` already run without a prompt in your working directories ([read-only commands](https://code.claude.com/docs/en/permissions#read-only-commands)); the stack's rules only cover their `rtk` forms. Do not add `Bash(git log *)` and the like: the built-in set checks for flags that write (`git log --output=<file>`), and a rule of yours would allow them.
 
 ## Permission modes
 

@@ -628,53 +628,56 @@ rm_guard_jq() {
   RM_GUARD_REMOVE="${CLAUDE_RTK_HOOK_REMOVE//'"rtk hook claude"'/"$q"}"
 }
 
-# claude_permissions add|remove: the allow rules of claude-code/permissions.json in
-# ~/.claude/settings.json. Opt-in, like the personal rules: an allow rule widens what runs without a
-# question, and the file is the user's. Only the rules it lacks are added, each recorded in the
-# manifest as "allow <settings.json>#allow:<rule>", so the uninstall takes out those and keeps the user's.
+# claude_permissions add|remove: the rules of claude-code/permissions.json (permissions.allow and
+# permissions.ask) in ~/.claude/settings.json. Opt-in, like the personal rules: an allow rule widens
+# what runs without a question, and the file is the user's. Only the rules it lacks are added, each
+# recorded in the manifest as "<allow|ask> <settings.json>#<allow|ask>:<rule>", so the uninstall takes
+# out those and keeps the user's.
 claude_permissions() {
-  local file="$CLAUDE_HOME/settings.json" src rules tmp n
+  local file="$CLAUDE_HOME/settings.json" src rules tmp k n
   src="$(stack_root)/claude-code/permissions.json"
   [[ -e $src ]] || return 0
   if [[ $1 == remove ]]; then
     [[ -e $AGENTS_HOME/$MANIFEST ]] || return 0 # only the manifest says which rules the stack added
-    rules="$(F="$file#allow:" awk 'index($0, "allow " ENVIRON["F"]) == 1 { print substr($0, length(ENVIRON["F"]) + 7) }' "$AGENTS_HOME/$MANIFEST" | jq -Rsc 'split("\n") | map(select(. != ""))')"
-    [[ $rules != "[]" && -e $file ]] || return 0
+    rules="$(F="$file#" awk '{ k = substr($0, 1, index($0, " ") - 1) } (k == "allow" || k == "ask") && index($0, k " " ENVIRON["F"] k ":") == 1 { print k "\t" substr($0, 2 * length(k) + length(ENVIRON["F"]) + 3) }' "$AGENTS_HOME/$MANIFEST" |
+      jq -Rsc 'split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: .[1:] | join("\t")}) | group_by(.key) | map({key: .[0].key, value: map(.value)}) | from_entries')"
+    [[ $rules != "{}" && -e $file ]] || return 0
     json_object "$file"
-    if linked "$file"; then warn "remove the stack's allow rules yourself: jq --argjson r '$rules' '.permissions.allow -= \$r' '$(readlink -f "$file")'"; return 0; fi
+    if linked "$file"; then warn "remove the stack's permission rules yourself from $(readlink -f "$file"): $rules"; return 0; fi
     tmp="$(mktemp "$WORK/perms.XXXXXX")"
-    jq --argjson r "$rules" '.permissions.allow -= $r | if .permissions.allow == [] then del(.permissions.allow) else . end | if .permissions == {} then del(.permissions) else . end' "$file" >"$tmp"
+    jq --argjson r "$rules" 'reduce ($r | to_entries[]) as $e (.; .permissions[$e.key] = ((.permissions[$e.key] // []) - $e.value) | if .permissions[$e.key] == [] then del(.permissions[$e.key]) else . end) | if .permissions == {} then del(.permissions) else . end' "$file" >"$tmp"
     if [[ -e $file.bak && $(jq -S . "$tmp") == "$(jq -S . "$file.bak" 2>/dev/null)" ]]; then
-      act "restore $file from $file.bak (the allow rules were the only change)" mv "$file.bak" "$file"
+      act "restore $file from $file.bak (the permission rules were the only change)" mv "$file.bak" "$file"
     elif [[ $(jq -c . "$tmp") == "{}" ]]; then
-      act "remove $file (it only held the stack's allow rules)" rm_and_prune "$file"
+      act "remove $file (it only held the stack's permission rules)" rm_and_prune "$file"
     else
       diff -u "$file" "$tmp" || true
-      act "remove the stack's allow rules from $file (diff above)" write_into "$tmp" "$file"
+      act "remove the stack's permission rules from $file (diff above)" write_into "$tmp" "$file"
     fi
     rm -f "$tmp"
-    while IFS= read -r n; do forget "$file#allow:$n"; done < <(jq -r '.[]' <<<"$rules")
+    while IFS=$'\t' read -r k n; do forget "$file#$k:$n"; done < <(jq -r 'to_entries[] | .key as $k | .value[] | "\($k)\t\(.)"' <<<"$rules")
     return 0
   fi
   if [[ -e $file ]]; then json_object "$file"; fi
-  # The rules settings.json lacks, in permissions.json's order.
-  rules="$(jq -c --slurpfile cur <(if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi) '.permissions.allow - ($cur[0].permissions.allow // [])' "$src")"
-  if [[ $rules == "[]" ]]; then log "the allow rules of claude-code/permissions.json are present in $file"; return 0; fi
-  if [[ $CLAUDE_PERMS == 0 ]]; then log "allow rules of claude-code/permissions.json not added (--claude-permissions adds them)"; return 0; fi
-  if [[ $CLAUDE_PERMS != 1 && $ASSUME_YES == 1 && $DRY_RUN != 1 ]]; then log "allow rules skipped: --yes does not include them (add --claude-permissions)"; return 0; fi
-  if linked "$file"; then warn "add the allow rules yourself: jq --argjson r '$rules' '.permissions.allow = ((.permissions.allow // []) + \$r)' '$(readlink -f "$file")'"; return 0; fi
+  # The rules settings.json lacks, per list, in permissions.json's order.
+  rules="$(jq -c --slurpfile cur <(if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi) '.permissions | with_entries(.value -= ($cur[0].permissions[.key] // [])) | with_entries(select(.value != []))' "$src")"
+  if [[ $rules == "{}" ]]; then log "the rules of claude-code/permissions.json are present in $file"; return 0; fi
+  if [[ $CLAUDE_PERMS == 0 ]]; then log "rules of claude-code/permissions.json not added (--claude-permissions adds them)"; return 0; fi
+  if [[ $CLAUDE_PERMS != 1 && $ASSUME_YES == 1 && $DRY_RUN != 1 ]]; then log "permission rules skipped: --yes does not include them (add --claude-permissions)"; return 0; fi
+  if linked "$file"; then warn "add the permission rules yourself to $(readlink -f "$file"): $rules"; return 0; fi
   tmp="$(mktemp "$WORK/perms.XXXXXX")"
-  if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi | jq --argjson r "$rules" '.permissions.allow = ((.permissions.allow // []) + $r)' >"$tmp"
+  if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi |
+    jq --argjson r "$rules" 'reduce ($r | to_entries[]) as $e (.; .permissions[$e.key] = ((.permissions[$e.key] // []) + $e.value))' >"$tmp"
   if [[ -e $file ]]; then diff -u "$file" "$tmp" || true; else jq -c . "$tmp"; fi
   if [[ $DRY_RUN == 1 ]]; then
-    if [[ $CLAUDE_PERMS == 1 ]]; then log "would add these allow rules to $file"; else log "would ask to add these allow rules to $file (--claude-permissions adds them without asking; --yes alone skips them)"; fi
-  elif [[ $CLAUDE_PERMS == 1 ]] || ask "Add these read-only allow rules to $file (README, Claude Code permissions)?"; then
+    if [[ $CLAUDE_PERMS == 1 ]]; then log "would add these permission rules to $file"; else log "would ask to add these permission rules to $file (--claude-permissions adds them without asking; --yes alone skips them)"; fi
+  elif [[ $CLAUDE_PERMS == 1 ]] || ask "Add these permission rules (read-only rtk commands; ask for --output) to $file (README, Claude Code permissions)?"; then
     if [[ -e $file ]]; then backup "$file"; fi
-    while IFS= read -r n; do record allow "$file#allow:$n"; done < <(jq -r '.[]' <<<"$rules")
+    while IFS=$'\t' read -r k n; do record "$k" "$file#$k:$n"; done < <(jq -r 'to_entries[] | .key as $k | .value[] | "\($k)\t\(.)"' <<<"$rules")
     if [[ -e $file ]]; then write_into "$tmp" "$file"; else mkdir -p "$(dirname "$file")" && cp "$tmp" "$file"; fi
-    log "added $(jq length <<<"$rules") allow rules to $file"
+    log "added $(jq '[.[] | length] | add' <<<"$rules") permission rules to $file"
   else
-    log "kept $file without the allow rules"
+    log "kept $file without the permission rules"
   fi
   rm -f "$tmp"
 }
