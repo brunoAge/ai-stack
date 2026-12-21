@@ -390,9 +390,20 @@ class TestArvore(unittest.TestCase):
         git(self.raiz, "add", "LICENSE")
         subprocess.run(["git", "-C", self.raiz, "-c", "user.name=Fulano Acme", "-c", "user.email=123+fulano@users.noreply.github.com",
                         "commit", "-q", "-m", "por Fulano Acme"], check=True)
-        rc, out = self.arvore("o autor é Fulano Acme\n", "--padroes-arquivo", f)
+        rc, out = self.arvore("o autor é Fulano Acme\n", "--padroes-arquivo", f, "--licenca", "HEAD~1")
         self.assertEqual(rc, 0, out)  # no LICENSE, no autor, no texto e na mensagem
-        self.assertEqual(self.arvore("só Acme\n", "--padroes-arquivo", f)[0], 1)  # o sobrenome sozinho, não
+        self.assertEqual(self.arvore("só Acme\n", "--padroes-arquivo", f, "--licenca", "HEAD~1")[0], 1)  # o sobrenome sozinho, não
+        self.assertEqual(self.arvore("o autor é Fulano Acme\n", "--padroes-arquivo", f)[0], 1)  # sem --licenca, nada passa
+
+    def test_license_do_commit_conferido_nao_conta(self):
+        """O titular vem da rev fixa: um commit que troca o LICENSE não libera o nome que pôs nele."""
+        f = self.nomes("Acme\n")
+        self.arvore("MIT License\n\nCopyright (c) 2026 Zeta\n", nome="LICENSE")
+        base = subprocess.run(["git", "-C", self.raiz, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        with open(os.path.join(self.raiz, "LICENSE"), "w") as g:
+            g.write("MIT License\n\nCopyright (c) 2026 Acme\n")
+        self.assertEqual(self.arvore("por Acme\n", "--padroes-arquivo", f, "--licenca", base)[0], 1)
+        self.assertEqual(self.arvore("por Acme\n", "--padroes-arquivo", f, "--licenca", "nao-existe")[0], 2)
 
     def test_caminho_do_arquivo_conta(self):
         f = self.nomes("Acme\n")

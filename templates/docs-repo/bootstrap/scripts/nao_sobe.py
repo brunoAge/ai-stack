@@ -40,9 +40,11 @@ do padrão; do arquivo de nomes, só `arquivo:linha` dele (do LINEAGE.md, `<past
 nunca o padrão nem o texto que casou. O
 caminho de um arquivo também é conferido (linha 0), e aí a saída o mostra: ele já está no repo.
 Também conta o objeto de cada REV: autor, committer e mensagem do commit; nome, tagger e mensagem
-da tag anotada (rótulo `(commit <sha>)` ou `(tag <sha>)`). O nome do titular do copyright no
-`LICENSE` da raiz passa onde aparecer inteiro, porque o LICENSE já o publica: assim o autor dos
-commits do dono não precisa de exceção, e nada novo entra no repo.
+da tag anotada (rótulo `(commit <sha>)` ou `(tag <sha>)`). Com `--licenca REV`, o nome do titular
+do copyright no `LICENSE` da raiz de REV passa onde aparecer inteiro, porque o LICENSE já o publica:
+assim o autor dos commits do dono não precisa de exceção, e nada novo entra no repo. REV é uma rev
+fixa e já pública (o ai-stack usa a tag v1.3.2), não o commit conferido, que poria no LICENSE o
+nome que quer liberar; uma REV que não existe sai 2.
 Todo arquivo é lido como texto, mesmo o binário (atributo `binary`, NUL, UTF-16 decodificado); o
 que vem comprimido (PNG, PDF, planilha) não mostra o texto e passa.
 
@@ -327,12 +329,16 @@ COPYRIGHT = re.compile(r"^\s*Copyright\s+(?:\(c\)\s*|©\s*)?\d{4}(?:\s*[-–]\s*
 
 
 def dono(repo, rev):
-    """O titular do copyright no LICENSE da raiz de rev, ou None (sem LICENSE, sem a linha)."""
+    """O titular do copyright no LICENSE da raiz de rev, ou None (sem LICENSE, sem a linha). Uma rev
+    que não existe sai com erro (ValueError): sem ela, o nome que devia passar barraria o push sem
+    dizer por quê."""
+    try:
+        git_bytes(repo, "rev-parse", "--verify", "--quiet", f"{rev}^{{tree}}")
+    except ValueError:
+        raise ValueError(f"--licenca {rev}: essa rev não existe neste clone") from None
     r = subprocess.run(["git", "-C", repo, "cat-file", "blob", f"{rev}:LICENSE"], capture_output=True)
     m = COPYRIGHT.search(texto(r.stdout)) if r.returncode == 0 else None
-    if not m:
-        return None
-    return m.group(1).removesuffix(MARCA).strip() or None
+    return m.group(1) if m else None
 
 
 def metadados(repo, rev):
@@ -353,22 +359,22 @@ def metadados(repo, rev):
     return out
 
 
-def achados_commit(repo, rev, padroes, cache, excecoes=()):
+def achados_commit(repo, rev, padroes, cache, excecoes=(), quem=None):
     """(arquivo, linha, nome do padrão) da árvore de rev; a linha 0 é o caminho do arquivo.
 
     Todo blob é lido como texto, pelo objeto, não pelo git grep: assim nem atributo (`binary`,
     `-diff`, no .gitattributes ou no .git/info/attributes), nem NUL, nem UTF-16 tiram um arquivo da
     conferência. O alvo de um link simbólico é o conteúdo do blob dele, e é conferido também.
     `cache` guarda os achados de cada blob entre commits: um blob que não mudou não é lido de novo.
-    Também confere o objeto (metadados) e deixa passar o nome do dono do LICENSE (dono)."""
-    lista, quem = arquivos(repo, rev), dono(repo, rev)
-    novos = list(dict.fromkeys(sha for _, sha in lista if sha and (sha, quem) not in cache))
+    Também confere o objeto (metadados) e deixa passar o nome `quem` (dono)."""
+    lista = arquivos(repo, rev)
+    novos = list(dict.fromkeys(sha for _, sha in lista if sha and sha not in cache))
     for sha, t in blobs(repo, novos).items():
-        cache[(sha, quem)] = achados_arvore((("", n, linha) for n, linha in enumerate(t.split("\n"), 1)), padroes, quem)
+        cache[sha] = achados_arvore((("", n, linha) for n, linha in enumerate(t.split("\n"), 1)), padroes, quem)
     out = achados_arvore(metadados(repo, rev), padroes, quem)
     for arq, sha in lista:
         # As exceções depois do cache, porque o mesmo blob pode estar em caminhos com e sem exceção.
-        achou = achados_arvore([(arq, 0, arq)], padroes, quem) + [(arq, n, nome) for _, n, nome in cache.get((sha, quem), ())]
+        achou = achados_arvore([(arq, 0, arq)], padroes, quem) + [(arq, n, nome) for _, n, nome in cache.get(sha, ())]
         out += [x for x in achou if not dispensado(arq, x[2], excecoes)]
     return out
 
@@ -399,9 +405,10 @@ def arvore(a):
     try:
         padroes = [(n, re.compile(normal(p))) for n, p in FORMATOS + nomeados(a)]  # na forma do texto, como no diff
         excecoes = excecoes_do_arquivo(a.excecoes) if a.excecoes else ()
+        quem = dono(a.repo, a.licenca) if a.licenca else None
         vistos, lista, cache = set(), [], {}
         for rev in revs:  # o mesmo achado em vários commits sai uma vez, com o primeiro commit
-            for achado in achados_commit(a.repo, rev, padroes, cache, excecoes):
+            for achado in achados_commit(a.repo, rev, padroes, cache, excecoes, quem):
                 if achado not in vistos:
                     vistos.add(achado)
                     lista.append((rev, *achado))
@@ -437,6 +444,8 @@ def main(argv=None):
                    help="com --arvore: arquivo de nomes, uma expressão regular por linha (repita para mais de um)")
     a.add_argument("--excecoes", metavar="ARQUIVO",
                    help="com --arvore: arquivo versionado de exceções, um glob de caminho por linha e, depois, os nomes dos padrões que ele dispensa")
+    a.add_argument("--licenca", metavar="REV",
+                   help="com --arvore: o titular do copyright no LICENSE de REV, uma rev já pública, passa onde aparecer inteiro")
     a.add_argument("--padroes", action="store_true",
                    help="imprime os padrões de nomes de --lineage e --padroes-arquivo, um por linha, e sai")
     p, a = a, a.parse_args(argv)

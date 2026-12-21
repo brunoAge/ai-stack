@@ -19,6 +19,11 @@ py=$(command -v python3 || command -v python) || {
   echo "pre-push: no python3 or python on the PATH, so nothing was scanned; push refused" >&2
   exit 1
 }
+# v1.3.2, the last release before the guard took e-mail and the whole Never promote lists, already
+# public (CI uses the same tag, in .github/workflows/nao-sobe.yml): the owner named in its LICENSE
+# passes. Not the LICENSE of the commits pushed, which could add the very name it wants to let
+# through. Empty in a clone without the tag, and then no name passes that way.
+base=$(git rev-parse -q --verify 'refs/tags/v1.3.2^{commit}')
 cfg="$HOME/.config/ai-stack"
 lineages="$cfg/nao-sobe-lineages.txt"
 extra="$cfg/nao-sobe-extra.txt"
@@ -78,7 +83,7 @@ $revs}"
   fi
   [ -n "$revs" ] || continue # nothing new: the commits are already on the remote
   # The commits on stdin, not as arguments: Windows limits the length of a command line.
-  printf '%s\n' "$revs" | "$py" "$script" --repo "$root" "$@" --arvore - || rc=1
+  printf '%s\n' "$revs" | "$py" "$script" --repo "$root" ${base:+--licenca "$base"} "$@" --arvore - || rc=1
 done
 [ $rc = 0 ] && [ -n "$lista" ] || exit $rc
 # The secret NAO_SOBE (README, Leak guard): set only from a list read without error, only on a repo

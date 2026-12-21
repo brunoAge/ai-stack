@@ -65,4 +65,5 @@ jobs:
           if [[ $GITHUB_REF == refs/tags/* ]] && [ "$(git cat-file -t "$GITHUB_REF")" = tag ]; then
             git rev-parse "$GITHUB_REF" >>"$RUNNER_TEMP/revs"
           fi
-          python3 templates/docs-repo/bootstrap/scripts/nao_sobe.py "${args[@]}" --arvore - <"$RUNNER_TEMP/revs"
+          # The owner named in the LICENSE of v1.3.2 passes: a fixed, public rev, not the commit scanned.
+          python3 templates/docs-repo/bootstrap/scripts/nao_sobe.py "${args[@]}" --licenca v1.3.2 --arvore - <"$RUNNER_TEMP/revs"

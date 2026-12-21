@@ -122,6 +122,22 @@ class Test(unittest.TestCase):
         self.git("-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "--allow-empty", "-m", "para a Acme")
         self.assertEqual(self.real_push("origin", f"{main}:refs/heads/main")[0], 1)  # a commit message
 
+    def test_owner_from_the_license_of_v1_3_2(self):
+        self.lineages()
+        write(os.path.join(self.repo, "LICENSE"), "MIT License\n\nCopyright (c) 2026 Fulano Acme\n")
+        self.git("-C", self.repo, "add", "LICENSE")
+        self.git("-C", self.repo, "-c", "user.name=Fulano Acme", "commit", "-qm", "license")
+        rc, out = self.push()
+        self.assertEqual(rc, 1, out)  # no tag v1.3.2: the owner's name does not pass
+        self.git("-C", self.repo, "tag", "v1.3.2")
+        self.commit("por Fulano Acme\n")
+        rc, out = self.push()
+        self.assertEqual(rc, 0, out)
+        write(os.path.join(self.repo, "LICENSE"), "MIT License\n\nCopyright (c) 2026 Acme\n")
+        self.git("-C", self.repo, "add", "LICENSE")
+        self.commit("por Acme\n")
+        self.assertEqual(self.push()[0], 1)  # a LICENSE changed after the tag frees nothing
+
     def gh_calls(self):
         if not os.path.exists(self.gh + ".args"):
             return [], ""
