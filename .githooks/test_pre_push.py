@@ -147,6 +147,16 @@ class Test(unittest.TestCase):
         self.git("-C", self.repo, "replace", r("rev-parse", "HEAD:a.md"), limpo)
         self.assertEqual(self.push()[0], 1)
 
+    def test_branch_and_tag_names(self):
+        self.remotes()
+        main = self.branch()
+        self.assertEqual(self.real_push("origin", f"{main}:refs/heads/main")[0], 0)
+        rc, out = self.real_push("origin", f"{main}:refs/heads/cliente-Acme")  # its commit is on the remote already
+        self.assertEqual(rc, 1, out)
+        self.assertIn("(ref):2: casa com um", out)
+        self.git("-C", self.repo, "tag", "Acme-release")
+        self.assertEqual(self.real_push("origin", "refs/tags/Acme-release")[0], 1)
+
     def test_several_refs_tag_and_merge(self):
         self.remotes()
         main = self.branch()

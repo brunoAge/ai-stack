@@ -71,7 +71,7 @@ nao=
 [ "$(git config --get "remote.$name.url" 2>/dev/null)" = "$url" ] && nao="--remotes=$name"
 rc=0
 # git passes one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
-while read -r _ sha _ remote; do
+while read -r lref sha rref remote; do
   case $sha in *[!0]*) ;; *) continue ;; esac # all zeros: a ref being deleted, nothing to scan
   # A new ref (remote all zeros), or a remote commit this clone does not have: every commit not on
   # a remote-tracking branch of this remote yet ($nao), nor in v1.3.2 ($base), public already. Only
@@ -87,9 +87,9 @@ while read -r _ sha _ remote; do
     revs="$sha${revs:+
 $revs}"
   fi
-  [ -n "$revs" ] || continue # nothing new: the commits are already on the remote
-  # The commits on stdin, not as arguments: Windows limits the length of a command line.
-  printf '%s\n' "$revs" | "$py" "$script" --repo "$root" ${base:+--licenca "$base"} "$@" --arvore - || rc=1
+  # The commits on stdin, not as arguments: Windows limits the length of a command line. None when
+  # they are on the remote already, and the names of the branch or tag are still scanned.
+  printf '%s\n' "$revs" | "$py" "$script" --repo "$root" ${base:+--licenca "$base"} --ref "$lref" --ref "$rref" "$@" --arvore - || rc=1
 done
 [ $rc = 0 ] && [ -n "$lista" ] || exit $rc
 # The secret NAO_SOBE (README, Leak guard): set only from a list read without error, only on a repo

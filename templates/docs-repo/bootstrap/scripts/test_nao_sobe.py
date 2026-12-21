@@ -518,6 +518,11 @@ class TestArvore(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(ns.main(["--repo", self.raiz, "--arvore", "HEAD~1", "HEAD"]), 1)
 
+    def test_nome_de_branch_e_tag(self):
+        f = self.nomes("Acme\n")
+        rc, out = self.arvore("limpo\n", "--padroes-arquivo", f, "--ref", "refs/heads/main", "--ref", "refs/tags/Acme-v1")
+        self.assertEqual((rc, out.splitlines()[0]), (1, f"(ref):2: casa com {os.path.basename(f)}:1"))
+
     def test_erros(self):
         f = self.nomes("ok\n(sem fechar\n")
         rc, out = self.arvore("x\n", "--padroes-arquivo", f)

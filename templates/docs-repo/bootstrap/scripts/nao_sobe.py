@@ -21,6 +21,7 @@ o que um commit do meio pôs e outro tirou continua no histórico:
     git rev-list <de>..<até> | python3 bootstrap/scripts/nao_sobe.py --arvore -
 
 Sem REV, HEAD; `-` lê os commits da entrada, um por linha (a linha de comando do Windows tem limite).
+`--ref NOME` (repita) confere também um nome de branch ou de tag, que o push publica.
 `--padroes` imprime os padrões de nomes (de `--lineage` e `--padroes-arquivo`) um por linha, sem
 repetir, para um secret de CI no mesmo formato do arquivo de nomes (o que começa com `#` sai como
 `\\#`, para não virar comentário); sai 2 se algum não se lê.
@@ -408,6 +409,8 @@ def arvore(a):
         excecoes = excecoes_do_arquivo(a.excecoes) if a.excecoes else ()
         quem = dono(a.repo, a.licenca) if a.licenca else None
         vistos, lista, cache = set(), [], {}
+        # O nome de branch ou de tag do push (--ref), rótulo `(ref)` e linha na ordem dada.
+        lista += [("", *x) for x in achados_arvore((("(ref)", i, r) for i, r in enumerate(a.ref, 1)), padroes, quem)]
         for rev in revs:  # o mesmo achado em vários commits sai uma vez, com o primeiro commit
             for achado in achados_commit(a.repo, rev, padroes, cache, excecoes, quem):
                 if achado not in vistos:
@@ -417,7 +420,7 @@ def arvore(a):
         print(e, file=sys.stderr)
         return 2
     for rev, arq, n, nome in lista:
-        print(f"{rev[:12] + ' ' if len(revs) > 1 else ''}{arq}:{n}: casa com {nome}")
+        print(f"{rev[:12] + ' ' if rev and len(revs) > 1 else ''}{arq}:{n}: casa com {nome}")
     print(f"{len(lista)} linha(s) que não sobem: troque por um nome genérico ou, se é só um exemplo, termine a linha com `{MARCA}`."
           if lista else f"Nada dos padrões em {len(revs)} commit(s).", file=sys.stderr)
     return 1 if lista else 0
@@ -448,6 +451,8 @@ def main(argv=None):
                    help="com --arvore: arquivo de nomes, uma expressão regular por linha (repita para mais de um)")
     a.add_argument("--excecoes", metavar="ARQUIVO",
                    help="com --arvore: arquivo versionado de exceções, um glob de caminho por linha e, depois, os nomes dos padrões que ele dispensa")
+    a.add_argument("--ref", action="append", default=[], metavar="NOME",
+                   help="com --arvore: confere também este nome de branch ou de tag (repita para mais de um)")
     a.add_argument("--licenca", metavar="REV",
                    help="com --arvore: o titular do copyright no LICENSE de REV, uma rev já pública, passa onde aparecer inteiro")
     a.add_argument("--padroes", action="store_true",

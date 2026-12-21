@@ -66,4 +66,9 @@ jobs:
             git rev-parse "$GITHUB_REF" >>"$RUNNER_TEMP/revs"
           fi
           # The owner named in the LICENSE of v1.3.2 passes: a fixed, public rev, not the commit scanned.
+          # The branch or tag name too, and the source branch of a pull request.
+          args+=(--ref "$GITHUB_REF")
+          if [ -n "${GITHUB_HEAD_REF:-}" ]; then
+            args+=(--ref "$GITHUB_HEAD_REF")
+          fi
           python3 templates/docs-repo/bootstrap/scripts/nao_sobe.py "${args[@]}" --licenca v1.3.2 --arvore - <"$RUNNER_TEMP/revs"
