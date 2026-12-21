@@ -290,6 +290,20 @@ class TestArvore(unittest.TestCase):
             g.write("- **Never promote:**\n  - `\\b10\\.\\d+\\.\\d+\\.\\d+\\b`\n")
         self.assertEqual(self.arvore("host 10.9.8.7 nao-sobe: ok\n", "--lineage", lin)[0], 0)  # o IP do LINEAGE é formato também; nao-sobe: ok
 
+    def test_marca_nao_libera_nome_dentro_de_formato(self):
+        f = self.nomes("acme\n")
+        for linha in ("contato: ana@acme.com.br nao-sobe: ok", "host srv.acme.internal nao-sobe: ok"):  # nao-sobe: ok
+            with self.subTest(linha):
+                rc, out = self.arvore(linha + "\n", "--padroes-arquivo", f)
+                self.assertEqual(rc, 1)
+                self.assertEqual(out.splitlines()[0], f"a.md:1: casa com {os.path.basename(f)}:1")
+        self.assertEqual(self.arvore("contato: ana@zeta.com.br nao-sobe: ok\n", "--padroes-arquivo", f)[0], 0)  # nao-sobe: ok
+
+    @unittest.skipIf(os.name == "nt", "o Windows não aceita : no nome de arquivo")
+    def test_marca_nao_vale_no_caminho(self):
+        rc, out = self.arvore("limpo\n", nome="U01ABCDEF23 nao-sobe: ok")  # nao-sobe: ok
+        self.assertEqual((rc, out.splitlines()[0]), (1, "U01ABCDEF23 nao-sobe: ok:0: casa com slack-id"))  # nao-sobe: ok
+
     def test_nome_escrito_de_outro_jeito(self):
         f = self.nomes("Acme\nS\u00eanior\n")
         for caso, texto in (("acento decomposto", "Se\u0302nior"), ("largura zero", "A\u200bc\u00adme"), ("largura cheia", "\uff21cme")):

@@ -375,20 +375,21 @@ def achados_commit(repo, rev, padroes, cache, excecoes=()):
 
 def achados_arvore(linhas, padroes, quem=None):
     """(arquivo, linha, nome do padrão) de cada linha com um achado fora de PERMITIDOS; a MARCA no fim
-    da linha dispensa só o trecho que um padrão de formato acha, porque um nome liberado por uma
-    linha do próprio repo passaria também no CI.
+    da linha dispensa só o achado que é o trecho de um padrão de formato, porque um nome liberado por
+    uma linha do próprio repo passaria também no CI. Não vale no caminho (linha 0).
     Um achado dentro do nome `quem` (o dono do LICENSE) passa: o nome já é público no LICENSE."""
     out, quem = [], quem and normal(quem)
     for arq, n, texto in linhas:
         texto = normal(texto)
-        # Trechos que passam: o nome do dono e, na linha com a MARCA, o que um padrão de formato acha
-        # (também quando outro padrão, como o e-mail de um LINEAGE.md, o acha).
+        # Passa o achado dentro do nome do dono e, na linha com a MARCA, o que é exatamente o trecho
+        # de um padrão de formato (também quando outro padrão, como o e-mail de um LINEAGE.md, o acha);
+        # um nome dentro desse trecho (o domínio de um e-mail, um host), não.
         livres = [k.span() for k in re.finditer(re.escape(quem), texto)] if quem else []
-        if n and texto.rstrip().endswith(MARCA):
-            livres += [k.span() for nome, r in padroes if nome in DE_FORMATO for k in r.finditer(texto)]
+        formato = {k.span() for nome, r in padroes if nome in DE_FORMATO for k in r.finditer(texto)} \
+            if n and texto.rstrip().endswith(MARCA) else set()
         for nome, r in padroes:
-            if any(not any(ok.fullmatch(m.group(0)) for ok in PERMITIDOS) and not any(i <= m.start() and m.end() <= f for i, f in livres)
-                   for m in r.finditer(texto)):
+            if any(not any(ok.fullmatch(m.group(0)) for ok in PERMITIDOS) and m.span() not in formato
+                   and not any(i <= m.start() and m.end() <= f for i, f in livres) for m in r.finditer(texto)):
                 out.append((arq, n, nome))
     return out
 
