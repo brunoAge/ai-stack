@@ -253,6 +253,21 @@ def main() -> None:
 
 
 def _selftest() -> None:
+    # Its own temp folder, fresh: with the real one, a HOME inside it (a sandboxed run) made $HOME/x count as inside.
+    import shutil, tempfile
+    global TEMP, TEMP_REAL
+    base = tempfile.mkdtemp(prefix="rm-selftest-")
+    try:
+        os.environ["CLAUDE_CODE_TMPDIR"] = base
+        TEMP = temp_dir()
+        TEMP_REAL = os.path.realpath(TEMP) + "/"
+        _checks()
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    print("ok")
+
+
+def _checks() -> None:
     t, c, home = TEMP, "/home/someone", os.path.expanduser("~")
     assert targets_outside(f"rm -rf {t}s/x/proto", c) == []
     assert targets_outside(f"cd /tmp && rm -f {t}a.txt", c) == []
@@ -321,7 +336,6 @@ def _selftest() -> None:
         assert targets_outside(f"rm -rf {t}{{a,../etc}} {t}x/{{1..3}}", c) == [f"{t}{{a,../etc}}", f"{t}x/{{1..3}}"]
         assert targets_outside(f"rm -rf {t}*", c) == [f"{t}*"] and targets_outside(f"rm -rf {d}/*", c) == []
         g("worktree", "unlock", ".claude/worktrees/locked")
-    print("ok")
 
 
 if __name__ == "__main__":
