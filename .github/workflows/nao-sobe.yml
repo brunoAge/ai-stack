@@ -61,7 +61,10 @@ jobs:
             range=(HEAD ^v1.3.2)
           fi
           git rev-list "${range[@]}" >"$RUNNER_TEMP/revs"
-          # A pushed annotated tag: its object too (name, tagger, message).
+          # A pushed annotated tag: its object too (name, tagger, message). With fetch-depth 0, checkout
+          # fetches +refs/tags/*:refs/tags/* (getRefSpecForAllHistory in src/ref-helper.ts of the pinned
+          # commit), and a refetch of the ref is +ref:ref (getRefSpec), so the tag keeps its object and is
+          # not made lightweight; no extra fetch needed.
           if [[ $GITHUB_REF == refs/tags/* ]] && [ "$(git cat-file -t "$GITHUB_REF")" = tag ]; then
             git rev-parse "$GITHUB_REF" >>"$RUNNER_TEMP/revs"
           fi
