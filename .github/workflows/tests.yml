@@ -1,6 +1,6 @@
 # The repo's own tests on every branch push and pull request, so a change that breaks a script or
 # install.sh is caught without depending on one machine: the unit tests of the template's scripts,
-# the pre-push hook's test (fake HOME and fake gh, nothing leaves the runner) and check.sh, the
+# the pre-push hook's test (fake HOME, nothing leaves the runner) and check.sh, the
 # self-check of install.sh (stubs instead of downloads). No secret and read-only permissions, since
 # none of it writes anywhere; the leak scan is the other workflow, nao-sobe.yml.
 name: tests

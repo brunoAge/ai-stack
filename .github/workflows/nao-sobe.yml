@@ -1,10 +1,11 @@
 # Leak guard of this public repo, the server side of .githooks/pre-push: a push without the hook
 # (another clone, the web editor, git push --no-verify) or a pull request is still scanned. It scans
-# the whole tree of every new commit with nao_sobe.py --arvore: the format patterns always, and the
-# owner's named patterns from the repo secret NAO_SOBE (one regex per line). Why: README, Leak guard.
-# A pull request from a fork gets no secrets from GitHub, so there only the format layer runs. A pull
-# request from a branch of this repo runs its own copy of this workflow and of the scanner, so it
-# could weaken them; acceptable because the repo has one owner, the only one with write access.
+# the whole tree of every new commit with nao_sobe.py --arvore, with the format patterns only. The
+# owner's named patterns stay in the local hook, out of GitHub: the guard is for the carelessness of
+# whoever commits, not bad faith, and the hook already fails closed without them (README, Leak
+# guard). A pull request from a branch of this repo runs its own copy of this workflow and of the
+# scanner, so it could weaken them; acceptable because the repo has one owner, the only one with
+# write access.
 name: nao-sobe
 on:
   push:
@@ -29,7 +30,6 @@ jobs:
         # Event values reach the script as variables, never as ${{ }} inside it, so no value can
         # become shell code.
         env:
-          NAO_SOBE: ${{ secrets.NAO_SOBE }}
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -37,17 +37,6 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if [ -n "$NAO_SOBE" ]; then
-            # A file in the runner's temp dir, gone with the job; its content is never printed.
-            printf '%s\n' "$NAO_SOBE" >"$RUNNER_TEMP/nao-sobe.txt"
-            args=(--padroes-arquivo "$RUNNER_TEMP/nao-sobe.txt")
-          elif [ "$EVENT" = push ]; then
-            # Fails closed: a push to this repo without the named layer would let names through.
-            echo "::error::The NAO_SOBE secret is not set: the named patterns cannot run"
-            exit 1
-          else
-            echo "::warning::No NAO_SOBE secret (a pull request from a fork): only the format patterns run"
-          fi
           if [ "$EVENT" = pull_request ]; then
             range=("$BASE..$HEAD_SHA")
           elif [[ $GITHUB_REF != refs/tags/* && $BEFORE == *[!0]* ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then

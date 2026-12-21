@@ -8,6 +8,7 @@ Patch: two checks that let a defect through now stop it; nothing to migrate.
 
 - `conferir.py --hook` (the pre-commit hook) fails on an added line that is a conflict marker: it starts with `<<<<<<< ` or `>>>>>>> `, or is exactly `=======`, what a half-resolved Template update leaves. Only the lines the commit adds, so an old file that shows a marker passes; not `git diff --cached --check`, which also fails trailing spaces (a Markdown line break). A Markdown heading underlined with exactly `=======` (setext) fails too: write it with `#`, as the template does.
 - `nao_sobe.py --excecoes`: a line without a pattern name, or with a glob that matches every file (`*`, `**`), exits 2 with its file and line, instead of switching the scan off without a word. A file whose every line names its patterns, as the format says, is unchanged.
+- ai-stack's own guard (not in the repos born from it): `.githooks/pre-push` no longer copies the named list into the repo secret `NAO_SOBE` (`gh secret set`, `~/.config/ai-stack/nao-sobe-repos.txt`, `nao-sobe.sha256`, both unused now and safe to delete), and the `nao-sobe.yml` workflow runs the format patterns only, with no secret. The names stay in the local hook, which still fails closed. Why: the guard is for the carelessness of whoever commits, not bad faith (README, Leak guard), and the secret only covered a push made without the hook.
 
 ## v2.0.0 (2026-12-21)
 

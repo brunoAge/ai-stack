@@ -7,8 +7,7 @@
 # LINEAGE.md paths in ~/.config/ai-stack/nao-sobe-lineages.txt (one per line, `#` comments, `~/`
 # for the home folder), plus ~/.config/ai-stack/nao-sobe-extra.txt when present (one regex per
 # line). Without the paths file, the older ~/.config/ai-stack/nao-sobe.txt (one regex per line).
-# When the named list changed, it also updates the repo secret NAO_SOBE that CI reads, on a repo
-# listed in ~/.config/ai-stack/nao-sobe-repos.txt (one owner/repo per line).
+# The names stay on this machine: CI runs the format layer only (README, Leak guard).
 # Turn it on once per clone: git config core.hooksPath .githooks (README, Leak guard). POSIX sh,
 # so Git for Windows runs it too.
 name=$1 url=$2 # git passes the remote name and URL; saved before `set --` below replaces them
@@ -30,7 +29,6 @@ cfg="$HOME/.config/ai-stack"
 lineages="$cfg/nao-sobe-lineages.txt"
 extra="$cfg/nao-sobe-extra.txt"
 named="$cfg/nao-sobe.txt"
-lista= # the named list, one regex per line, read without error: what the secret gets
 so_formato() {
   [ "${NAO_SOBE_SO_FORMATO:-}" = 1 ] || {
     # Fails closed: a scan without the names would push what the format layer cannot see.
@@ -54,9 +52,8 @@ if [ -f "$lineages" ]; then
     # A broken link too, so the read fails below instead of the names in it being skipped quietly.
     { [ -f "$extra" ] || [ -L "$extra" ]; } && set -- "$@" --padroes-arquivo "$extra"
     # Exits 2 when a LINEAGE.md is missing, unreadable or has an empty list, or a regex is invalid.
-    if ! lista=$("$py" "$script" "$@" --padroes); then
+    if ! "$py" "$script" "$@" --padroes >/dev/null; then
       set --
-      lista=
       so_formato "a file of $lineages or $extra could not be read (above)" "fix it"
     fi
   fi
@@ -92,42 +89,4 @@ $revs}"
   # they are on the remote already, and the names of the branch or tag are still scanned.
   printf '%s\n' "$revs" | "$py" "$script" --repo "$root" ${base:+--licenca "$base"} --ref "$lref" --ref "$rref" "$@" --arvore - || rc=1
 done
-[ $rc = 0 ] && [ -n "$lista" ] || exit $rc
-# The secret NAO_SOBE (README, Leak guard): set only from a list read without error, only on a repo
-# listed in ~/.config/ai-stack/nao-sobe-repos.txt (one owner/repo per line), so a push to a fork or
-# to someone else's repo never hands it the names, and only when its hash for this repo changed, so
-# a push does not call GitHub each time. The list goes to gh on stdin, never as an argument (visible
-# to other processes) nor in a file. A failure of gh does not stop the push: the scan above already
-# passed, and CI keeps the previous secret.
-# owner/repo of a GitHub URL (user, port, case, .git and query string allowed), or nothing. Python,
-# not sh, for those forms; the URL itself is never printed, since it can carry a token.
-repo=$("$py" - "$url" <<'PY'
-import re, sys
-m = re.fullmatch(r"(?:(?:https?|ssh|git\+ssh)://(?:[^@/]+@)?([^/:@]+)(?::\d+)?/|(?:[^@/:]+@)?([^/:@]+):(?!//))([^?#]+?)(?:\.git)?/*(?:[?#].*)?", sys.argv[1])
-if m and (m.group(1) or m.group(2)).lower() in ("github.com", "www.github.com", "ssh.github.com") \
-        and re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_.-]*/[A-Za-z0-9_.][A-Za-z0-9_.-]*", m.group(3)):
-    print(m.group(3))
-PY
-)
-allow="$cfg/nao-sobe-repos.txt"
-if [ -z "$repo" ]; then
-  echo "pre-push: remote $name is not a GitHub URL this hook reads (github.com, ssh.github.com; an SSH host alias is not), so the secret NAO_SOBE was not updated" >&2
-  exit 0
-elif ! { [ -f "$allow" ] && grep -qixF "$repo" "$allow"; }; then
-  echo "pre-push: $repo is not in $allow, so the secret NAO_SOBE was not updated (add the line owner/repo to keep it in step)" >&2
-  exit 0
-fi
-hashf="$cfg/nao-sobe.sha256"
-hash=$(printf '%s\n%s\n' "$repo" "$lista" | "$py" -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')
-[ -f "$hashf" ] && [ "$(cat "$hashf")" = "$hash" ] && exit 0
-if ! command -v gh >/dev/null; then
-  echo "pre-push: the named list changed, but there is no gh to update the secret NAO_SOBE of $repo; CI keeps the old one" >&2
-# GH_REPO and GH_HOST out, and the host in -R, so nothing in the environment points gh elsewhere.
-elif printf '%s\n' "$lista" | (unset GH_REPO GH_HOST && gh secret set NAO_SOBE -R "github.com/$repo"); then
-  # Only after gh succeeded, so a failure retries next push; chmod for a file made before.
-  (umask 077 && printf '%s\n' "$hash" >"$hashf" && chmod 600 "$hashf")
-  echo "pre-push: the named list changed, so the secret NAO_SOBE of $repo was updated" >&2
-else
-  echo "pre-push: gh secret set NAO_SOBE failed (above); the push goes on, CI keeps the old secret, and the next push tries again" >&2
-fi
-exit 0
+exit $rc
