@@ -277,7 +277,7 @@ A finding that is exactly a known example (`PROJ-123`, AWS's example account `12
 
 Not covered:
 
-- Binary files (PNG, PDF, xlsx...): `git grep -I` skips them, so only their paths are scanned. Keep them out of the repo, or open and review each one by hand before it goes in.
+- Compressed files (PNG, PDF, xlsx...): every blob is read as text from the git object (a `binary` or `-diff` attribute, a NUL byte, UTF-16 and a symlink's target do not take a file out), but compressed content shows no text to match. Keep such files out of the repo, or open and review each one by hand before it goes in.
 - History that reaches GitHub without the hook or the workflow seeing it: a commit pushed before the guard existed, or history rewritten and pushed from elsewhere while the workflow was off. A force push is scanned in full, but what was public before it stays in GitHub's caches and in forks.
 - Commit messages, branch and tag names, and pull request text: only the files are scanned.
 

@@ -37,7 +37,8 @@ visível no diff de propósito, para quem revisa ver a exceção. A saída diz a
 do padrão; do arquivo de nomes, só `arquivo:linha` dele (do LINEAGE.md, `<pasta>/LINEAGE.md:linha`),
 nunca o padrão nem o texto que casou. O
 caminho de um arquivo também é conferido (linha 0), e aí a saída o mostra: ele já está no repo.
-Arquivo binário não é lido (git grep -I), só o caminho dele.
+Todo arquivo é lido como texto, mesmo o binário (atributo `binary`, NUL, UTF-16 decodificado); o
+que vem comprimido (PNG, PDF, planilha) não mostra o texto e passa.
 """
 import argparse
 import os
@@ -61,9 +62,9 @@ FORMATOS = [
     # Host que termina em .local ou .internal; não pega nome de arquivo como CLAUDE.local.md ou
     # settings.local.json, em que o .local vem seguido de outra extensão.
     ("host-interno", r"\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:local|internal)(?![A-Za-z0-9-]|\.[A-Za-z0-9])"),
-    # As três faixas da RFC 1918: https://www.rfc-editor.org/rfc/rfc1918
     # E-mail: o mesmo padrão que o modelo põe no Never promote do LINEAGE.md.
     ("e-mail", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
+    # As três faixas da RFC 1918: https://www.rfc-editor.org/rfc/rfc1918
     ("ipv4-privado", r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b"),
 ]
 # Exemplos que casam com um formato e não revelam nada: o achado que é inteiro um destes passa.
@@ -169,35 +170,65 @@ def nomeados(a):
     return out
 
 
-def linhas_da_arvore(repo, rev):
-    """(arquivo, linha, texto) de cada linha dos arquivos de texto de rev; a linha 0 é o caminho do arquivo."""
-    git = ["git", "-C", repo, "-c", "core.quotePath=false"]
-    # Bytes, não texto: o modo texto do Python troca um \r solto por quebra de linha e parte o registro.
-    def roda(*args):
-        r = subprocess.run([*git, *args], capture_output=True)
-        if r.returncode > (1 if args[0] == "grep" else 0):  # grep sai 1 quando não acha nada
-            raise ValueError(r.stderr.decode("utf-8", "replace").strip() or f"git {args[0]} {rev} falhou")
-        return r.stdout
-    for arq in filter(None, roda("ls-tree", "-r", "-z", "--name-only", rev).split(b"\0")):
-        arq = arq.decode("utf-8", "replace")
-        yield arq, 0, arq
-    # -I pula arquivo binário; -e '' casa com toda linha. Com -z: "<rev>:<arquivo>\0<linha>\0<texto>".
-    for reg in filter(None, roda("grep", "-I", "-n", "-z", "--no-color", "-e", "", rev, "--").split(b"\n")):
-        partes = [x.decode("utf-8", "replace") for x in reg.split(b"\0", 2)]
-        nome = partes[0][len(rev) + 1:] if partes[0].startswith(rev + ":") else partes[0]
-        if len(partes) < 3 or not partes[1].isdigit():
-            yield nome, 0, None  # registro que não se lê (caminho com quebra de linha): vira achado
-        else:
-            yield nome, int(partes[1]), partes[2]
+def git_bytes(repo, *args, entrada=None):
+    # Bytes, não texto: o modo texto do Python troca um \r solto por quebra de linha.
+    r = subprocess.run(["git", "-C", repo, *args], input=entrada, capture_output=True)
+    if r.returncode:
+        raise ValueError(r.stderr.decode("utf-8", "replace").strip() or f"git {args[0]} falhou")
+    return r.stdout
+
+
+def texto(b):
+    """O conteúdo de um blob como texto: UTF-16 com BOM decodificado, e sem NUL, que parte um nome
+    (UTF-16 sem BOM, arquivo com NUL no meio)."""
+    if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return b.decode("utf-16", "replace")
+    return b.decode("utf-8", "replace").replace("\0", "")
+
+
+def blobs(repo, shas):
+    """{sha: texto} de cada blob, lidos de uma vez pelo git cat-file --batch."""
+    out, saida, i = {}, git_bytes(repo, "cat-file", "--batch", entrada="".join(f"{s}\n" for s in shas).encode()), 0
+    for sha in shas:
+        fim = saida.index(b"\n", i)
+        tamanho = int(saida[i:fim].split()[2])
+        out[sha] = texto(saida[fim + 1:fim + 1 + tamanho])
+        i = fim + 2 + tamanho
+    return out
+
+
+def arquivos(repo, rev):
+    """(arquivo, sha do blob ou None) de cada entrada da árvore de rev (None: submódulo)."""
+    out = []
+    for reg in filter(None, git_bytes(repo, "ls-tree", "-r", "-z", "--full-tree", rev).split(b"\0")):
+        meta, arq = reg.split(b"\t", 1)
+        _, tipo, sha = meta.decode().split()
+        out.append((arq.decode("utf-8", "replace"), sha if tipo == "blob" else None))
+    return out
+
+
+def achados_commit(repo, rev, padroes, cache):
+    """(arquivo, linha, nome do padrão) da árvore de rev; a linha 0 é o caminho do arquivo.
+
+    Todo blob é lido como texto, pelo objeto, não pelo git grep: assim nem atributo (`binary`,
+    `-diff`, no .gitattributes ou no .git/info/attributes), nem NUL, nem UTF-16 tiram um arquivo da
+    conferência. O alvo de um link simbólico é o conteúdo do blob dele, e é conferido também.
+    `cache` guarda os achados de cada blob entre commits: um blob que não mudou não é lido de novo."""
+    lista = arquivos(repo, rev)
+    novos = list(dict.fromkeys(sha for _, sha in lista if sha and sha not in cache))
+    for sha, t in blobs(repo, novos).items():
+        cache[sha] = achados_arvore((("", n, linha) for n, linha in enumerate(t.split("\n"), 1)), padroes)
+    out = []
+    for arq, sha in lista:
+        out += achados_arvore([(arq, 0, arq)], padroes)
+        out += [(arq, n, nome) for _, n, nome in cache.get(sha, ())]
+    return out
 
 
 def achados_arvore(linhas, padroes):
     """(arquivo, linha, nome do padrão) de cada linha com um achado fora de PERMITIDOS e sem a MARCA."""
     out = []
     for arq, n, texto in linhas:
-        if texto is None:
-            out.append((arq, n, "registro ilegível do git grep (confira o arquivo à mão)"))
-            continue
         if n and texto.rstrip().endswith(MARCA):
             continue
         for nome, r in padroes:
@@ -210,9 +241,9 @@ def arvore(a):
     revs = sys.stdin.read().split() if a.arvore == ["-"] else a.arvore or ["HEAD"]
     try:
         padroes = [(n, re.compile(p)) for n, p in FORMATOS + nomeados(a)]
-        vistos, lista = set(), []
+        vistos, lista, cache = set(), [], {}
         for rev in revs:  # o mesmo achado em vários commits sai uma vez, com o primeiro commit
-            for achado in achados_arvore(linhas_da_arvore(a.repo, rev), padroes):
+            for achado in achados_commit(a.repo, rev, padroes, cache):
                 if achado not in vistos:
                     vistos.add(achado)
                     lista.append((rev, *achado))

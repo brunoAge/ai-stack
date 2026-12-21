@@ -209,10 +209,39 @@ class TestArvore(unittest.TestCase):
         self.assertEqual((rc, out.splitlines()[0]), (1, "a.md:1: casa com slack-id"))
 
     @unittest.skipIf(os.name == "nt", "o Windows não aceita quebra de linha no nome de arquivo")
-    def test_registro_ilegivel_vira_achado(self):
-        rc, out = self.arvore("limpo\n", nome="x\ny.md")
+    def test_caminho_com_quebra_de_linha_e_lido(self):
+        rc, out = self.arvore("host 10.9.8.7\n", nome="x\ny.md")  # nao-sobe: ok
         self.assertEqual(rc, 1)
-        self.assertIn("registro ilegível", out)
+        self.assertTrue(out.startswith("x\ny.md:1: casa com ipv4-privado\n"), out)
+
+    def test_todo_blob_e_texto(self):
+        f = self.nomes("Acme\n")
+        frase = "feito na Acme\n"
+        casos = {"binary": (frase.encode(), "b.md binary\n", None), "-diff": (frase.encode(), "b.md -diff\n", None),
+                 "info/attributes": (frase.encode(), None, "*.md binary\n"), "NUL": (b"x\0" + frase.encode(), None, None),
+                 "UTF-16 com BOM": (frase.encode("utf-16"), None, None), "UTF-16 sem BOM": (frase.encode("utf-16-le"), None, None)}
+        for caso, (conteudo, atributos, info) in casos.items():
+            with self.subTest(caso):
+                for nome, dado in ((".gitattributes", atributos), (os.path.join(".git", "info", "attributes"), info), ("b.md", conteudo)):
+                    caminho = os.path.join(self.raiz, nome)
+                    if dado is None:
+                        if os.path.exists(caminho):
+                            os.remove(caminho)
+                        continue
+                    os.makedirs(os.path.dirname(caminho), exist_ok=True)
+                    with open(caminho, "wb") as g:
+                        g.write(dado if isinstance(dado, bytes) else dado.encode())
+                rc, out = self.arvore("limpo\n", "--padroes-arquivo", f)
+                self.assertEqual(rc, 1)
+                self.assertIn(f"b.md:1: casa com {os.path.basename(f)}:1", out)
+
+    @unittest.skipIf(os.name == "nt", "link simbólico pede privilégio no Windows")
+    def test_alvo_de_link_simbolico(self):
+        f = self.nomes("Acme\n")
+        os.symlink("Acme-interno", os.path.join(self.raiz, "link"))
+        rc, out = self.arvore("limpo\n", "--padroes-arquivo", f)
+        self.assertEqual(rc, 1)
+        self.assertIn(f"link:1: casa com {os.path.basename(f)}:1", out)
 
     def test_varios_commits(self):
         self.arvore("host 10.9.8.7\n")  # nao-sobe: ok
