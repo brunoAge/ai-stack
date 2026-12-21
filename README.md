@@ -182,7 +182,24 @@ The model slugs in the workflow preferences and agent files are my choices for m
     }
   }
   ```
-- The Claude Code rule assumes the main session runs Opus: `"model": "opus"` in `~/.claude/settings.json`, or `/model opus`. The script does not set it.
+- The Claude Code rule assumes the main session runs Opus, the subagents run on cheaper models unless told otherwise, and sessions start where you approve each edit. The script sets none of it, since `~/.claude/settings.json` is yours; an example, not installed, with my values:
+
+  ```json
+  {
+    "model": "opus",
+    "modelSettings": {
+      "claude-opus-5-5": { "effortLevel": "medium" },
+      "claude-fable-5-2": { "effortLevel": "medium" }
+    },
+    "env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet" },
+    "permissions": { "defaultMode": "default" }
+  }
+  ```
+
+  - [`model`](https://code.claude.com/docs/en/settings-reference#model): the model every new session starts with (an alias or a full id); `/model` switches mid-session, and `--model` or `ANTHROPIC_MODEL` override it for one session.
+  - [`modelSettings`](https://code.claude.com/docs/en/settings-reference#modelsettings): the effort level per model, under the model's canonical name (`claude-opus-5-5`; the alias matches the same entry). Per model because in `~/.claude/settings.json` the top-level [`effortLevel`](https://code.claude.com/docs/en/settings-reference#effortlevel) is ignored for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 and newer models. `/effort` writes this key for the model in use; `--effort` and `CLAUDE_CODE_EFFORT_LEVEL` override it.
+  - [`CLAUDE_CODE_SUBAGENT_MODEL`](https://code.claude.com/docs/en/env-vars), in `env`: the model of a subagent that gets none another way. The five agents of this stack declare `model`, and the rule has the main session pass `model` to `general-purpose`, both of which win over this variable; it catches the rest (a built-in subagent, a call without `model`), so they do not run on the main session's Opus.
+  - [`permissions.defaultMode`](https://code.claude.com/docs/en/settings-reference#permissions-defaultmode): `default` (manual) makes every session start asking before an edit or a command outside the allow rules. Without it, since v2.1.283 an interactive session starts in auto mode, where a classifier approves instead of you ([which mode a session starts in](https://code.claude.com/docs/en/permission-modes#which-mode-a-session-starts-in)).
 
 ### Claude Code permissions
 
