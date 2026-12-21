@@ -15,6 +15,10 @@ _templates_suffix: .jinja
 # A Template repo keeps its own answers (.org) apart from the .copier-answers.yml.tmpl it renders for
 # its children; a Docs repo has only the default name, so `copier update` finds it without a flag.
 _answers_file: "{{ '.copier-answers.org.yml' if kind == 'template' else '.copier-answers.yml' }}"
+# Seeded once, never updated: the team's own choices (its Git rule, the optional parts it turns on),
+# which an inherited file would hold only as an Override, merged on every update.
+_skip_if_exists:
+  - "patterns/time.md"
 _exclude:
   - ".git"
   - "~*"

@@ -40,8 +40,7 @@ Apague esta seção (de `MODELO_INI` a `MODELO_FIM`) depois do primeiro commit.
 
    | Placeholder | O que vai no lugar |
    |---|---|
-   | `<regra de Git do time>` | Quem commita direto na `main` e quem abre pull request, em [`patterns/documentacao.md`](patterns/documentacao.md#git). O exemplo ao lado serve como está |
-   | `<partes opcionais que o time usa>` | As partes opcionais que o time liga (Revisão cega e Ensaio, skills, Obsidian, Publicação, incidente), ou "nenhuma", no [Caminho mínimo](AGENTS.md#caminho-mínimo). Sem incidente, apague também o que [`patterns/incidente.md`](patterns/incidente.md) diz |
+   | `<regra de Git do time>` e `<partes opcionais que o time usa>` | As escolhas do time, em [`patterns/time.md`](patterns/time.md): quem commita na `main` e as partes opcionais que o time liga. O arquivo é do time desde o nascimento (a Template update não o toca), por isso as escolhas moram nele e não nos arquivos herdados |
    | `Verificado em` com `<AAAA-MM-DD>` e o texto ao lado | Abra os links oficiais daquela linha, confira e ponha a data de hoje e o que conferiu. Em `systems.md`, sem sistema ainda: a data e "nenhum sistema ainda"; no primeiro sistema, troque (receita Sistema novo do [`AGENTS.md`](AGENTS.md#receitas)) |
 
    Para achar os que faltam, rode na raiz até sair `Nenhum placeholder.`:
@@ -108,6 +107,7 @@ Gerado por `python3 bootstrap/scripts/indices.py` do título e da primeira frase
 - [Ponteiro nos outros repos](patterns/ponteiro.md) — Como um repo operacional aponta para este: um `AGENTS.md` curto, instalado na visita a esse repo.
 - [Revisão cega](patterns/revisao-cega.md) — Como um agente novo revisa um Documento antes do commit.
 - [Skills do Matt Pocock (opcional)](patterns/skills-matt.md) — Como o time usa as skills do Matt Pocock numa Sessão de documentação: o setup uma vez por repo e o grill.
+- [Escolhas do time](patterns/time.md) — O que este time escolheu onde o modelo deixa a escolha: quem commita na `main` e as partes opcionais que ele liga.
 
 ### Runbook
 

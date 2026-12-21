@@ -9,6 +9,10 @@ _min_copier_version: "9.19.1"
 # and the .tmpl ones waited for this level. The rest is copied as it is, so <placeholders> survive.
 _templates_suffix: .tmpl
 _answers_file: .copier-answers.yml
+# Seeded once, never updated: the team's own choices (its Git rule, the optional parts it turns on),
+# which an inherited file would hold only as an Override, merged on every update.
+_skip_if_exists:
+  - "patterns/time.md"
 _exclude:
   - ".git"
   - "~*"
