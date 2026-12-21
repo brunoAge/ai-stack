@@ -69,6 +69,12 @@ CLAUDE_RTK_HOOK_REMOVE='.hooks.PreToolUse |= map(if (.hooks | type) == "array" t
 # by hand is not doubled; rm_guard_jq builds the rest, since the command names the file by its path.
 RM_GUARD=hooks/rm-fora-do-temp.py
 RM_GUARD_PRESENT='.hooks.PreToolUse[]?.hooks[]? | select((.command // "") | test("rm-fora-do-temp\\.py"))'
+# Away mode (claude-code/hooks/away_mode.py): while ~/.claude/away-mode exists, it denies every approval
+# prompt (PermissionRequest) and every git push and change to the switch or the settings (PreToolUse).
+# Two entries, both matcher "*", recorded apart; present as the rm guard is, by the file name.
+AWAY=hooks/away_mode.py
+AWAY_PRE_PRESENT='.hooks.PreToolUse[]?.hooks[]? | select((.command // "") | test("away_mode\\.py"))'
+AWAY_ASK_PRESENT="${AWAY_PRE_PRESENT//PreToolUse/PermissionRequest}"
 
 log() { printf '==> %s\n' "$*"; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
@@ -644,6 +650,21 @@ rm_guard_jq() {
   RM_GUARD_REMOVE="${CLAUDE_RTK_HOOK_REMOVE//'"rtk hook claude"'/"$q"}"
 }
 
+# away_mode_jq: the merge, exact-match and remove expressions of the two away mode entries, built as
+# rm_guard_jq builds the rm guard's, with matcher "*" (every tool) and, for the second, PermissionRequest.
+away_mode_jq() {
+  local cmd q
+  printf -v cmd 'python3 %q' "$CLAUDE_HOME/$AWAY"
+  q="$(jq -n --arg c "$cmd" '$c')"
+  AWAY_PRE_MERGE="${CLAUDE_RTK_HOOK_MERGE//'"rtk hook claude"'/"$q"}"
+  AWAY_PRE_MERGE="${AWAY_PRE_MERGE//'"Bash"'/'"*"'}"
+  AWAY_PRE_EXACT="${CLAUDE_RTK_HOOK_PRESENT//'"rtk hook claude"'/"$q"}"
+  AWAY_PRE_REMOVE="${CLAUDE_RTK_HOOK_REMOVE//'"rtk hook claude"'/"$q"}"
+  AWAY_ASK_MERGE="${AWAY_PRE_MERGE//PreToolUse/PermissionRequest}"
+  AWAY_ASK_EXACT="${AWAY_PRE_EXACT//PreToolUse/PermissionRequest}"
+  AWAY_ASK_REMOVE="${AWAY_PRE_REMOVE//PreToolUse/PermissionRequest}"
+}
+
 # claude_permissions add|remove: the rules of claude-code/permissions.json (permissions.allow,
 # permissions.ask and permissions.deny) in ~/.claude/settings.json. Opt-in, like the personal rules: an
 # allow rule widens what runs without a question, and the file is the user's. Only the rules it lacks
@@ -711,6 +732,22 @@ rm_guard() {
     warn "python3 is not on the PATH: rm guard hook not added to $file. Install Python 3.9 or later, then re-run."
   elif [[ -e $CLAUDE_HOME/$RM_GUARD || $DRY_RUN == 1 ]]; then
     add_hook "$file" "$RM_GUARD_PRESENT" "$RM_GUARD_MERGE" "rm guard hook" "$file#rm-guard"
+  fi
+}
+
+# away_mode add|remove: the two away mode entries in ~/.claude/settings.json, added after the hook file
+# is in place and only with python3 on the PATH, as rm_guard does. Without the marker the hook does nothing.
+away_mode() {
+  local file="$CLAUDE_HOME/settings.json"
+  away_mode_jq
+  if [[ $1 == remove ]]; then
+    remove_hook "$file" "$AWAY_ASK_EXACT" "$AWAY_ASK_REMOVE" "$AWAY_ASK_MERGE" "away mode prompt hook" "$file#away-mode-prompt"
+    remove_hook "$file" "$AWAY_PRE_EXACT" "$AWAY_PRE_REMOVE" "$AWAY_PRE_MERGE" "away mode tool hook" "$file#away-mode-tool"
+  elif ! command -v python3 >/dev/null; then
+    warn "python3 is not on the PATH: away mode hooks not added to $file. Install Python 3.9 or later, then re-run."
+  elif [[ -e $CLAUDE_HOME/$AWAY || $DRY_RUN == 1 ]]; then
+    add_hook "$file" "$AWAY_PRE_PRESENT" "$AWAY_PRE_MERGE" "away mode tool hook" "$file#away-mode-tool"
+    add_hook "$file" "$AWAY_ASK_PRESENT" "$AWAY_ASK_MERGE" "away mode prompt hook" "$file#away-mode-prompt"
   fi
 }
 
@@ -920,6 +957,7 @@ uninstall_steps() {
   if want rtk cursor; then remove_hook "$CURSOR_HOME/hooks.json" "$RTK_HOOK_PRESENT" "$RTK_HOOK_REMOVE" "$RTK_HOOK_MERGE"; fi
   if want rules claude; then claude_permissions remove; fi
   if want rules claude; then rm_guard remove; fi
+  if want rules claude; then away_mode remove; fi
   if want rtk claude; then remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"; fi
 }
 
@@ -1099,6 +1137,7 @@ install_stack() {
   if want rules; then decide_personal; fi
   copy_stack_files
   if want rules claude; then rm_guard add; fi
+  if want rules claude; then away_mode add; fi
   if want rules claude; then claude_permissions add; fi
   copy_kiro_files
   install_ponytail

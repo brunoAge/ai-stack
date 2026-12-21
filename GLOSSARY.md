@@ -61,6 +61,10 @@ A separate agent run, with its own context window and model, that the main sessi
 **Hook**:
 A command a tool runs on an event. The stack adds one `PreToolUse` (`preToolUse` in Cursor) hook that passes each shell command through RTK.
 
+**Away mode**:
+A Claude Code session left running with nobody to answer its prompts. While the marker `~/.claude/away-mode` exists, the hook `away_mode.py` denies every approval prompt and every `git push`; the person turns it on and off with `/away-mode`, and the session pairs it with auto mode.
+_Avoid_: night mode; auto mode, which is the Claude Code mode it runs on top of
+
 **RTK**:
 Rust Token Killer ([rtk-ai/rtk](https://github.com/rtk-ai/rtk)): a CLI proxy that rewrites shell commands to `rtk <command>`, whose output is shorter, so the agent spends fewer tokens.
 _Avoid_: Rust Type Kit, an unrelated crate with the same binary name

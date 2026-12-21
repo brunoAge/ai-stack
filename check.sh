@@ -123,6 +123,10 @@ cmp -s "$REPO/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
 cmp -s "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md"
 # A Claude Code only skill is a real folder in ~/.claude/skills/, never in ~/.agents/skills/ (Cursor and Kiro read it).
 cmp -s "$REPO/claude-code/skills/sessoes/SKILL.md" "$CLAUDE_HOME/skills/sessoes/SKILL.md"
+cmp -s "$REPO/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
+cmp -s "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
+# The away-mode skill runs the hook where the install puts it.
+grep -qF '!`python3 ~/.claude/'"$AWAY"' --switch $ARGUMENTS`' "$REPO/claude-code/skills/away-mode/SKILL.md"
 [[ ! -L $CLAUDE_HOME/skills/sessoes && ! -e $AGENTS_HOME/skills/sessoes && ! -e $CURSOR_HOME/skills/sessoes ]]
 # A link of that name (a shared skill, from a repo with its own) is not written through.
 (
@@ -343,11 +347,13 @@ before="$(snapshot "$SCRATCH")"
   cursor_hook
   claude_hook
   rm_guard add
+  away_mode add
   CLAUDE_PERMS=1 claude_permissions add
   link_claude_skills
 ) </dev/null >/dev/null 2>&1
 [[ -e $CLAUDE_HOME/rules/horarios.md.bak && -L $CLAUDE_HOME/skills/update-stack ]]
 jq -e "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null && jq -e "$RM_GUARD_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null
+jq -e "$AWAY_PRE_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null && jq -e "$AWAY_ASK_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null
 [[ $(cat "$CLAUDE_HOME/CLAUDE.md") == $'mine\n@RTK.md' && $(cat "$SCRATCH/dotfiles/pt-br.md") == dot ]]
 echo changed >>"$CLAUDE_HOME/agents/reviewer.md"
 out="$(bash "$REPO/install.sh" --uninstall --dry-run </dev/null 2>&1)"
@@ -692,7 +698,32 @@ if command -v python3 >/dev/null; then
     MODE=uninstall rm_guard remove
     jq -e "$RM_GUARD_PRESENT" "$CLAUDE_HOME/settings.json"
   ) </dev/null >/dev/null
-  rm -r "${SCRATCH:?}/rg" "${SCRATCH:?}/ctmp"
+  # Away mode: the hook's own checks, then its two entries (every tool call, every approval prompt), added
+  # once next to a foreign hook and undone, so the home comes back as it was.
+  python3 "$REPO/claude-code/$AWAY" --selftest >/dev/null
+  (
+    export CLAUDE_HOME="$SCRATCH/am/claude" AGENTS_HOME="$SCRATCH/am/agents" ASSUME_YES=1
+    mkdir -p "$CLAUDE_HOME/hooks" "$AGENTS_HOME"
+    : >"$AGENTS_HOME/$MANIFEST"
+    printf '{"model":"opus","hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]}]}}\n' >"$CLAUDE_HOME/settings.json"
+    cp "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
+    before="$(snapshot "$SCRATCH/am")"
+    away_mode add && away_mode add
+    jq -e --arg c "python3 $CLAUDE_HOME/$AWAY" '{matcher: "*", hooks: [{type: "command", command: $c}]} as $e | .model == "opus" and .hooks.PreToolUse == [.hooks.PreToolUse[0], $e] and .hooks.PermissionRequest == [$e]' "$CLAUDE_HOME/settings.json"
+    MODE=uninstall away_mode remove
+    [[ $(snapshot "$SCRATCH/am") == "$before" ]]
+    # A missing settings.json: the entries create it, and the uninstall leaves no file, no .bak and an empty manifest.
+    MODE=install
+    rm "$CLAUDE_HOME/settings.json"
+    away_mode add
+    MODE=uninstall away_mode remove
+    [[ ! -e $CLAUDE_HOME/settings.json && ! -e $CLAUDE_HOME/settings.json.bak && ! -s $AGENTS_HOME/$MANIFEST ]]
+    # Without python3 on the PATH nothing is added: the entries would fail on every tool call.
+    MODE=install
+    mkdir -p "$SCRATCH/am/nopy" && ln -s "$(command -v jq)" "$SCRATCH/am/nopy/jq"
+    [[ $(PATH="$SCRATCH/am/nopy" away_mode add 2>&1) == *"python3 is not on the PATH"* && ! -e $CLAUDE_HOME/settings.json ]]
+  ) </dev/null >/dev/null
+  rm -r "${SCRATCH:?}/rg" "${SCRATCH:?}/ctmp" "${SCRATCH:?}/am"
 fi
 
 # Claude Code permission rules: opt-in (no terminal, or --yes alone, adds nothing), only the missing

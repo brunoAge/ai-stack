@@ -39,6 +39,17 @@ Since v2.1.283 an interactive session without `permissions.defaultMode` starts i
 - **Auto mode and `rm`.** The stack's [rm guard](../README.md#rm-guard) asks before an `rm` outside Claude Code's temp folder in every mode, auto included.
 - **Turning auto mode off for good**: `"disableAutoMode": "disable"` takes it out of the Shift+Tab cycle ([setting](https://code.claude.com/docs/en/settings-reference#disableautomode)); the [Remote Control server](#remote-control-server) below uses it.
 
+## Away mode
+
+To leave a session working while you are away: the stack's [away mode](../README.md#away-mode) (what it denies, why, what it does not cover, what was measured). Without it, the first approval prompt stops the session until you come back, in auto mode too, since an `ask` rule prompts there as well.
+
+1. Open the session in a git worktree (`claude --worktree <name>`, [worktrees](https://code.claude.com/docs/en/worktrees)), so its commits stay on their own branch.
+2. Switch it to auto mode (Shift+Tab). In manual mode every command outside your allow rules would prompt, so away mode would refuse all of them, `git commit` included.
+3. Type `/away-mode on`. The reply says `away mode: ON` and whether the session is in a worktree.
+4. When you are back, type `/away-mode off`, read the session's report (each step it was refused is listed there), review the branch, and push it yourself.
+
+`/away-mode status` shows the state. The switch is a file, `~/.claude/away-mode`, so it holds for every session on the machine while it exists, not only the one you typed it in. Only you can flip it: the agent cannot run the skill (`disable-model-invocation`), and its calls that would touch the file, the hook or the settings are denied.
+
 ## Remote Control
 
 With `remoteControlAtStartup`, every session you open shows in claude.ai/code and in the Claude app ([Remote Control](https://code.claude.com/docs/en/remote-control)). Seen on 2.1.332:
@@ -122,3 +133,4 @@ The permission alone takes no screenshot: something must call the portal's `Scre
 - A new session shows in claude.ai/code without running `/remote-control`.
 - With the server: after a reboot, `systemctl --user is-active claude-rc` answers `active` and the machine shows online in the app with no terminal open.
 - In a new session, `git status` comes back in RTK's compact output, and an `rm` outside Claude Code's temp folder asks (the rm guard).
+- `/away-mode status` answers `away mode: off`.
