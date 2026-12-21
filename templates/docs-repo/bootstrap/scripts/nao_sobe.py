@@ -55,8 +55,9 @@ decodificado; leitura); o que vem comprimido (PNG, PDF, planilha) não mostra o 
 `--excecoes <arquivo>`, com --arvore: um arquivo versionado de exceções por caminho, para o repo em
 que um formato é conteúdo legítimo de um arquivo inteiro (o ID do Slack de cada ficha do diretório
 de pessoas). Cada linha é um glob do caminho (fnmatch, em que `*` também passa por `/`) e, depois
-de espaço, os nomes dos padrões que ele dispensa (`pessoas/* slack-id`); sem nomes, dispensa todos.
-Linha que começa com `#` é comentário. Por que no repo e não na linha de comando: a exceção nova
+de espaço, os nomes dos padrões que ele dispensa (`pessoas/* slack-id`), um ou mais. Linha sem nome
+de padrão, ou com um glob que casa com todo arquivo (`*`, `**`), sai 2: desligaria a varredura sem
+aviso. Linha que começa com `#` é comentário. Por que no repo e não na linha de comando: a exceção nova
 aparece no diff do pull request, como a marca. Para uma linha só, prefira a marca. Vale para os
 arquivos, não para o objeto do commit.
 """
@@ -304,13 +305,19 @@ def blobs(repo, shas):
 
 
 def excecoes_do_arquivo(caminho):
-    """(glob, nomes) de cada linha do arquivo de exceções; nomes vazio dispensa todo padrão."""
+    """(glob, nomes) de cada linha do arquivo de exceções; ValueError (saída 2) na linha que desligaria tudo."""
     out = []
     with open(caminho, encoding="utf-8") as f:
-        for linha in f:
+        for n, linha in enumerate(f, 1):
             campos = linha.split()
-            if campos and not campos[0].startswith("#"):
-                out.append((campos[0], set(campos[1:])))
+            if not campos or campos[0].startswith("#"):
+                continue
+            # Uma linha larga demais desligaria a varredura em silêncio, e o merge sem approve confia nela.
+            if len(campos) < 2:
+                raise ValueError(f"{caminho}:{n}: exceção sem nome de padrão; escreva depois do glob os que ela dispensa (`{campos[0]} slack-id`)")
+            if all(fnmatch.fnmatchcase(p, campos[0]) for p in ("x", "a/b/c.md", ".x")):
+                raise ValueError(f"{caminho}:{n}: o glob `{campos[0]}` casa com todo arquivo; restrinja à pasta ou ao arquivo")
+            out.append((campos[0], set(campos[1:])))
     return out
 
 

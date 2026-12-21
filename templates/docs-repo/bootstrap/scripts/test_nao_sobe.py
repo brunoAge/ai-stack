@@ -266,7 +266,7 @@ class TestArvore(unittest.TestCase):
         self.assertEqual(self.arvore("o token ghp_ ou xoxb- ou ATATT; AKIA" + "IOSFODNN7EXAMPLE e AKIA sozinho\n")[0], 0)
 
     def test_excecoes(self):
-        exc = self.nomes("# exceções\n\npessoas/* slack-id\nlivre.md\n")
+        exc = self.nomes("# exceções\n\npessoas/* slack-id\nlivre.md ipv4-privado\n")
         with open(os.path.join(self.raiz, "livre.md"), "w", encoding="utf-8") as f:
             f.write("host 10.9.8.7\n")  # nao-sobe: ok
         os.makedirs(os.path.join(self.raiz, "pessoas"))
@@ -276,6 +276,19 @@ class TestArvore(unittest.TestCase):
         self.assertEqual((rc, out.splitlines()[0]), (1, "pessoas/ana.md:1: casa com ipv4-privado"))  # só o nome listado
         self.assertEqual(self.arvore("slack U0ABCD12EF\n", nome="pessoas/ana.md")[0], 1)  # sem --excecoes  # nao-sobe: ok
         self.assertEqual(self.arvore("x\n", "--excecoes", exc + "-falta")[0], 2)
+
+    def test_excecao_larga_sai_2(self):
+        # Antes, cada uma destas dava "Nada dos padrões" e saía 0 com uma conta AWS no arquivo.
+        exc = self.nomes("")
+        for linha in ("*", "**", "pessoas*", "* slack-id conta-aws", "** e-mail", "?* slack-id"):
+            with open(exc, "w", encoding="utf-8") as f:
+                f.write(linha + "\n")
+            rc, out = self.arvore("conta 123456789012\n", "--excecoes", exc, nome="pessoas.json")  # nao-sobe: ok
+            self.assertEqual(rc, 2, linha)
+            self.assertIn(":1: ", out, linha)
+        with open(exc, "w", encoding="utf-8") as f:
+            f.write("pessoas* conta-aws\n")  # o glob estreito, com o nome, continua valendo
+        self.assertEqual(self.arvore("x\n", "--excecoes", exc)[0], 0)
 
     def test_marca_pula_a_linha(self):
         self.assertEqual(self.arvore("host 10.9.8.7 de exemplo nao-sobe: ok\n")[0], 0)  # nao-sobe: ok
