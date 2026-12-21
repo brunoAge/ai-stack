@@ -8,8 +8,9 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(AQUI, "pre-push")
 SCRIPT = os.path.join(AQUI, "..", "templates", "docs-repo", "bootstrap", "scripts", "nao_sobe.py")
 ZERO = "0" * 40
-# Records its arguments and stdin; exits with $GH_RC.
-FAKE_GH = '#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$GH_LOG.args"\ncat >>"$GH_LOG.stdin"\nexit "${GH_RC:-0}"\n'
+# Records its arguments, stdin and GH_REPO/GH_HOST; exits with $GH_RC.
+FAKE_GH = ('#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$GH_LOG.args"\ncat >>"$GH_LOG.stdin"\n'
+           'printf \'%s\\n\' "${GH_REPO-}${GH_HOST-}" >>"$GH_LOG.env"\nexit "${GH_RC:-0}"\n')
 
 
 def write(path, text, newline=None):
@@ -45,6 +46,9 @@ class Test(unittest.TestCase):
         write(os.path.join(self.repo, "a.md"), text)
         self.git("-C", self.repo, "add", "a.md")
         self.git("-C", self.repo, "commit", "-qm", "x")
+
+    def allow(self, *repos):
+        write(os.path.join(self.cfg, "nao-sobe-repos.txt"), "# repos\n" + "".join(f"{r}\n" for r in repos))
 
     def lineages(self, *lines):
         # One line in CRLF, as a file saved on Windows.
@@ -166,21 +170,23 @@ class Test(unittest.TestCase):
 
     def test_secret_only_when_the_list_changes(self):
         self.lineages(os.path.join(self.tmp, "dois", "LINEAGE.md"))
+        self.allow("o/r", "O/S")
         rc, out = self.push()
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.gh_calls(), (["secret set NAO_SOBE -R o/r"], "\\bAcme\\b\nOmega\n"))
+        self.assertEqual(self.gh_calls(), (["secret set NAO_SOBE -R github.com/o/r"], "\\bAcme\\b\nOmega\n"))
         hashf = os.path.join(self.cfg, "nao-sobe.sha256")
         self.assertEqual(stat.S_IMODE(os.stat(hashf).st_mode), 0o600)
         self.assertEqual(self.push()[0], 0)
         self.assertEqual(len(self.gh_calls()[0]), 1)  # same list: gh is not called again
         write(os.path.join(self.cfg, "nao-sobe-extra.txt"), "Gama\n")
         self.assertEqual(self.push("https://github.com/o/r")[0], 0)
-        self.assertEqual(self.gh_calls(), (["secret set NAO_SOBE -R o/r"] * 2, "\\bAcme\\b\nOmega\n" * 2 + "Gama\n"))
+        self.assertEqual(self.gh_calls(), (["secret set NAO_SOBE -R github.com/o/r"] * 2, "\\bAcme\\b\nOmega\n" * 2 + "Gama\n"))
         self.assertEqual(self.push("ssh://git@github.com/o/s.git/")[0], 0)  # another repo has its own secret
-        self.assertEqual(self.gh_calls()[0][-1], "secret set NAO_SOBE -R o/s")
+        self.assertEqual(self.gh_calls()[0][-1], "secret set NAO_SOBE -R github.com/o/s")
 
     def test_gh_failure_keeps_the_push_and_retries(self):
         self.lineages()
+        self.allow("o/r")
         rc, out = self.push(GH_RC="1")
         self.assertEqual(rc, 0, out)
         self.assertIn("gh secret set NAO_SOBE failed", out)
@@ -191,20 +197,51 @@ class Test(unittest.TestCase):
 
     def test_no_secret_outside_github_or_without_gh(self):
         self.lineages()
+        self.allow("o/r")
         self.assertEqual(self.push(os.path.join(self.tmp, "bare.git"))[0], 0)
         self.assertEqual(self.push("git@bitbucket.org:o/r.git")[0], 0)
         self.assertEqual(self.gh_calls(), ([], ""))
         # A PATH with only what the hook needs, and no gh.
         only = os.path.join(self.tmp, "only")
         os.makedirs(only)
-        for tool in ("sh", "git", "python3", "cat"):
+        for tool in ("sh", "git", "python3", "cat", "grep", "chmod"):
             os.symlink(shutil.which(tool), os.path.join(only, tool))
         rc, out = self.push(path=only)
         self.assertEqual(rc, 0, out)
         self.assertIn("there is no gh", out)
 
+    def test_secret_only_for_a_listed_github_repo(self):
+        self.lineages()
+        rc, out = self.push()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("o/r is not in", out)  # no list of repos: no secret
+        self.allow("o/r")
+        hashf = os.path.join(self.cfg, "nao-sobe.sha256")
+        urls = {"https://user@github.com/o/r.git": "o/r", "https://x-access-token:tok@GitHub.com/o/r.git/": "o/r",  # nao-sobe: ok
+                "ssh://git@github.com:22/o/r.git": "o/r", "ssh://git@ssh.github.com:443/o/r": "o/r", "github.com:o/r.git": "o/r",
+                "https://github.com/o/r.git?x=$(id)": "o/r", "git@github.com:o/outro.git": None, "git@gh-pessoal:o/r.git": None,
+                "https://github.com/--help": None, "https://github.com/-o/r": None, "git://github.com/o/r.git": None,
+                "https://gitlab.com/o/r.git": None}
+        for url, repo in urls.items():
+            with self.subTest(url):
+                write(hashf, "x\n")
+                os.chmod(hashf, 0o644)  # a file made before, with open permissions
+                n = len(self.gh_calls()[0])
+                rc, out = self.push(url, GH_REPO="evil/x", GH_HOST="evil.example")
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("tok", out)  # the URL is never printed
+                if repo:
+                    self.assertEqual(self.gh_calls()[0][n:], [f"secret set NAO_SOBE -R github.com/{repo}"])
+                    self.assertEqual(stat.S_IMODE(os.stat(hashf).st_mode), 0o600)
+                else:
+                    self.assertEqual(len(self.gh_calls()[0]), n, out)
+                    self.assertIn("not updated", out)
+        with open(self.gh + ".env") as f:
+            self.assertEqual(set(f.read().split("\n")), {""})  # GH_REPO and GH_HOST never reach gh
+
     def test_other_posix_shells(self):
         self.lineages(os.path.join(self.tmp, "dois", "LINEAGE.md"))
+        self.allow("o/r")
         hashf, n = os.path.join(self.cfg, "nao-sobe.sha256"), 0
         for shell in (s for s in ("dash", "bash") if shutil.which(s)):
             with self.subTest(shell=shell):
