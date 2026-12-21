@@ -135,6 +135,27 @@ Self-check (syntax, shellcheck warnings if installed, and the install and uninst
 
 Not here on purpose: permissions, MCP (Model Context Protocol) servers and other personal settings (`~/.cursor/cli-config.json`, `~/.claude/settings.json` beyond the RTK hook, the rm guard and the opt-in allow rules, `~/.claude.json`, `~/.kiro/settings/mcp.json` and `cli.json`). Each machine keeps its own. The exceptions are Kiro's `permissions.yaml` and, on request, Claude Code's [allow rules](#claude-code-permissions): without them, every rtk-rewritten command prompts (and, in Kiro, every sub-agent launch).
 
+### What each tool gets
+
+Use one tool or all three: `--only cursor`, `--only claude` or `--only kiro` installs one; a run without `--only` configures Cursor and Claude Code (offering to install a missing CLI) and Kiro when `kiro-cli` is on the `PATH` or with `--kiro`. Each one gets the same core, in its own format; where they differ, the reason is in the last column.
+
+| Piece | Cursor | Claude Code | Kiro | Why they differ |
+|---|---|---|---|---|
+| Shared rules (core and personal) | `~/.cursor/rules/*.mdc` | `~/.claude/rules/*.md`, the same bytes | `~/.kiro/steering/*.md`, frontmatter `inclusion: always` | Only the format ([Rule formats](#rule-formats)) |
+| `workflow-preferences` | Its own `.mdc` | Its own `.md` | Its own steering | Each tool has its own models and its own way to start a subagent |
+| `model-budget` (personal) | Yes | No | No | A budget for third-party models inside Cursor |
+| Ponytail | Rule | Rule | Steering | Only the format |
+| RTK hook | `hooks.json`, `preToolUse` on `Shell` | `settings.json`, `PreToolUse` on `Bash` | `hooks/rtk.json` | Each tool's hook format |
+| RTK instructions | None | `RTK.md`, imported by `CLAUDE.md` | `steering/rtk.md` | Not carried over to Cursor yet: the hook works without them |
+| Subagents | None declared: the roles live in the rule | Five agents in `~/.claude/agents/` | Five agents in `~/.kiro/agents/` | Cursor CLI reads declared agents only at project level (`.cursor/agents/`) |
+| Shared skills (`update-stack`, `troglodita`, the docs repo skills, Matt's) | `~/.agents/skills/` | Links in `~/.claude/skills/` | `~/.agents/skills/` | Claude Code reads only `~/.claude/skills/` |
+| [`sessoes`](claude-code/skills/sessoes/SKILL.md) | No | `~/.claude/skills/sessoes/` | No | It drives `claude --bg` and `SendMessage`. Cursor's agent also reads `~/.claude/skills/`, so the skill says it is Claude Code only |
+| [rm guard](#rm-guard) | No | Hook and rule | No | The temp folder it trusts is Claude Code's |
+| Permissions | None | [Allow rules](#claude-code-permissions), opt-in | `settings/permissions.yaml`, installed | Kiro's file is the stack's own; Claude Code's go into your `settings.json`, so they are asked for; Cursor's `cli-config.json` also holds the CLI's own state (login, model), so the stack does not write it |
+| Setup guide | This README | [`docs/claude-code.md`](docs/claude-code.md) | [Kiro notes](#kiro) | Claude Code has the most machine-level setup (modes, Remote Control) |
+
+On Windows without WSL, `install.sh` does not run: [Windows (PowerShell)](#windows-powershell) copies the Cursor and Claude Code pieces by hand. In WSL the install runs as on Linux.
+
 ### Personal and core rules
 
 Core rules go to everyone: `workflow-preferences`, `ponytail` and the RTK instructions. Personal rules are my habits and stay out unless you ask for them (`--personal-rules`, or yes to the install's question). The list is `PERSONAL_RULES` in `install.sh`. A repo born with the copier answer `drop` `personal-rules` has none of them, and a rule a Template repo's Org layer lists is not personal there ([Docs repos](#docs-repos)):
