@@ -197,8 +197,9 @@ def main() -> None:
         return  # native Windows: no uid, and the paths are not POSIX
     data = json.load(sys.stdin)
     command = data.get("tool_input", {}).get("command", "")
-    # A cheap filter on the raw text only: the shell's quoting (`\rm`, `"rm"`, `r''m`) is undone by segments().
-    if "rm" not in command:
+    # A cheap filter on the raw text, with the quotes and backslashes the shell drops (`\rm`, `"rm"`, `r''m`)
+    # taken out first; segments() does the real parsing.
+    if "rm" not in re.sub(r"[\\'\"]", "", command):
         return
     outside = targets_outside(command, data.get("cwd") or os.getcwd())
     if outside:
