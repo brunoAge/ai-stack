@@ -110,6 +110,13 @@ class Test(unittest.TestCase):
         self.assertEqual(self.real_push("origin", f"{main}:refs/heads/main", "refs/tags/t1")[0], 1)  # one ref of two leaks
         self.git("-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "merge", "-q", "--no-ff", "-m", "merge", "x")
         self.assertEqual(self.real_push("origin", f"{main}:refs/heads/main")[0], 1)  # the merge brings it in
+        self.git("-C", self.repo, "reset", "-q", "--hard", f"{main}~1")
+        self.git("-C", self.repo, "tag", "-a", "v9", "-m", "release da Acme")
+        rc, out = self.real_push("origin", "refs/tags/v9")  # its commit is already on the remote
+        self.assertEqual(rc, 1, out)
+        self.assertRegex(out, r"\(tag [0-9a-f]{12}\):\d+: casa com um")
+        self.git("-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "--allow-empty", "-m", "para a Acme")
+        self.assertEqual(self.real_push("origin", f"{main}:refs/heads/main")[0], 1)  # a commit message
 
     def gh_calls(self):
         if not os.path.exists(self.gh + ".args"):

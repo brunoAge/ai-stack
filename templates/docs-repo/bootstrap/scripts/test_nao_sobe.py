@@ -192,6 +192,40 @@ class TestArvore(unittest.TestCase):
             self.assertEqual(ns.main(["--lineage", um, "--lineage", os.path.join(self.raiz, "nao.md"), "--padroes"]), 2)
         self.assertEqual(out.getvalue(), "")
 
+    def test_metadados_do_commit_e_da_tag(self):
+        f = self.nomes("Acme\n")
+        def confere(*git_args, rev="HEAD"):
+            git(self.raiz, *git_args)
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+                rc = ns.main(["--repo", self.raiz, "--padroes-arquivo", f, "--arvore", rev])
+            return rc, out.getvalue()
+        rc, out = confere("commit", "-q", "--allow-empty", "-m", "trabalho para a Acme")
+        self.assertEqual(rc, 1)
+        self.assertRegex(out, r"^\(commit [0-9a-f]{12}\):5: casa com ")  # tree, author, committer, linha em branco
+        self.assertNotIn("Acme", out)
+        subprocess.run(["git", "-C", self.raiz, "-c", "user.name=Fulano da Acme", "-c", "user.email=f@acme.com.br",  # nao-sobe: ok
+                        "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        rc, out = confere("status")
+        self.assertEqual(rc, 1)
+        self.assertIn("):3: casa com e-mail", out)  # author
+        self.assertIn(f"):3: casa com {os.path.basename(f)}:1", out)
+        self.assertIn("):4: casa com e-mail", out)  # committer
+        self.assertEqual(confere("commit", "-q", "--allow-empty", "-m", "limpo")[0], 0)
+        rc, out = confere("tag", "-a", "v9", "-m", "release da Acme", rev="v9")
+        self.assertEqual(rc, 1)
+        self.assertRegex(out, r"^\(tag [0-9a-f]{12}\):6: casa com ")
+
+    def test_dono_do_license_passa(self):
+        f = self.nomes("Fulano\\s+Acme\n\\bAcme\\b\n")
+        with open(os.path.join(self.raiz, "LICENSE"), "w") as g:
+            g.write("MIT License\n\nCopyright (c) 2026 Fulano Acme\n")
+        git(self.raiz, "add", "LICENSE")
+        subprocess.run(["git", "-C", self.raiz, "-c", "user.name=Fulano Acme", "-c", "user.email=123+fulano@users.noreply.github.com",
+                        "commit", "-q", "-m", "por Fulano Acme"], check=True)
+        rc, out = self.arvore("o autor é Fulano Acme\n", "--padroes-arquivo", f)
+        self.assertEqual(rc, 0, out)  # no LICENSE, no autor, no texto e na mensagem
+        self.assertEqual(self.arvore("só Acme\n", "--padroes-arquivo", f)[0], 1)  # o sobrenome sozinho, não
+
     def test_caminho_do_arquivo_conta(self):
         f = self.nomes("Acme\n")
         rc, out = self.arvore("limpo\n", "--padroes-arquivo", f, nome="Acme.md")

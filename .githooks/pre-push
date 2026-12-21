@@ -1,7 +1,7 @@
 #!/bin/sh
 # Leak guard of this public repo: before a push, scans the whole tree of every commit being pushed
-# (not only the tip: a name one commit adds and the next removes stays in the history) with
-# nao_sobe.py --arvore. Two layers: the format patterns inside the script, and the owner's named
+# (not only the tip: a name one commit adds and the next removes stays in the history), and the
+# commit and annotated tag objects themselves (author, committer, message), with nao_sobe.py --arvore. Two layers: the format patterns inside the script, and the owner's named
 # patterns, kept out of the repo because each pattern is a name that must not leak. The named ones
 # come from the Never promote lists of the private repos whose content is promoted here: the
 # LINEAGE.md paths in ~/.config/ai-stack/nao-sobe-lineages.txt (one per line, `#` comments, `~/`
@@ -69,6 +69,12 @@ while read -r _ sha _ remote; do
     *[!0]*) revs=$(git rev-list "$remote..$sha" 2>/dev/null) || revs=$(git rev-list "$sha" --not --remotes="$name") ;;
     *) revs=$(git rev-list "$sha" --not --remotes="$name") ;;
   esac || { rc=1; continue; }
+  # An annotated tag is an object of its own, with a name, a tagger and a message: scanned too, even
+  # when its commit is already on the remote.
+  if [ "$(git cat-file -t "$sha")" = tag ]; then
+    revs="$sha${revs:+
+$revs}"
+  fi
   [ -n "$revs" ] || continue # nothing new: the commits are already on the remote
   # The commits on stdin, not as arguments: Windows limits the length of a command line.
   printf '%s\n' "$revs" | "$py" "$script" --repo "$root" "$@" --arvore - || rc=1

@@ -37,6 +37,10 @@ visível no diff de propósito, para quem revisa ver a exceção. A saída diz a
 do padrão; do arquivo de nomes, só `arquivo:linha` dele (do LINEAGE.md, `<pasta>/LINEAGE.md:linha`),
 nunca o padrão nem o texto que casou. O
 caminho de um arquivo também é conferido (linha 0), e aí a saída o mostra: ele já está no repo.
+Também conta o objeto de cada REV: autor, committer e mensagem do commit; nome, tagger e mensagem
+da tag anotada (rótulo `(commit <sha>)` ou `(tag <sha>)`). O nome do titular do copyright no
+`LICENSE` da raiz passa onde aparecer inteiro, porque o LICENSE já o publica: assim o autor dos
+commits do dono não precisa de exceção, e nada novo entra no repo.
 Todo arquivo é lido como texto, mesmo o binário (atributo `binary`, NUL, UTF-16 decodificado); o
 que vem comprimido (PNG, PDF, planilha) não mostra o texto e passa.
 """
@@ -81,6 +85,9 @@ PERMITIDOS = [re.compile(p) for p in (
     r"[^@\s]+@(?:[A-Za-z0-9-]+\.)*(?:example\.(?:com|net|org)|[A-Za-z0-9-]+\.(?:example|invalid|test))",
     r"[^@\s]+@[A-Za-z0-9._-]+\.md",  # import de arquivo do Claude Code (@RTK.md), não e-mail
     r"git@(?:ssh\.)?(?:github\.com|gitlab\.com|bitbucket\.org)",  # o usuário SSH dos hosts git públicos
+    # O e-mail que o GitHub dá a cada conta para os commits, feito para ser público:
+    # https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address
+    r"(?:\d+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com",
 )]
 MARCA = "nao-sobe: ok"
 
@@ -207,32 +214,67 @@ def arquivos(repo, rev):
     return out
 
 
+# A linha de copyright do LICENSE: o nome do dono do repo, que o LICENSE já publica.
+COPYRIGHT = re.compile(r"^\s*Copyright\s+(?:\(c\)\s*|©\s*)?\d{4}(?:\s*[-–]\s*\d{4})?,?\s+(.+?)\s*$", re.I | re.M)
+
+
+def dono(repo, rev):
+    """O titular do copyright no LICENSE da raiz de rev, ou None (sem LICENSE, sem a linha)."""
+    r = subprocess.run(["git", "-C", repo, "cat-file", "blob", f"{rev}:LICENSE"], capture_output=True)
+    m = COPYRIGHT.search(texto(r.stdout)) if r.returncode == 0 else None
+    if not m:
+        return None
+    return m.group(1).removesuffix(MARCA).strip() or None
+
+
+def metadados(repo, rev):
+    """(rótulo, linha, texto) do objeto de rev: autor, committer e mensagem do commit; nome, tagger e
+    mensagem da tag anotada. O rótulo diz o tipo e o objeto, porque o mesmo achado em dois commits
+    são dois achados."""
+    sha, tipo = git_bytes(repo, "cat-file", "--batch-check=%(objectname) %(objecttype)", entrada=f"{rev}\n".encode()).decode().split()[:2]
+    if tipo not in ("commit", "tag"):
+        return []
+    rotulo, out, cabecalho = f"({tipo} {sha[:12]})", [], True
+    for n, linha in enumerate(texto(git_bytes(repo, "cat-file", tipo, sha)).split("\n"), 1):
+        if not cabecalho:
+            out.append((rotulo, n, linha))
+        elif not linha:
+            cabecalho = False  # a linha em branco que abre a mensagem
+        elif linha.split(" ", 1)[0] in ("author", "committer", "tagger", "tag"):  # sem a data
+            out.append((rotulo, n, re.sub(r" \d+ [+-]\d{4}$", "", linha.split(" ", 1)[1])))
+    return out
+
+
 def achados_commit(repo, rev, padroes, cache):
     """(arquivo, linha, nome do padrão) da árvore de rev; a linha 0 é o caminho do arquivo.
 
     Todo blob é lido como texto, pelo objeto, não pelo git grep: assim nem atributo (`binary`,
     `-diff`, no .gitattributes ou no .git/info/attributes), nem NUL, nem UTF-16 tiram um arquivo da
     conferência. O alvo de um link simbólico é o conteúdo do blob dele, e é conferido também.
-    `cache` guarda os achados de cada blob entre commits: um blob que não mudou não é lido de novo."""
-    lista = arquivos(repo, rev)
-    novos = list(dict.fromkeys(sha for _, sha in lista if sha and sha not in cache))
+    `cache` guarda os achados de cada blob entre commits: um blob que não mudou não é lido de novo.
+    Também confere o objeto (metadados) e deixa passar o nome do dono do LICENSE (dono)."""
+    lista, quem = arquivos(repo, rev), dono(repo, rev)
+    novos = list(dict.fromkeys(sha for _, sha in lista if sha and (sha, quem) not in cache))
     for sha, t in blobs(repo, novos).items():
-        cache[sha] = achados_arvore((("", n, linha) for n, linha in enumerate(t.split("\n"), 1)), padroes)
-    out = []
+        cache[(sha, quem)] = achados_arvore((("", n, linha) for n, linha in enumerate(t.split("\n"), 1)), padroes, quem)
+    out = achados_arvore(metadados(repo, rev), padroes, quem)
     for arq, sha in lista:
-        out += achados_arvore([(arq, 0, arq)], padroes)
-        out += [(arq, n, nome) for _, n, nome in cache.get(sha, ())]
+        out += achados_arvore([(arq, 0, arq)], padroes, quem)
+        out += [(arq, n, nome) for _, n, nome in cache.get((sha, quem), ())]
     return out
 
 
-def achados_arvore(linhas, padroes):
-    """(arquivo, linha, nome do padrão) de cada linha com um achado fora de PERMITIDOS e sem a MARCA."""
+def achados_arvore(linhas, padroes, quem=None):
+    """(arquivo, linha, nome do padrão) de cada linha com um achado fora de PERMITIDOS e sem a MARCA.
+    Um achado dentro do nome `quem` (o dono do LICENSE) passa: o nome já é público no LICENSE."""
     out = []
     for arq, n, texto in linhas:
         if n and texto.rstrip().endswith(MARCA):
             continue
+        dele = [(k.start(), k.end()) for k in re.finditer(re.escape(quem), texto)] if quem else []
         for nome, r in padroes:
-            if any(not any(ok.fullmatch(m.group(0)) for ok in PERMITIDOS) for m in r.finditer(texto)):
+            if any(not any(ok.fullmatch(m.group(0)) for ok in PERMITIDOS) and not any(i <= m.start() and m.end() <= f for i, f in dele)
+                   for m in r.finditer(texto)):
                 out.append((arq, n, nome))
     return out
 
