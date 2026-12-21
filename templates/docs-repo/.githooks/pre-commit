@@ -1,0 +1,17 @@
+#!/bin/sh
+# Barra o commit quando uma checagem do repo falha: índice velho, link quebrado, teste de script ou de
+# skill quebrado, migração esquecida num Template repo, peça required da Org layer ausente. Quem roda as
+# checagens é o bootstrap/scripts/conferir.py (a lista e o porquê estão nele); este hook só o chama, para
+# o hook herdado não mudar quando a lista muda. Sem ele, cada checagem depende de alguém lembrar de rodar.
+# Ligado por git config core.hooksPath .githooks, que o install.sh e as skills new-docs-repo e
+# update-docs-repo rodam. Numa emergência em que uma checagem quebrada não pode segurar o commit:
+# git commit --no-verify, e conserte no commit seguinte.
+# POSIX sh, para o Git for Windows rodar também.
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+# python3 no Linux e no macOS, python no Windows.
+py=$(command -v python3 || command -v python) || {
+  echo "pre-commit: sem python3 nem python no PATH; commit barrado" >&2
+  exit 1
+}
+exec "$py" bootstrap/scripts/conferir.py --hook

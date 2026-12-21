@@ -54,6 +54,15 @@ class Test(unittest.TestCase):
         grava(self.raiz, "t/copier.yml", "_templates_suffix: .tmpl\n" + MIGRA)
         self.assertEqual(self.roda()[0], 0)
 
+    def test_ate_a_arvore_do_indice(self):
+        git(self.raiz, "mv", "t/patterns/a.md", "t/patterns/b.md")  # só no índice, sem commit
+        arvore = subprocess.run(["git", "-C", self.raiz, "write-tree"], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(self.roda()[0], 0)  # o HEAD ainda tem a.md
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            rc = sm.main(["--repo", self.raiz, "--ate", arvore])
+        self.assertEqual(rc, 1)
+        self.assertIn("patterns/a.md (de t/patterns/a.md)", out.getvalue())
+
     def test_pelo_symlink_e_sufixo(self):
         git(self.raiz, "rm", "-q", "cursor/rules/r.mdc", "t/LINEAGE.md.jinja", "README.md")
         git(self.raiz, "commit", "-qm", "rm")

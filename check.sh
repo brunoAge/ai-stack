@@ -10,7 +10,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bash -n "$REPO/install.sh" "$REPO/check.sh"
 # Warnings and errors only: the info and style notes (100+, mostly variables set in a subshell on
 # purpose) are not defects, and CI runners come with shellcheck installed.
-if command -v shellcheck >/dev/null; then shellcheck -S warning "$REPO/install.sh" "$REPO/check.sh" "$REPO/.githooks/pre-push"; else echo "shellcheck not installed, skipped"; fi
+if command -v shellcheck >/dev/null; then shellcheck -S warning "$REPO/install.sh" "$REPO/check.sh" "$REPO/.githooks/pre-push" "$REPO/templates/docs-repo/.githooks/pre-commit"; else echo "shellcheck not installed, skipped"; fi
 
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT

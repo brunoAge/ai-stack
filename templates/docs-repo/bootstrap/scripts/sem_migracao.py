@@ -85,17 +85,17 @@ def destino(caminho, sub, mapa, sufixo):
     return caminho[: -len(sufixo)] if sufixo and caminho.endswith(sufixo) else caminho
 
 
-def sumidos(repo, tag):
-    """Caminhos da tag que não existem mais em HEAD: removidos e origem de renomeados."""
+def sumidos(repo, tag, ate="HEAD"):
+    """Caminhos da tag que não existem mais em `ate`: removidos e origem de renomeados."""
     out = []
-    for linha in git(repo, "diff", "--name-status", "-M", tag, "HEAD").splitlines():
+    for linha in git(repo, "diff", "--name-status", "-M", tag, ate).splitlines():
         partes = linha.split("\t")
         if partes[0][:1] in ("D", "R"):
             out.append(partes[1])
     return out
 
 
-def faltando(repo, tag):
+def faltando(repo, tag, ate="HEAD"):
     """(caminho no filho, caminho no repo, copier.yml) de cada arquivo que sumiu sem migração."""
     raiz = os.path.join(repo, "copier.yml")
     if not os.path.isfile(raiz):
@@ -112,9 +112,9 @@ def faltando(repo, tag):
         blocos[c], fora[c] = migracoes(t), excluidos(t)
     mapa = links(repo, tag, sub) if sub else {}
     # Um caminho que ainda chega ao filho não sumiu para ele (README.md que virou README.md.jinja).
-    vivos = {destino(c, sub, mapa, sufixo) for c in git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines()}
+    vivos = {destino(c, sub, mapa, sufixo) for c in git(repo, "ls-tree", "-r", "--name-only", ate).splitlines()}
     out = []
-    for caminho in sumidos(repo, tag):
+    for caminho in sumidos(repo, tag, ate):
         dst = destino(caminho, sub, mapa, sufixo)
         if dst is None or dst in vivos:
             continue
@@ -131,6 +131,8 @@ def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("--repo", default=".", help="raiz do modelo (padrão: pasta atual)")
     a.add_argument("--desde", help="tag de comparação (padrão: a última tag v* antes de HEAD)")
+    # O pre-commit (conferir.py --hook) passa a árvore do índice: o HEAD ainda é o commit anterior, e o que se renomeia agora só apareceria no commit seguinte.
+    a.add_argument("--ate", default="HEAD", help="commit ou árvore a conferir (padrão: HEAD)")
     a = a.parse_args(argv)
     tag = a.desde
     if not tag:
@@ -139,7 +141,7 @@ def main(argv=None):
             print("Sem tag v* anterior: nada a conferir.", file=sys.stderr)
             return 0
         tag = r.stdout.strip()
-    lista = faltando(a.repo, tag)
+    lista = faltando(a.repo, tag, a.ate)
     for dst, caminho, conf in lista:
         print(f"{dst} (de {caminho}) sumiu desde {tag} sem entrada em _migrations de {conf}")
     print(f"{len(lista)} arquivo(s) sem migração: acrescente a entrada antes da tag." if lista else f"Nenhum arquivo sumiu sem migração desde {tag}.", file=sys.stderr)

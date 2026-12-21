@@ -1,0 +1,95 @@
+import contextlib, io, os, shutil, subprocess, sys, tempfile, unittest
+import conferir
+
+OK = "import sys; sys.exit(0)\n"
+TESTE_OK = "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n"
+
+
+def grava(raiz, caminho, texto):
+    p = os.path.join(raiz, caminho)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(texto)
+
+
+class Test(unittest.TestCase):
+    """Um repo de mentira, com scripts que só saem 0 ou 1: confere o que roda e quando, não os scripts de verdade."""
+
+    def setUp(self):
+        self.raiz = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.raiz)
+        grava(self.raiz, "LINEAGE.md", "# Linhagem\n\n- **Kind:** Docs repo\n")
+        grava(self.raiz, "bootstrap/scripts/indices.py", OK)
+        grava(self.raiz, "bootstrap/scripts/test_a.py", TESTE_OK)
+
+    def roda(self, *args):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            rc = conferir.main(["--raiz", self.raiz, *args])
+        return rc, err.getvalue()
+
+    def nomes(self, k):
+        return [n for n, _ in conferir.checagens(self.raiz, k)]
+
+    def test_kind(self):
+        self.assertEqual(conferir.kind(self.raiz), "docs")
+        grava(self.raiz, "LINEAGE.md", "- **Kind:** Template repo\n")
+        self.assertEqual(conferir.kind(self.raiz), "template")
+        os.remove(os.path.join(self.raiz, "LINEAGE.md"))
+        self.assertIsNone(conferir.kind(self.raiz))
+
+    def test_ok_e_falha_nomeada(self):
+        self.assertEqual(self.roda()[0], 0)
+        grava(self.raiz, "bootstrap/scripts/indices.py", "import sys; print('Índice desatualizado'); sys.exit(1)\n")
+        rc, err = self.roda()
+        self.assertEqual(rc, 1)
+        self.assertIn("indices.py --check: falhou", err)
+        self.assertIn("Índice desatualizado", err)
+
+    def test_testes_das_skills_e_selftest(self):
+        grava(self.raiz, "bootstrap/cursor/skills/x/scripts/test_x.py", TESTE_OK.replace("pass", "self.fail('quebrou')"))
+        grava(self.raiz, "bootstrap/claude-code/hooks/h.py", 'import sys\nsys.exit(0 if sys.argv[1:] == ["--selftest"] else 2)\n')
+        grava(self.raiz, "bootstrap/claude-code/hooks/sem.py", "print('sem selftest')\n")
+        self.assertEqual(self.nomes("docs"), ["indices.py --check", "testes de bootstrap/scripts/test_a.py",
+                                              "testes de bootstrap/cursor/skills/x/scripts", "bootstrap/claude-code/hooks/h.py --selftest"])
+        rc, err = self.roda()
+        self.assertEqual(rc, 1)
+        self.assertIn("testes de bootstrap/cursor/skills/x/scripts: falhou", err)
+
+    def test_scripts_do_template_so_no_template(self):
+        for s in ("sem_migracao.py", "obrigatorias.py", "diretorio.py"):
+            grava(self.raiz, f"bootstrap/scripts/{s}", OK)
+        self.assertEqual(self.nomes("docs"), ["indices.py --check", "testes de bootstrap/scripts/test_a.py"])
+        self.assertEqual(self.nomes("template")[-3:], ["diretorio.py --check", "sem_migracao.py", "obrigatorias.py"])
+        cmd = dict(conferir.checagens(self.raiz, "template", "abc123"))["sem_migracao.py"]
+        self.assertEqual(cmd[-2:], ["--ate", "abc123"])
+
+    def test_skill_so_de_asserts(self):
+        grava(self.raiz, "bootstrap/cursor/skills/y/test_y.py", "assert 1 + 1 == 2\n")
+        self.assertEqual(self.roda()[0], 0)
+        grava(self.raiz, "bootstrap/cursor/skills/y/test_y.py", "assert 1 + 1 == 300  # outro tamanho: o .pyc do mesmo segundo e tamanho seria reusado\n")
+        self.assertEqual(self.roda()[0], 1)
+
+    def test_org_layer_required(self):
+        grava(self.raiz, "bootstrap/org-layer.txt", "# comentário\nrequired cursor/rules/a.mdc\noptional cursor/rules/b.mdc\nrequired cursor/skills/s  # obrigatória\n")
+        grava(self.raiz, "bootstrap/cursor/skills/s/SKILL.md", "s\n")
+        self.assertEqual(conferir.obrigatorias_faltando(self.raiz), ["cursor/rules/a.mdc"])
+        rc, err = self.roda()
+        self.assertEqual(rc, 1)
+        self.assertIn("cursor/rules/a.mdc", err)
+
+    def test_hook_le_o_indice_sem_vazar_o_git(self):
+        if not shutil.which("git"):
+            self.skipTest("sem git")
+        # Um teste que roda git veria o GIT_INDEX_FILE do hook e gravaria no índice do commit: o conferir o tira.
+        grava(self.raiz, "bootstrap/scripts/test_a.py", TESTE_OK.replace("pass", "import os; self.assertNotIn('GIT_INDEX_FILE', os.environ)"))
+        subprocess.run(["git", "-C", self.raiz, "init", "-q"], check=True)
+        subprocess.run(["git", "-C", self.raiz, "add", "-A"], check=True)
+        indice = os.path.join(self.raiz, ".git", "index")
+        os.environ["GIT_INDEX_FILE"] = indice
+        self.addCleanup(os.environ.pop, "GIT_INDEX_FILE", None)
+        self.assertTrue(conferir.arvore_do_indice(self.raiz))
+        self.assertEqual(self.roda("--hook")[0], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
