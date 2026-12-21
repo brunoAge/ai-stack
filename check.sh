@@ -623,11 +623,11 @@ if command -v python3 >/dev/null; then
   mkdir -p "$SCRATCH/ctmp"
   CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/claude-code/hooks/rm-fora-do-temp.py" --selftest >/dev/null
   t="$SCRATCH/ctmp/claude-$(id -u)"
-  pre() { jq -nc --arg c "$1" '{hook_event_name: "PreToolUse", tool_name: "Bash", cwd: "/", tool_input: {command: $c}}' |
+  pre() { jq -nc --arg c "$1" --arg d "${2:-/}" '{hook_event_name: "PreToolUse", tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
     CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/claude-code/hooks/rm-fora-do-temp.py"; }
   [[ -z $(pre "rm -rf $t/s/x") && -z $(pre "S=$t/s; rm -rf \"\$S/x\"") && -z $(pre "git rm x") ]]
   for c in "rm -rf /etc/x" 'rm -rf "$(pwd)/x"' "rm \`pwd\`" "rm -rf $t" 'for f in a; do rm "$f"; done' \
-    '\rm -rf /etc/x' '"rm" -rf /etc/x' "'rm' -rf /etc/x" 'sudo -u root rm -rf /etc/x' 'timeout 5 rm /etc/x' 'find . | xargs -0 rm' "r''m -rf /etc/x" 'r\m -rf /etc/x'; do
+    '\rm -rf /etc/x' '"rm" -rf /etc/x' "'rm' -rf /etc/x" 'sudo -u root rm -rf /etc/x' 'timeout 5 rm /etc/x' 'find . | xargs -0 rm' "r''m -rf /etc/x" 'r\m -rf /etc/x' "cd $t/s && rm -rf ../../../etc" 'pushd /etc && rm x'; do
     pre "$c" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
   done
   # Symlinks and brace expansion: what rm reaches, not what the text says.
@@ -636,6 +636,9 @@ if command -v python3 >/dev/null; then
     pre "$c" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
   done
   [[ -z $(pre "rm $t/link") ]]
+  # After a cd in the same command, a relative target asks: the folder it starts from is not the session's.
+  [[ -z $(pre "rm -rf x" "$t/s") ]]
+  pre "cd /etc && rm -rf x" "$t/s" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
   (
     export CLAUDE_HOME="$SCRATCH/rg/claude" AGENTS_HOME="$SCRATCH/rg/agents" ASSUME_YES=1
     mkdir -p "$CLAUDE_HOME/hooks" "$AGENTS_HOME"

@@ -21,6 +21,9 @@ is empty (nothing uncommitted, no untracked file) and it is not locked (`git wor
 commits stay on its branch, so only uncommitted work could be lost. A dirty or locked worktree, or a
 folder that is not a worktree, asks.
 
+A relative target is read from the session's working folder (`cwd` in the hook input); after a
+`cd`, `pushd` or `popd` earlier in the same command, the folder is unknown, so a relative target asks.
+
 Paths are compared as the system will resolve them: the folder a target sits in goes through its
 symlinks (`T/link/x`, with `T/link` pointing outside, asks), and so does the whole target when it
 ends in `/` or has a glob (`T/link/`, `T/link/*`); removing the link itself (`T/link`) passes. A
@@ -156,7 +159,7 @@ def segments(command: str) -> list:
 
 
 def targets_outside(command: str, cwd: str) -> list:
-    outside = []
+    outside, moved = [], False
     # shortcut: the hook sees Claude Code's environment; an export in the shell's rc file that changes a variable is not seen here
     env = {**os.environ, "HOME": os.path.expanduser("~"), "PWD": cwd}
     for words in segments(command):
@@ -173,6 +176,9 @@ def targets_outside(command: str, cwd: str) -> list:
                     env[name] = value
             continue
         words = strip_wrappers(words)
+        if words and words[0] in ("cd", "pushd", "popd"):
+            moved = True  # shortcut: the new folder is not followed, so relative targets ask from here on
+            continue
         if not words or os.path.basename(words[0]) != "rm":
             continue
         args, skip = [], False
@@ -192,6 +198,9 @@ def targets_outside(command: str, cwd: str) -> list:
                 outside.append(a)
                 continue
             if "{" in a and ("," in a or ".." in a):  # brace expansion: the words it makes are not in the text
+                outside.append(a)
+                continue
+            if moved and not a.startswith("/"):
                 outside.append(a)
                 continue
             raw = os.path.join(cwd, a)  # not normpath: `link/..` goes up from where the link points
@@ -254,6 +263,9 @@ def _selftest() -> None:
     assert targets_outside('for f in a b; do rm "$f"; done', c) == ["$f"]
     assert targets_outside(f'D={t}a/../../../etc; rm -rf "$D"', c) == [f"{t}a/../../../etc"]
     assert targets_outside("echo rm", c) == []
+    assert targets_outside(f"cd {t}s && rm -rf ../../../etc", c) == ["../../../etc"]
+    assert targets_outside("pushd /etc && rm -rf x; popd", t + "s") == ["x"]
+    assert targets_outside(f"cd /etc && rm -f {t}a", c) == []
     for wrapped in ("find . | xargs -0 rm", "xargs -r rm -f", "xargs -I{} rm {}", "env -i rm /etc/x"):
         assert targets_outside(wrapped, c) != [], wrapped
     for wrapped in ("sudo -u root rm -rf /etc/x", "nice rm /etc/x", "nice -n 5 rm /etc/x", "timeout 5 rm /etc/x",
