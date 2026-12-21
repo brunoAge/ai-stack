@@ -69,6 +69,42 @@ class Test(unittest.TestCase):
         rc, out = self.roda("--lineage", outro, "HEAD~1..HEAD")
         self.assertEqual((rc, out), (1, "a.md:2: casa com `Acme` (Never promote)\n"))
 
+    def test_diff_fecha_em_config_nome_e_binario(self):
+        """O diff da Promotion não zera com config de prefixo, nem pula nome estranho, renomeado ou binário."""
+        outro = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-L.md")
+        self.addCleanup(os.remove, outro)
+        with open(outro, "w", encoding="utf-8") as f:
+            f.write("- **Never promote:**\n  - `Acme`\n")
+        def um_commit(nome, dado=b"feito na Acme\n"):
+            with open(os.path.join(self.raiz, nome), "wb") as f:
+                f.write(dado)
+            git(self.raiz, "add", "-A")
+            git(self.raiz, "commit", "-qm", "q")
+            return self.roda("--lineage", outro, "HEAD~1..HEAD")
+        for config in ("diff.noprefix=true", "diff.mnemonicPrefix=true", "diff.dstPrefix=y/"):
+            with self.subTest(config):
+                chave, valor = config.split("=")
+                git(self.raiz, "config", chave, valor)
+                self.assertEqual(um_commit(f"{chave}.md")[0], 1)
+                git(self.raiz, "config", "--unset", chave)
+        casos = [("tab\tnome.md", None), ('aspas".md', None), ("espaço ç.md", None), ("b.bin", b"x\0Acme\n"),
+                 ("u16.md", "feito na Acme\n".encode("utf-16"))]
+        for nome, dado in casos:
+            with self.subTest(nome):
+                rc, out = um_commit(nome, *(dado,) if dado else ())
+                self.assertEqual(rc, 1)
+                self.assertIn(":1: casa com `Acme`", out)
+        with open(os.path.join(self.raiz, ".gitattributes"), "w") as f:
+            f.write("*.txt binary\n")
+        self.assertEqual(um_commit("z.txt")[0], 1)
+        git(self.raiz, "mv", "a.md", "Acme-notas.md")
+        git(self.raiz, "commit", "-qm", "mv")
+        self.assertEqual(self.roda("--lineage", outro, "HEAD~1..HEAD"), (1, "Acme-notas.md:0: casa com `Acme` (Never promote)\n"))
+
+    def test_cabecalho_que_nao_se_le_sai_2(self):
+        with self.assertRaises(ValueError):
+            list(ns.adicionadas("diff --git x/a y/a\n--- x/a\n+++ y/a\n@@ -0,0 +1 @@\n+Acme\n"))
+
     def test_sem_lineage_e_range_ruim(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(ns.main(["--lineage", os.path.join(self.raiz, "nao.md"), "HEAD"]), 2)

@@ -45,6 +45,7 @@ Todo arquivo é lido como texto, mesmo o binário (atributo `binary`, NUL, UTF-1
 que vem comprimido (PNG, PDF, planilha) não mostra o texto e passa.
 """
 import argparse
+import codecs
 import os
 import re
 import subprocess
@@ -114,21 +115,38 @@ def entradas(texto):
     return [p for _, p in entradas_com_linha(texto)]
 
 
+def caminho_do_cabecalho(valor, prefixo):
+    """O caminho de um `--- a/x` ou `+++ b/x`, também entre aspas (tab, aspas, barra invertida), ou
+    None para /dev/null. Outro formato sai com erro: pular o arquivo deixaria o conteúdo passar."""
+    if valor == "/dev/null":
+        return None
+    if valor.startswith('"') and valor.endswith('"'):
+        valor = codecs.escape_decode(valor[1:-1].encode("utf-8"))[0].decode("utf-8", "replace")
+    if not valor.startswith(prefixo):
+        raise ValueError(f"cabeçalho de diff que não se lê: {valor!r}")
+    return valor[len(prefixo):]
+
+
 def adicionadas(diff):
-    """(arquivo, linha no arquivo novo, texto) de cada linha adicionada de um diff unificado com -U0."""
+    """(arquivo, linha no arquivo novo, texto) de cada linha adicionada de um diff unificado com -U0;
+    a linha 0 é o caminho de um arquivo novo (um renomeado também, com --no-renames)."""
     # `+++ ` só é cabeçalho entre o `diff --git` e o primeiro `@@`: dentro do hunk, é uma linha
     # adicionada que começa com `++ ` (ou um `-- ` removido vira `--- `).
-    arq, n, cabecalho = None, 0, False
+    arq, n, cabecalho, novo = None, 0, False, False
     for linha in diff.splitlines():
         if linha.startswith("diff "):
-            arq, cabecalho = None, True
+            arq, cabecalho, novo = None, True, False
+        elif cabecalho and linha.startswith("--- "):
+            novo = caminho_do_cabecalho(linha[4:], "a/") is None
         elif cabecalho and linha.startswith("+++ "):
-            arq = linha[6:] if linha.startswith("+++ b/") else None
+            arq = caminho_do_cabecalho(linha[4:], "b/")
+            if arq and novo:
+                yield arq, 0, arq
         elif linha.startswith("@@"):
             m = HUNK.match(linha)
             n, cabecalho = (int(m.group(1)) if m else 0), False
         elif arq and not cabecalho and linha.startswith("+"):
-            yield arq, n, linha[1:]
+            yield arq, n, linha[1:].replace("\0", "")  # um NUL partiria um nome (UTF-16)
             n += 1
 
 
@@ -347,12 +365,19 @@ def main(argv=None):
     if not padroes:
         print("Lista `Never promote` vazia; nada a conferir.", file=sys.stderr)
         return 0
-    r = subprocess.run(["git", "-C", a.repo, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-U0", a.range],
+    # Prefixos explícitos, porque diff.noprefix e diff.mnemonicPrefix do config os trocam; --text e
+    # --no-textconv leem todo arquivo como texto; --no-renames mostra o caminho novo de um renomeado.
+    r = subprocess.run(["git", "-C", a.repo, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+                        "--text", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-U0", a.range],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         print(r.stderr.strip() or f"git diff {a.range} falhou", file=sys.stderr)
         return 2
-    lista = achados(r.stdout, padroes)
+    try:
+        lista = achados(r.stdout, padroes)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
     for arq, n, p in lista:
         print(f"{arq}:{n}: casa com `{p}` (Never promote)")
     print(f"{len(lista)} linha(s) que não sobem: torne a mudança genérica antes da Promotion." if lista else "Nada da lista Never promote no diff.", file=sys.stderr)
