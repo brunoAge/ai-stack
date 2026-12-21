@@ -269,7 +269,7 @@ Rules are context, not enforcement, and in auto mode a background classifier, no
 
 ## Docs repos
 
-This repo is the root of a tree of documentation repos ([terms](GLOSSARY.md#docs-repos), [decision](docs/adr/0001-docs-tree-with-copier.md)). [`templates/docs-repo/`](templates/docs-repo/) is the docs template (glossary, ADRs, patterns, runbooks and the agent instructions, in pt-BR), and the root [`copier.yml`](copier.yml) makes it a [copier](https://copier.readthedocs.io) template that asks the kind of repo, its name, purpose, Document language and the optional pieces to leave out:
+This repo is the root of a tree of documentation repos ([terms](GLOSSARY.md#docs-repos), [decision](docs/adr/0001-docs-tree-with-copier.md)). [`templates/docs-repo/`](templates/docs-repo/) is the docs template (glossary, ADRs, patterns, runbooks and the agent instructions, in pt-BR), and the root [`copier.yml`](copier.yml) makes it a [copier](https://copier.readthedocs.io) template that asks the kind of repo, its name, purpose, Document language and the optional pieces to leave out, and, for a Docs repo, its short facts (team, owner, issue tracker and its default project and card type, where the Publicação goes, shell), rendered into the inherited files so they stay equal to the parent repo's and take its updates without a merge:
 
 - **Template repo** (`kind: template`): only the template, the parent repo of other repos (one per organization, say). It may add an Org layer, and has its own `copier.yml`.
 

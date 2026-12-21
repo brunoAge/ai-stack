@@ -1,6 +1,7 @@
-# Documentação do time `<time>`
+{#- Template source: a Template repo renders this into README.md of each Docs repo born from it, and ai-stack's README.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in README.md (that one is the Template repo's own). This comment does not reach the repo. -#}
+# Documentação do time {{ team }}
 
-Repo `<nome do repo>`. Fonte em git. Destino da Publicação (recorte do Vigente, não o original): `<destino da Publicação>`.
+Repo `{{ project_name }}`. Fonte em git. Destino da Publicação (recorte do Vigente, não o original): {{ publish_to }}.
 
 Premissa: muita gente usa estes repos para aprender e estudar. Toda decisão e convenção diz por que existe, com a fonte quando houver, e o repo explica a própria estrutura ([`patterns/agentes.md`, Porquê de cada decisão](patterns/agentes.md#porquê-de-cada-decisão)).
 
@@ -35,20 +36,12 @@ Apague esta seção (de `MODELO_INI` a `MODELO_FIM`) depois do primeiro commit.
 
    O primeiro commit é a cópia pura porque ele é a base de toda mescla de três vias depois: a edição do time é o que mudou desde os bytes do próprio Parent repo. Ele é a cópia pura; o preenchimento (os passos abaixo) vem no seguinte. Num Template repo, pare aqui: os placeholders e esta seção ficam para os Docs repos que nascem dele.
 
-2. Troque os placeholders. Cada um aparece entre `<` e `>`. Em prosa, as crases saem junto com o placeholder (`` time `<time>` `` vira `time Infra`); em nome de repo, comando ou caminho, ficam, como código (`` Repo `<nome do repo>` `` vira ``Repo `docs-infra` ``):
+2. Troque os placeholders que sobraram. Os fatos curtos do repo (nome, time, dono, tracker e projeto dele, tipo de card, destino da Publicação, shell) já vieram das perguntas do copier, gravadas no arquivo de respostas: por isso os arquivos herdados nascem preenchidos e continuam iguais aos do Parent repo, e a Template update entra neles sem mescla. Para mudar uma resposta, `copier update --trust --defaults --vcs-ref <a mesma tag> -d owner='<novo valor>'` (a skill `update-docs-repo`), não a edição do arquivo, que viraria Override. Cada placeholder aparece entre `<` e `>`. Em prosa, as crases saem junto com o placeholder (`` time `<time>` `` vira `time Infra`); em nome de repo, comando ou caminho, ficam, como código (`` Repo `<nome do repo>` `` vira ``Repo `docs-infra` ``):
 
    | Placeholder | O que vai no lugar |
    |---|---|
-   | `<nome do repo>` | Nome deste repo de docs |
-   | `<time>` | O time dono deste repo (o Leitor primário) |
-   | `<dono do repo>` | Quem responde pelo repo: aprova a prévia da Publicação e recebe os pontos abertos da Revisão cega; no exemplo da seção Git, commita na `main` e revisa os pull requests |
    | `<regra de Git do time>` | Quem commita direto na `main` e quem abre pull request, em [`patterns/documentacao.md`](patterns/documentacao.md#git). O exemplo ao lado serve como está |
    | `<partes opcionais que o time usa>` | As partes opcionais que o time liga (Revisão cega e Ensaio, skills, Obsidian, Publicação, incidente), ou "nenhuma", no [Caminho mínimo](AGENTS.md#caminho-mínimo). Sem incidente, apague também o que [`patterns/incidente.md`](patterns/incidente.md) diz |
-   | `<shell do time: bash ou zsh>` | O shell em que o time roda os comandos e o Ensaio, no [Caminho mínimo](AGENTS.md#caminho-mínimo). Os blocos dos moldes vêm marcados `zsh` |
-   | `<tracker>` | O issue tracker do time ([GitHub Issues](https://docs.github.com/en/issues), [Jira](https://www.atlassian.com/software/jira), [Linear](https://linear.app/docs) etc.) |
-   | `<projeto do tracker>` | O projeto (ou repo) padrão dos cards, com o formato da chave (`ABC-123`, `#123`) |
-   | `<destino da Publicação>` | Onde a Publicação sai ([Confluence](https://www.atlassian.com/software/confluence), wiki, site). Sem Publicação: "nenhum", e deixe a Publicação fora de `<partes opcionais que o time usa>`; o Guia fica só neste repo |
-   | `<tipo padrão>` | O tipo de card padrão no tracker (Task, Tarefa, Issue), em `docs/agents/issue-tracker.md` |
    | `Verificado em` com `<AAAA-MM-DD>` e o texto ao lado | Abra os links oficiais daquela linha, confira e ponha a data de hoje e o que conferiu. Em `systems.md`, sem sistema ainda: a data e "nenhum sistema ainda"; no primeiro sistema, troque (receita Sistema novo do [`AGENTS.md`](AGENTS.md#receitas)) |
 
    Para achar os que faltam, rode na raiz até sair `Nenhum placeholder.`:

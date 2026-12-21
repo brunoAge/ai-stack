@@ -1,8 +1,9 @@
+{#- Template source: a Template repo renders this into docs/agents/domain.md of each Docs repo born from it, and ai-stack's domain.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in docs/agents/domain.md (that one is the Template repo's own). This comment does not reach the repo. -#}
 # Domain Docs
 
 How the engineering skills should consume this repo's domain documentation when exploring the codebase.
 
-This docs repo (`<nome do repo>`) is **single-context**. The team's ADRs live at **`adr/`** (repo root), not `docs/adr/`.
+This docs repo (`{{ project_name }}`) is **single-context**. The team's ADRs live at **`adr/`** (repo root), not `docs/adr/`.
 
 ## Before exploring, read these
 

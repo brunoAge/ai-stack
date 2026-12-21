@@ -14,8 +14,9 @@ One question at a time, in the user's language:
 1. "Child of which template, or Sibling of which repo?" A child takes a parent repo: ai-stack (`https://github.com/brunoAge/ai-stack.git` or a local checkout) or a Template repo (URL or path). A Sibling takes the path of an existing docs repo: its parent repo is the `_src_path` of its `.copier-answers.yml`, and its answers are the Sibling's answers.
 2. Only when the parent repo is ai-stack: kind, `template` (a Template repo, parent repo of other repos) or `docs` (a Docs repo).
 3. Repo name, purpose (one sentence), Document language (`pt-BR`, `en`, `es`...; a Sibling keeps the other's unless the user says otherwise).
-4. Pieces to leave out: the choices of `drop` in the parent repo's `copier.yml` (with `_subdirectory`, the root one). None is a fine answer. When the parent repo has a `bootstrap/org-layer.txt`, say which of its Org layer pieces are `required` (they stay; no choice) and which `optional`.
-5. Destination folder: missing or empty.
+4. Docs repo only (a Template repo keeps these as placeholders for its children): the team that owns it, its owner (a name as it reads in a sentence), the issue tracker, the tracker's default project, the default card type (`Task` if the user has no preference), where the Publicação goes (or `nenhum`), and the shell (`bash` or `zsh`). They are the parent repo's questions `team`, `owner`, `tracker`, `tracker_project`, `tracker_type`, `publish_to` and `shell`, rendered into the inherited files, so those files stay equal to the parent repo's and take its updates without a merge.
+5. Pieces to leave out: the choices of `drop` in the parent repo's `copier.yml` (with `_subdirectory`, the root one). None is a fine answer. When the parent repo has a `bootstrap/org-layer.txt`, say which of its Org layer pieces are `required` (they stay; no choice) and which `optional`.
+6. Destination folder: missing or empty.
 
 Done when every answer is known and the destination is missing or empty.
 
@@ -25,10 +26,10 @@ Done when every answer is known and the destination is missing or empty.
 2. Run, adding `-d kind=<kind>` only for ai-stack, and `--trust` only when the parent repo is ai-stack or a Template repo born from it (its root has a `LINEAGE.md`, or it is ai-stack): `--trust` lets the template run its `_migrations` code on this machine ([copier security](https://copier.readthedocs.io/en/stable/configuring/#unsafe)), so it goes only to code from the tree:
 
    ```bash
-   copier copy --trust --defaults -d project_name='<name>' -d purpose='<purpose>' -d language=<language> -d 'drop=[<pieces>]' <parent repo> <destination>
+   copier copy --trust --defaults -d project_name='<name>' -d purpose='<purpose>' -d language=<language> -d 'drop=[<pieces>]' <the Docs repo answers of step 1.4, each as -d key='value'> <parent repo> <destination>
    ```
 
-   copier takes the parent repo's latest `v*` tag. A parent repo without tags: stop and say it needs `release-template` first.
+   copier takes the parent repo's latest `v*` tag. A parent repo older than ai-stack v2.0.0 does not ask the step 1.4 questions: copier ignores those `-d`, and the values go in by hand at step 4. A parent repo without tags: stop and say it needs `release-template` first.
 3. In the destination: `git init -b main`, `git add -A`, commit 1 as the pure copy, nothing else in it: `chore: copy <parent repo> <_commit from the answers file>`. A pure first commit makes every later diff show exactly what the team changed. When the repo has a `.githooks/` folder, turn its hooks on: `git config core.hooksPath .githooks`, since git never runs a clone's versioned hooks by itself. If `git config --get core.hooksPath` already prints another path (a hooks manager, a global setting), leave it and tell the user: replacing it would switch those hooks off.
 
 Done when commit 1 exists and `git status` is clean.

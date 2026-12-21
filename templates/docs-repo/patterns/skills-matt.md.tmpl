@@ -1,3 +1,4 @@
+{#- Template source: a Template repo renders this into patterns/skills-matt.md of each Docs repo born from it, and ai-stack's skills-matt.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in patterns/skills-matt.md (that one is the Template repo's own). This comment does not reach the repo. -#}
 # Skills do Matt Pocock (opcional)
 
 Como o time usa as [skills do Matt Pocock](https://github.com/mattpocock/skills) numa Sessão de documentação: o setup uma vez por repo e o grill. São opcionais: sem elas, os `docs/agents/*.md` se escrevem à mão, a partir dos deste repo, e o grill segue [Como roda](#como-roda) com qualquer agente.
@@ -12,7 +13,7 @@ No wizard deste time:
 
 | Pergunta | Resposta |
 |---|---|
-| Issue tracker | `<tracker>`, projeto `<projeto do tracker>`. |
+| Issue tracker | {{ tracker }}, projeto `{{ tracker_project }}`. |
 | Labels de triage | Default (`needs-triage`, …) como **labels** do tracker, não status do board. |
 | Domain docs | Single-context. Este repo: `CONTEXT.md` + `adr/`. Produto: `CONTEXT.md` + `docs/adr/`. Infra: **não** criar `CONTEXT.md`; `domain.md` calado + "não copie o glossário daqui". |
 

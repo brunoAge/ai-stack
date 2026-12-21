@@ -1,4 +1,5 @@
-# Documentação do time `<time>`
+{#- Template source: a Template repo renders this into CONTEXT.md of each Docs repo born from it, and ai-stack's CONTEXT.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in CONTEXT.md (that one is the Template repo's own). This comment does not reach the repo. -#}
+# Documentação do time {{ team }}
 
 Vocabulário da documentação do time: o que é um documento, quem lê, e o que vence quando as cópias divergem.
 
@@ -29,11 +30,11 @@ A versão em git que vence quando diverge de qualquer outra cópia. Pode viver n
 _Avoid_: página da wiki, fonte da verdade (ambíguo entre "o repo de docs" e "qualquer git")
 
 **Publicação**:
-Recorte derivado, gerado a partir de documentos canônicos. Destino: `<destino da Publicação>`. É o que outro time **deve** ler, não este clone, mesmo que a hospedagem do git deixe abrir.
+Recorte derivado, gerado a partir de documentos canônicos. Destino: {{ publish_to }}. É o que outro time **deve** ler, não este clone, mesmo que a hospedagem do git deixe abrir.
 _Avoid_: documentação (como se a Publicação fosse o original), dual-write, mandar o outro time clonar este repo
 
 **Leitor primário**:
-O time `<time>`, dono deste repo, inclusive quem ainda não entrou.
+O time {{ team }}, dono deste repo, inclusive quem ainda não entrou.
 _Avoid_: agente de IA, outros times (são leitores derivados; a interface deles é a Publicação ou o handoff colado)
 
 ### Tipos de texto
@@ -165,7 +166,7 @@ O clone aberto na Sessão: o repo dono do Documento que a Sessão vai gravar.
 _Avoid_: pasta da sessão, janela (como tipo de texto)
 
 **Ponteiro**:
-O trecho no repo operacional que nomeia este repo (`<nome do repo>`) e os ramos do Vigente que o agente deve ler. O artefato é um `AGENTS.md` curto ([`patterns/ponteiro.md`](patterns/ponteiro.md)).
+O trecho no repo operacional que nomeia este repo (`{{ project_name }}`) e os ramos do Vigente que o agente deve ler. O artefato é um `AGENTS.md` curto ([`patterns/ponteiro.md`](patterns/ponteiro.md)).
 _Avoid_: protocolo copiado em cada repo, skill só na máquina, misturar isso no `CONTEXT.md` do sistema, how-to do time no README do sistema
 
 **Revisão cega**:

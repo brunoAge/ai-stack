@@ -1,3 +1,4 @@
+{#- Template source: a Template repo renders this into patterns/revisao-cega.md of each Docs repo born from it, and ai-stack's revisao-cega.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in patterns/revisao-cega.md (that one is the Template repo's own). This comment does not reach the repo. -#}
 # Revisão cega
 
 Como um agente novo revisa um Documento antes do commit. Parte de [`agentes.md`](agentes.md), que diz quando a Sessão chega aqui. O termo está em [`CONTEXT.md`](../CONTEXT.md). Opcional: fora do [Caminho mínimo](../AGENTS.md#caminho-mínimo), vale quando o time a liga.
@@ -10,7 +11,7 @@ Como um agente novo revisa um Documento antes do commit. Parte de [`agentes.md`]
 
 O autor aplica as correções, e o Ensaio é dele também ([`agentes.md`, seção Ensaio](agentes.md#ensaio)). Afirmação técnica que dá para contestar (comportamento do shell, flag, versão) ele testa antes de aceitar ou recusar: o revisor também erra.
 
-Rodadas: uma, sempre. Uma segunda, com outro revisor novo, quando o veredito é "precisa reestruturar" ou quando o autor julga que a correção mudou a estrutura. Para em "pronto", ou em "pronto com ajustes" depois de aplicados. Se a segunda ainda disser "precisa reestruturar", o autor leva os pontos abertos a `<dono do repo>` antes do commit; se o autor é `<dono do repo>`, registra os pontos e segue.
+Rodadas: uma, sempre. Uma segunda, com outro revisor novo, quando o veredito é "precisa reestruturar" ou quando o autor julga que a correção mudou a estrutura. Para em "pronto", ou em "pronto com ajustes" depois de aplicados. Se a segunda ainda disser "precisa reestruturar", o autor leva os pontos abertos ao dono do repo ({{ owner }}) antes do commit; se o autor é o próprio dono, registra os pontos e segue.
 
 **Registro**: uma linha no corpo do commit, ou na descrição do pull request quando o merge for squash. Exemplos: `Revisão cega: 2 rodadas; Ensaio: dev, blocos 4.3 e 5 pulados (dependem de estado)` e, sem comando, `Revisão cega: 1 rodada; Ensaio: n/a`.
 

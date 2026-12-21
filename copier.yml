@@ -67,6 +67,63 @@ language:
   default: pt-BR
   validator: "{% if not language.strip() %}Required{% endif %}"
 
+# The short facts of a Docs repo, asked once and rendered into the inherited files (the .tmpl sources
+# under templates/docs-repo/). Before v2.0.0 they were <placeholders> the team replaced by hand, which
+# made each of those files an Override, and every Template update a merge in it. Asked only for a Docs
+# repo: a Template repo keeps them as placeholders (the default below), for the Docs repos born from it,
+# whose own copier.yml asks the same questions. Prose values go without backticks; the text adds them
+# around code values (project_name, tracker_project, tracker_type).
+team:
+  type: str
+  help: "Team that owns the repo, its primary reader (e.g. Infra)"
+  when: "{{ kind == 'docs' }}"
+  default: "{{ '`<time>`' if kind == 'template' else '' }}"
+  validator: "{% if kind == 'docs' and not team.strip() %}Required{% endif %}"
+
+owner:
+  type: str
+  help: "Who answers for the repo, as it reads in a sentence (a name, or a role such as the team lead): approves Publicação previews, gets the Revisão cega's open points"
+  when: "{{ kind == 'docs' }}"
+  default: "{{ '`<dono do repo>`' if kind == 'template' else '' }}"
+  validator: "{% if kind == 'docs' and not owner.strip() %}Required{% endif %}"
+
+tracker:
+  type: str
+  help: "Issue tracker of the team's cards (e.g. GitHub Issues, Jira, Linear)"
+  when: "{{ kind == 'docs' }}"
+  default: "{{ '`<tracker>`' if kind == 'template' else '' }}"
+  validator: "{% if kind == 'docs' and not tracker.strip() %}Required{% endif %}"
+
+tracker_project:
+  type: str
+  help: "Default project (or repo) of the cards in that tracker, as its keys start (e.g. ABC, or owner/repo)"
+  when: "{{ kind == 'docs' }}"
+  default: "{{ '<projeto do tracker>' if kind == 'template' else '' }}"
+  validator: "{% if kind == 'docs' and not tracker_project.strip() %}Required{% endif %}"
+
+tracker_type:
+  type: str
+  help: "Default card type in that tracker (e.g. Task, Issue)"
+  when: "{{ kind == 'docs' }}"
+  default: "{{ '<tipo padrão>' if kind == 'template' else 'Task' }}"
+  validator: "{% if kind == 'docs' and not tracker_type.strip() %}Required{% endif %}"
+
+publish_to:
+  type: str
+  help: "Where the Publicação goes (e.g. the Confluence space X, the wiki of repo Y), or none"
+  when: "{{ kind == 'docs' }}"
+  default: "{{ '`<destino da Publicação>`' if kind == 'template' else '' }}"
+  validator: "{% if kind == 'docs' and not publish_to.strip() %}Required{% endif %}"
+
+shell:
+  type: str
+  help: "Shell the team runs commands and the Ensaio in"
+  when: "{{ kind == 'docs' }}"
+  default: "{{ '`<shell do time: bash ou zsh>`' if kind == 'template' else '' }}"
+  # A validator, not `choices`: copier checks a default against the choices even when the question is
+  # not asked, and a Template repo's default is the placeholder.
+  validator: "{% if kind == 'docs' and shell not in ['bash', 'zsh'] %}bash or zsh{% endif %}"
+
 drop:
   type: str
   help: "Optional pieces to leave out (space to toggle; none is fine)"

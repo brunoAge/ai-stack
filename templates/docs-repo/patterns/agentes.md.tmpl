@@ -1,10 +1,11 @@
+{#- Template source: a Template repo renders this into patterns/agentes.md of each Docs repo born from it, and ai-stack's agentes.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in patterns/agentes.md (that one is the Template repo's own). This comment does not reach the repo. -#}
 # Padrão de documentação para agentes
 
 Como uma Sessão grava texto. Termos: [`CONTEXT.md`](../CONTEXT.md#termos-do-dia-a-dia).
 
 ## Sessão
 
-1. Abra o Workspace no repo que tem o código da atividade. Este repo (`<nome do repo>`) só é Workspace quando a atividade é o próprio Vigente ou um Caso já promovido.
+1. Abra o Workspace no repo que tem o código da atividade. Este repo (`{{ project_name }}`) só é Workspace quando a atividade é o próprio Vigente ou um Caso já promovido.
 2. Grave saída de Sessão em `_scratch/` (gitignorado naquele repo).
 3. Se a afirmação deve continuar verdadeira amanhã, edite o Documento no repo do sistema: `CONTEXT.md`, `docs/adr/` ou o README operacional que já existe. Do time inteiro (Bootstrap, Padrão, Runbook, Guia, Mapa, ADR de plataforma) → Vigente neste repo, a partir do molde da prateleira (o `modelo*.md` da pasta ou `adr/0000-modelo.md`; Caso, o esqueleto de [`cases/README.md`](../cases/README.md)). To-do e sistema do Mapa: um arquivo por item, e o índice se regera ([receitas no `AGENTS.md`](../AGENTS.md#receitas)).
 4. Ao terminar, rode a Portaria em cada arquivo novo. Critério de término: cada arquivo tem um destino, e a raiz do repo operacional não ganhou `.md` novo.
@@ -36,7 +37,7 @@ Grave um ADR só se os três forem verdade: difícil de reverter, surpreendente 
 
 ## Publicação
 
-Só Guia vira Publicação. Destino: `<destino da Publicação>`. A Sessão publica um Guia por vez, e só depois que `<dono do repo>` aprova a prévia da página. O resto do Vigente, Caso e Rascunho não entram na Publicação. Outro time não é leitor deste git: a interface dele é a Publicação ou o handoff que o time cola.
+Só Guia vira Publicação. Destino: {{ publish_to }}. A Sessão publica um Guia por vez, e só depois que {{ owner }} aprova a prévia da página. O resto do Vigente, Caso e Rascunho não entram na Publicação. Outro time não é leitor deste git: a interface dele é a Publicação ou o handoff que o time cola.
 
 ## Links em Documentos vigentes
 

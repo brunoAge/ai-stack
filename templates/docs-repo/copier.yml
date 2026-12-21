@@ -51,6 +51,46 @@ language:
   default: pt-BR
   validator: "{% if not language.strip() %}Required{% endif %}"
 
+# The short facts of each Docs repo born here, asked once and rendered into the inherited files (the
+# .tmpl ones). Before ai-stack v2.0.0 they were <placeholders> the team replaced by hand, which made each
+# of those files an Override, and every Template update a merge in it. Prose values go without
+# backticks; the text adds them around code values (project_name, tracker_project, tracker_type).
+team:
+  type: str
+  help: "Team that owns the repo, its primary reader (e.g. Infra)"
+  validator: "{% if not team.strip() %}Required{% endif %}"
+
+owner:
+  type: str
+  help: "Who answers for the repo, as it reads in a sentence (a name, or a role such as the team lead): approves Publicação previews, gets the Revisão cega's open points"
+  validator: "{% if not owner.strip() %}Required{% endif %}"
+
+tracker:
+  type: str
+  help: "Issue tracker of the team's cards (e.g. GitHub Issues, Jira, Linear)"
+  validator: "{% if not tracker.strip() %}Required{% endif %}"
+
+tracker_project:
+  type: str
+  help: "Default project (or repo) of the cards in that tracker, as its keys start (e.g. ABC, or owner/repo)"
+  validator: "{% if not tracker_project.strip() %}Required{% endif %}"
+
+tracker_type:
+  type: str
+  help: "Default card type in that tracker (e.g. Task, Issue)"
+  default: Task
+  validator: "{% if not tracker_type.strip() %}Required{% endif %}"
+
+publish_to:
+  type: str
+  help: "Where the Publicação goes (e.g. the Confluence space X, the wiki of repo Y), or none"
+  validator: "{% if not publish_to.strip() %}Required{% endif %}"
+
+shell:
+  type: str
+  help: "Shell the team runs commands and the Ensaio in"
+  choices: [bash, zsh]
+
 drop:
   type: str
   help: "Optional pieces to leave out (space to toggle; none is fine)"

@@ -1,8 +1,9 @@
+{#- Template source: a Template repo renders this into AGENTS.md of each Docs repo born from it, and ai-stack's AGENTS.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in AGENTS.md (that one is the Template repo's own). This comment does not reach the repo. -#}
 ## Documentação
 
 Premissa: muita gente usa estes repos para aprender e estudar. Toda decisão e convenção diz por que existe, com a fonte quando houver, e o repo explica a própria estrutura ([`patterns/agentes.md`, Porquê de cada decisão](patterns/agentes.md#porquê-de-cada-decisão)).
 
-Antes de tudo, na raiz: `python3 bootstrap/scripts/indices.py --placeholders`. Se a lista tiver `CONTEXT.md` ou `docs/agents/`, o modelo ainda não foi preenchido: pare e peça a quem cuida do repo, `<dono do repo>`, para trocar os placeholders. Placeholder num Documento que você grava: troque antes do commit. Fato que você não tem (comando, host, produto): pergunte; não invente comando num Runbook; se não der para perguntar, deixe um placeholder (`<...>`), que o `--placeholders` barra no commit.
+Antes de tudo, na raiz: `python3 bootstrap/scripts/indices.py --placeholders`. Se a lista tiver `CONTEXT.md` ou `docs/agents/`, o modelo ainda não foi preenchido: pare e peça a quem cuida do repo, {{ owner }}, para trocar os placeholders. Placeholder num Documento que você grava: troque antes do commit. Fato que você não tem (comando, host, produto): pergunte; não invente comando num Runbook; se não der para perguntar, deixe um placeholder (`<...>`), que o `--placeholders` barra no commit.
 
 Use os termos de [`CONTEXT.md`](CONTEXT.md#termos-do-dia-a-dia). Regras de gravação: [`patterns/agentes.md`](patterns/agentes.md); leia só a seção que a tarefa pede. Receita da Sessão (Workspace, Layout, Git): [`patterns/documentacao.md`](patterns/documentacao.md). Skills opcionais (setup e grill): [`patterns/skills-matt.md`](patterns/skills-matt.md).
 
@@ -46,7 +47,7 @@ O obrigatório para qualquer time, na raiz:
 
 Opcional, o time liga o que quiser: a [Revisão cega](patterns/revisao-cega.md) e o [Ensaio](patterns/agentes.md#ensaio) (entre o passo 3 e o 4), as [skills do Matt Pocock](patterns/skills-matt.md), o [grafo no Obsidian](patterns/obsidian.md), a [Publicação](patterns/agentes.md#publicação) e o [incidente](patterns/incidente.md). Este time liga: `<partes opcionais que o time usa>`.
 
-Shell do time: `<shell do time: bash ou zsh>`. O Ensaio roda nele. Os blocos de comando dos moldes vêm marcados `zsh`.
+Shell do time: {{ shell }}. O Ensaio roda nele. Os blocos de comando dos moldes vêm marcados `zsh`.
 
 ## Receitas
 
@@ -110,7 +111,7 @@ Depois: Etiqueta e Vínculo (slug novo: registre a Etiqueta em [`patterns/etique
 
 ### Issue tracker
 
-Cards em `<tracker>` (projeto `<projeto do tracker>`). Índice de To-do do time: [`todo.md`](todo.md), gerado ([Receitas](#receitas)). Ver `docs/agents/issue-tracker.md`.
+Cards em {{ tracker }} (projeto `{{ tracker_project }}`). Índice de To-do do time: [`todo.md`](todo.md), gerado ([Receitas](#receitas)). Ver `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
