@@ -30,9 +30,9 @@ O shell do agente não tem terminal no stdin, então toda pergunta recebe não, 
 |---|---|
 | `~/.local/bin/` | As CLIs que faltam (`agent`, `claude`, `kiro-cli`, `rtk`), pelos instaladores oficiais, cada um depois de um sim |
 | `~/.cursor/rules/`, `~/.cursor/hooks.json` | `workflow-preferences.mdc`, `ponytail.mdc`, as pessoais se escolhidas; uma entrada `rtk hook cursor` no `hooks.json`, o resto fica |
-| `~/.claude/rules/`, `~/.claude/agents/` | `workflow-preferences.md`, `ponytail.md`, as pessoais se escolhidas; os cinco subagentes |
-| `~/.claude/CLAUDE.md`, `RTK.md`, `settings.json` | O `CLAUDE.md` só é criado ou ganha a linha `@RTK.md`; uma entrada `rtk hook claude` no `settings.json`, o resto fica |
-| `~/.agents/skills/`, `~/.claude/skills/` | `update-stack/`, `troglodita/` e as skills do Matt; um link por skill em `~/.claude/skills/`, sem trocar o que já existe |
+| `~/.claude/rules/`, `~/.claude/agents/`, `~/.claude/hooks/` | `workflow-preferences.md`, `rm-temp.md`, `ponytail.md`, as pessoais se escolhidas; os cinco subagentes; o hook `rm-fora-do-temp.py` (a guarda do `rm`) |
+| `~/.claude/CLAUDE.md`, `RTK.md`, `settings.json` | O `CLAUDE.md` só é criado ou ganha a linha `@RTK.md`; no `settings.json`, uma entrada `rtk hook claude`, uma da guarda do `rm` (com `python3` no `PATH`) e, só se pedidas (`--claude-permissions` ou sim à pergunta), as regras de leitura de `claude-code/permissions.json`; o resto fica |
+| `~/.agents/skills/`, `~/.claude/skills/` | `update-stack/`, `troglodita/` e as skills do Matt; um link por skill em `~/.claude/skills/`, sem trocar o que já existe; e `sessoes/`, só do Claude Code, copiada direto em `~/.claude/skills/` |
 | `~/.kiro/` (só com Kiro) | `agents/`, `hooks/rtk.json`, `settings/permissions.yaml`, `steering/*.md` |
 | `~/.agents/.ai-stack-manifest` | O manifesto: uma linha por mudança que o install fez (arquivo, hook, linha `@RTK.md`, link), para o uninstall desfazer só essas. Nada o apaga: o uninstall completo o deixa vazio, e depois de `--only` ele segue com o resto |
 | `<arquivo>.bak` | O seu original, guardado na primeira sobrescrita; cópia antiga que a própria stack gravou (no manifesto e no histórico git do repo) não vira `.bak` |
@@ -67,5 +67,7 @@ No Windows nativo não há `install.sh`: a seção [Windows (PowerShell)](README
 Este repo é público. Um hook de pre-push versionado (ligue uma vez por clone: `git config core.hooksPath .githooks`) e um workflow no CI conferem a árvore inteira de cada commit novo, não só a ponta, com o `nao_sobe.py --arvore`: padrões de formato no script (ID do Slack, chave Jira, conta AWS, host interno, e-mail, IPv4 privado, chave e ID da AWS, token pelo prefixo do emissor, chave privada) e os nomes fora do repo, porque o padrão é o próprio nome que não pode vazar: o hook os lê do `Never promote` dos `LINEAGE.md` listados em `~/.config/ai-stack/nao-sobe-lineages.txt` (mais `nao-sobe-extra.txt`; sem a lista, do `nao-sobe.txt` antigo), e o CI do secret `NAO_SOBE`, que o hook atualiza com o `gh` quando a lista muda. Sem os nomes, ou com um `LINEAGE.md` listado que falta, os dois recusam: o hook só passa com `NAO_SOBE_SO_FORMATO=1`, e o push falha no CI; pull request de fork não recebe o secret e roda só o formato, com aviso. Os nomes de branch e de tag do push também são conferidos. Todo arquivo é lido como texto (mesmo binário, Latin-1, UTF-16 ou link simbólico); o comprimido (PNG, PDF) não mostra o texto e passa. Detalhes na seção [Leak guard](README.md#leak-guard) do README.
 
 ## Claude Code e AGENTS.md
+
+O que o install deixa para cada um configurar no Claude Code (login, modos de permissão, Remote Control, captura de tela) está em [`docs/claude-code.md`](docs/claude-code.md), e a tabela do que cada ferramenta recebe, em [What each tool gets](README.md#what-each-tool-gets) (em inglês).
 
 Desde a v2.1.277, o Claude Code lê o `AGENTS.md` do repo sozinho quando não há `CLAUDE.md`; com `CLAUDE.md`, importe-o com a linha `@AGENTS.md` ([memória](https://code.claude.com/docs/en/memory#agents-md)).
