@@ -48,7 +48,7 @@ To leave a session working while you are away: the stack's [away mode](../README
 3. Type `/away-mode on`. The reply says `away mode: ON` and whether the session is in a worktree.
 4. When you are back, type `/away-mode off`, read the session's report (each step it was refused is listed there), review the branch, and push it yourself.
 
-`/away-mode status` shows the state. The switch is a file, `~/.claude/away-mode`, so it holds for every session on the machine while it exists, not only the one you typed it in. Only you can flip it: the agent cannot run the skill (`disable-model-invocation`), and its calls that would touch the file, the hook or the settings are denied.
+`/away-mode status` shows the state. The switch is a file, `~/.claude/away-mode`, so it holds for every session on the machine while it exists, not only the one you typed it in. Only you can flip it: the agent cannot run the skill (`disable-model-invocation`), and its calls that would touch the file, the hook or the settings are denied. While away it also cannot write skills, commands or agents, change files under `~/.claude` (memory and plans, under `projects/` and `plans/`, stay writable), or call a skill that runs shell injection: leave a task that needs those for when you are back.
 
 ## Remote Control
 
