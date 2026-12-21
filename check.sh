@@ -100,7 +100,8 @@ grep -q "would install $KIRO_HOME/steering/pt-br.md" <<<"$out"
 grep -q "would link $CLAUDE_HOME/skills/update-stack" <<<"$out"
 grep -q "would fetch $PONYTAIL_URL" <<<"$out"
 # --only rules: no CLI, RTK or skills step.
-out="$(bash "$REPO/install.sh" --dry-run --only rules </dev/null 2>&1)"
+# core.hooksPath forced empty, as in a fresh clone, so the result does not depend on this clone's config.
+out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0='' bash "$REPO/install.sh" --dry-run --only rules </dev/null 2>&1)"
 if grep -qE 'would run|would link|agents/skills' <<<"$out"; then false; fi
 grep -q "would install $CURSOR_HOME/rules/workflow-preferences.mdc" <<<"$out"
 
@@ -608,19 +609,22 @@ rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
   g="$SCRATCH/g"
   mkdir -p "$g/.githooks" "$g/bootstrap" "$SCRATCH/plain" "$SCRATCH/alheio/.githooks"
   git init -q "$g" && git init -q "$SCRATCH/plain" && git init -q "$SCRATCH/alheio"
-  hooks_path "$SCRATCH/plain" && [[ -z $(git -C "$SCRATCH/plain" config --get core.hooksPath) ]]
+  hooks_path "$SCRATCH/plain" && [[ -z $(git -C "$SCRATCH/plain" config --get core.hooksPath || true) ]]
   [[ $(DRY_RUN=1 hooks_path "$g/bootstrap") == "==> would run: git -C $g config core.hooksPath .githooks" ]]
-  [[ -z $(git -C "$g" config --get core.hooksPath) ]]
+  [[ -z $(git -C "$g" config --get core.hooksPath || true) ]]
   cd "$SCRATCH/alheio"
   [[ $(hooks_path "$g/bootstrap") == *"git hooks of $g on"* ]]
-  [[ $(git -C "$g" config --get core.hooksPath) == .githooks && -z $(git config --get core.hooksPath) ]]
+  [[ $(git -C "$g" config --get core.hooksPath || true) == .githooks && -z $(git config --get core.hooksPath || true) ]]
   [[ $(hooks_path "$g") == *"already on"* ]]
   git -C "$g" config core.hooksPath .husky
-  [[ $(hooks_path "$g" 2>&1) == *"core.hooksPath of $g is already .husky"* && $(git -C "$g" config --get core.hooksPath) == .husky ]]
+  [[ $(hooks_path "$g" 2>&1) == *"core.hooksPath of $g is already .husky"* && $(git -C "$g" config --get core.hooksPath || true) == .husky ]]
   hooks_path "$WORK" # not a git repo: nothing, and no error
-  # The real script, run from another repo with .githooks/: that repo stays as it was.
-  bash "$REPO/install.sh" --dry-run --only rules </dev/null >/dev/null 2>&1 || true
-  [[ -z $(git config --get core.hooksPath) ]]
+  # The real script, run from another repo with .githooks/: a full install names its own repo, never this one;
+  # --only names none (core.hooksPath forced empty, as in a fresh clone).
+  out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0='' bash "$REPO/install.sh" --dry-run </dev/null 2>&1 || true)"
+  grep -q "would run: git -C .* config core.hooksPath .githooks" <<<"$out"
+  if grep -qF "$SCRATCH/alheio config core.hooksPath" <<<"$out"; then false; fi
+  [[ -z $(git config --get core.hooksPath || true) ]]
 )
 rm -rf "${SCRATCH:?}/g" "${SCRATCH:?}/plain" "${SCRATCH:?}/alheio"
 # The rm guard: the hook's own asserts, its answer to real PreToolUse input, and its settings.json

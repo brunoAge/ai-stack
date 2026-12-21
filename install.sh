@@ -1105,7 +1105,8 @@ install_stack() {
   if want skills claude; then link_claude_skills; fi
   if want rules cursor; then retire_model_slots; fi
   model_note
-  hooks_path "$REPO"
+  # Only in a full install: --only names the pieces to touch, and the git hooks are none of them.
+  if [[ -z $ONLY_TOOLS$ONLY_PIECES ]]; then hooks_path "$REPO"; fi
   if [[ $DRY_RUN == 1 ]]; then
     log "dry run done: nothing was written or downloaded"
   else
