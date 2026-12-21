@@ -25,6 +25,11 @@ _exclude:
   - ".copier-answers.org.yml"
   - "CHANGELOG.md"
   - "bootstrap/cursor/skills/release-template"
+  # The release checks, with their tests: a Docs repo has no copier.yml to check and no release to make.
+  - "bootstrap/scripts/sem_migracao.py"
+  - "bootstrap/scripts/test_sem_migracao.py"
+  - "bootstrap/scripts/obrigatorias.py"
+  - "bootstrap/scripts/test_obrigatorias.py"
   # Org layer: one choice in `drop` and one line here per piece a team may leave out (`optional`
   # in bootstrap/org-layer.txt); a piece every team must keep (`required` there) gets neither.
   # install.sh reads that file: README of ai-stack, Docs repos.

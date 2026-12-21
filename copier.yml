@@ -31,6 +31,12 @@ _exclude:
   - "{% if kind == 'docs' %}copier.yml{% endif %}"
   - "{% if kind == 'docs' %}*.tmpl{% endif %}"
   - "{% if kind == 'docs' %}bootstrap/cursor/skills/release-template{% endif %}"
+  # The release checks of a Template repo, with their tests: a Docs repo has no copier.yml to check and
+  # no release to make, and its conferir.py runs only what is there.
+  - "{% if kind == 'docs' %}bootstrap/scripts/sem_migracao.py{% endif %}"
+  - "{% if kind == 'docs' %}bootstrap/scripts/test_sem_migracao.py{% endif %}"
+  - "{% if kind == 'docs' %}bootstrap/scripts/obrigatorias.py{% endif %}"
+  - "{% if kind == 'docs' %}bootstrap/scripts/test_obrigatorias.py{% endif %}"
   # One line per choice of `drop`. The answer is recorded, so the piece stays out on every update.
   - "{% if 'kiro' in drop %}bootstrap/kiro{% endif %}"
   # A Template repo without Kiro has no bootstrap/kiro/, yet its children's copier.yml still offers
@@ -147,4 +153,10 @@ drop:
 #     when: "{{ _stage == 'before' }}"
 #     command: ["{{ _copier_python }}", "-c", "import os, subprocess; p = 'patterns/a.md'; os.path.exists(p) and subprocess.run(['git', 'mv', p, 'patterns/b.md'], check=True)"]
 # `git mv`, not a plain move: copier merges the team's edits into the renamed file only when git sees the rename.
-_migrations: []
+_migrations:
+  # A Docs repo stopped getting the Template repo's release checks (the kind == 'docs' lines of
+  # _exclude), but copier leaves an excluded file where it was. After the update, so copier's merge is
+  # done. No check: git rm refuses a file the team changed, and that must not abort the update.
+  - version: v2.0.0
+    when: "{{ _stage == 'after' and kind == 'docs' }}"
+    command: ["{{ _copier_python }}", "-c", "import os, subprocess; [subprocess.run(['git', 'rm', '-q', '--ignore-unmatch', p]) for p in ('bootstrap/scripts/sem_migracao.py', 'bootstrap/scripts/test_sem_migracao.py', 'bootstrap/scripts/obrigatorias.py', 'bootstrap/scripts/test_obrigatorias.py') if os.path.exists(p)]"]
