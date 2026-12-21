@@ -3,7 +3,7 @@
 
 Premissa: muita gente usa estes repos para aprender e estudar. Toda decisão e convenção diz por que existe, com a fonte quando houver, e o repo explica a própria estrutura ([`patterns/agentes.md`, Porquê de cada decisão](patterns/agentes.md#porquê-de-cada-decisão)).
 
-Antes de tudo, na raiz: `python3 bootstrap/scripts/indices.py --placeholders`. Se a lista tiver `CONTEXT.md` ou `docs/agents/`, o modelo ainda não foi preenchido: pare e peça a quem cuida do repo, {{ owner }}, para trocar os placeholders. Placeholder num Documento que você grava: troque antes do commit. Fato que você não tem (comando, host, produto): pergunte; não invente comando num Runbook; se não der para perguntar, deixe um placeholder (`<...>`), que o `--placeholders` barra no commit.
+{% if kind is defined and kind == 'template' %}Este repo é um Template repo (`Kind` no `LINEAGE.md`): o modelo dos Docs repos que nascem dele, sem Documento. Os placeholders (`<...>`) ficam como estão, porque são dos Docs repos: o copier de cada um pergunta os fatos curtos quando ele nasce (as perguntas do `copier.yml`), e o time troca os outros. Por isso o `--placeholders` lista vários aqui, de propósito, e não há o que parar. Mudar o que chega aos filhos é editar o `.tmpl` do arquivo, quando ele tem um (`AGENTS.md.tmpl` vira o `AGENTS.md` de cada filho; o `AGENTS.md` ao lado é o deste repo), e lançar versão com a skill `release-template`. Do Caminho mínimo, aqui valem os passos 1, 2 e 4.{% else %}Antes de tudo, na raiz: `python3 bootstrap/scripts/indices.py --placeholders`. Se a lista tiver `patterns/time.md`, o repo ainda não foi preenchido: pare e peça a quem cuida do repo, {{ owner }}, para trocar os placeholders (as escolhas do time, como a regra de Git, moram lá).{% endif %} Placeholder num Documento que você grava: troque antes do commit. Fato que você não tem (comando, host, produto): pergunte; não invente comando num Runbook; se não der para perguntar, deixe um placeholder (`<...>`), que o `--placeholders` barra no commit.
 
 Use os termos de [`CONTEXT.md`](CONTEXT.md#termos-do-dia-a-dia). Regras de gravação: [`patterns/agentes.md`](patterns/agentes.md); leia só a seção que a tarefa pede. Receita da Sessão (Workspace, Layout, Git): [`patterns/documentacao.md`](patterns/documentacao.md). Skills opcionais (setup e grill): [`patterns/skills-matt.md`](patterns/skills-matt.md).
 
@@ -11,7 +11,7 @@ Idioma: escreva todo Documento, Caso e To-do no `Document language` do `LINEAGE.
 
 ### Onde estou
 
-Leia antes de gravar, porque o mesmo texto vale num Template repo e num Docs repo, e o que fazer muda. Os nomes de campo do `LINEAGE.md` (`Kind`, `Purpose`, `Never promote`...) ficam em inglês em qualquer idioma: são identificadores que as skills e os scripts leem, como os termos da árvore. O `LINEAGE.md`, na raiz, diz o repo, o tipo (`Kind`: Template repo ou Docs repo), o Parent repo e o `Document language`; o arquivo de respostas do copier que ele aponta é a fonte da verdade. Num Template repo não há Documento: mude o modelo e lance versão com a skill `release-template`, sem preencher placeholders, que são dos Docs repos que nascem dele.
+Os nomes de campo do `LINEAGE.md` (`Kind`, `Purpose`, `Never promote`...) ficam em inglês em qualquer idioma: são identificadores que as skills e os scripts leem, como os termos da árvore. O `LINEAGE.md`, na raiz, diz o repo, o tipo (`Kind`: Template repo ou Docs repo), o Parent repo e o `Document language`; o arquivo de respostas do copier que ele aponta é a fonte da verdade. {% if kind is defined and kind == 'template' %}Este é um Template repo: não há Documento; mude o modelo e lance versão com a skill `release-template`, sem preencher placeholders, que são dos Docs repos que nascem dele.{% else %}Este é um Docs repo: os Documentos do time, e ninguém nasce dele (um repo novo nasce do Parent repo, ou é Sibling deste).{% endif %} Este texto nasceu renderizado pelo `Kind`: o Parent repo gera um `AGENTS.md` para Template repo e outro para Docs repo, em vez de um texto só com as duas condições, que deixava o agente decidir qual valia.
 
 ### O que é herdado e o que é do time
 
@@ -19,7 +19,7 @@ Arquivo no mesmo caminho do Parent repo é herdado (Inherited file; reescrito pe
 
 ### Como validar
 
-Na raiz: os passos 2 e 3 do [Caminho mínimo](#caminho-mínimo) e `python3 -m unittest discover -s bootstrap/scripts`. Antes de uma Promotion, no clone do Parent repo: `python3 bootstrap/scripts/nao_sobe.py --lineage <este repo>/LINEAGE.md main..HEAD` (quando o Parent repo é o ai-stack, o script fica em `templates/docs-repo/bootstrap/scripts/`). Num Template repo, antes da tag: `python3 bootstrap/scripts/sem_migracao.py` ([Scripts](bootstrap/README.md#scripts)).
+Na raiz: os passos 2 e 3 do [Caminho mínimo](#caminho-mínimo) e `python3 -m unittest discover -s bootstrap/scripts`. Antes de uma Promotion, no clone do Parent repo: `python3 bootstrap/scripts/nao_sobe.py --lineage <este repo>/LINEAGE.md main..HEAD` (quando o Parent repo é o ai-stack, o script fica em `templates/docs-repo/bootstrap/scripts/`).{% if kind is defined and kind == 'template' %} Antes da tag: `python3 bootstrap/scripts/sem_migracao.py` e `python3 bootstrap/scripts/obrigatorias.py` ([Scripts](bootstrap/README.md#scripts)).{% endif %}
 
 ### Onde gravar
 

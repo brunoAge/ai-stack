@@ -1,8 +1,11 @@
 {#- Template source: a Template repo renders this into README.md of each Docs repo born from it, and ai-stack's README.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in README.md (that one is the Template repo's own). This comment does not reach the repo. -#}
-# Documentação do time {{ team }}
+{% if kind is defined and kind == 'template' %}# Modelo `{{ project_name }}`
+
+Template repo: o modelo dos Docs repos que nascem dele com o copier, sem Documento. Os placeholders (`<...>`) ficam como estão, porque são dos Docs repos que nascem daqui: o copier de cada um pergunta os fatos curtos quando ele nasce, e o time troca o resto ([Como usar este modelo](#como-usar-este-modelo)). Mudar o modelo é editar o `.tmpl` de um arquivo que tem um (é ele que chega aos filhos) e lançar versão com a skill `release-template`.
+{% else %}# Documentação do time {{ team }}
 
 Repo `{{ project_name }}`. Fonte em git. Destino da Publicação (recorte do Vigente, não o original): {{ publish_to }}.
-
+{% endif %}
 Premissa: muita gente usa estes repos para aprender e estudar. Toda decisão e convenção diz por que existe, com a fonte quando houver, e o repo explica a própria estrutura ([`patterns/agentes.md`, Porquê de cada decisão](patterns/agentes.md#porquê-de-cada-decisão)).
 
 O agente começa pelo [`AGENTS.md`](AGENTS.md) ([quem o lê sozinho](patterns/documentacao.md#layout)). Glossário: [`CONTEXT.md`](CONTEXT.md).
