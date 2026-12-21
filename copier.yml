@@ -145,9 +145,15 @@ drop:
   default: []
 
 # A file renamed or removed under templates/docs-repo/ (or cursor/, claude-code/, kiro/,
-# install.sh) needs an entry here and the same one in templates/docs-repo/copier.yml, or
+# install.sh) needs an entry here, with ai-stack's version, or
 # templates/docs-repo/bootstrap/scripts/sem_migracao.py fails the release: without it the child
-# keeps the old file next to the new one (prototype finding). Python, so it runs on Windows
+# keeps the old file next to the new one (prototype finding). copier runs only the migrations of the
+# template a repo updates from, so this entry never reaches a Template repo's children.
+# templates/docs-repo/copier.yml becomes each Template repo's own, and its `_migrations: []` is on
+# purpose: an entry there needs that Template repo's version, which ai-stack does not know, so the
+# Template repo adds it at its own release, as the CHANGELOG's Migration tells it (v2.0.0, step 2,
+# for the entry below). sem_migracao.py checks that file too and lists the entry it lacks, unless
+# its _exclude leaves the file out. Python, so it runs on Windows
 # (https://copier.readthedocs.io/en/stable/configuring/#migrations):
 #   - version: v1.1.0
 #     when: "{{ _stage == 'before' }}"
