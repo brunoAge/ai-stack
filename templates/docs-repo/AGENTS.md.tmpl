@@ -3,7 +3,7 @@
 
 Premissa: muita gente usa estes repos para aprender e estudar. Toda decisão e convenção diz por que existe, com a fonte quando houver, e o repo explica a própria estrutura ([`patterns/agentes.md`, Porquê de cada decisão](patterns/agentes.md#porquê-de-cada-decisão)).
 
-{% if kind is defined and kind == 'template' %}Este repo é um Template repo (`Kind` no `LINEAGE.md`): o modelo dos Docs repos que nascem dele, sem Documento. Os placeholders (`<...>`) ficam como estão, porque são dos Docs repos: o copier de cada um pergunta os fatos curtos quando ele nasce (as perguntas do `copier.yml`), e o time troca os outros. Por isso o `--placeholders` lista vários aqui, de propósito, e não há o que parar. Mudar o que chega aos filhos é editar o `.tmpl` do arquivo, quando ele tem um (`AGENTS.md.tmpl` vira o `AGENTS.md` de cada filho; o `AGENTS.md` ao lado é o deste repo), e lançar versão com a skill `release-template`. Do Caminho mínimo, aqui valem os passos 1, 2 e 4.{% else %}Antes de tudo, na raiz: `python3 bootstrap/scripts/indices.py --placeholders`. Se a lista tiver `patterns/time.md`, o repo ainda não foi preenchido: pare e peça a quem cuida do repo, {{ owner }}, para trocar os placeholders (as escolhas do time, como a regra de Git, moram lá).{% endif %} Placeholder num Documento que você grava: troque antes do commit. Fato que você não tem (comando, host, produto): pergunte; não invente comando num Runbook; se não der para perguntar, deixe um placeholder (`<...>`), que o `--placeholders` barra no commit.
+{% if kind is defined and kind == 'template' %}Este repo é um Template repo (`Kind` no `LINEAGE.md`): o modelo dos Docs repos que nascem dele, sem Documento. Os placeholders (`<...>`) ficam como estão, porque são dos Docs repos: o copier de cada um pergunta os fatos curtos quando ele nasce (as perguntas do `copier.yml`), e o time troca os outros. Por isso o `--placeholders` lista vários aqui, de propósito, e não há o que parar. Mudar o que chega aos filhos é editar o `.tmpl` do arquivo, quando ele tem um (`AGENTS.md.tmpl` vira o `AGENTS.md` de cada filho; o `AGENTS.md` ao lado é o deste repo), e lançar versão com a skill `release-template`. Do Caminho mínimo, aqui valem os passos 1, 2 e 4.{% else %}Antes de tudo, na raiz: `python3 bootstrap/scripts/indices.py --placeholders`. Se a lista tiver `patterns/time.md`, o repo ainda não foi preenchido: pare e peça a quem cuida do repo, {{ owner }}, para trocar os placeholders (as escolhas do time, como a regra de Git, moram lá).{% endif %} Placeholder num Documento que você grava: troque antes do commit. Fato que você não tem (comando, host, produto): pergunte; não invente comando num Runbook; se não der para perguntar, deixe um placeholder (`<...>`), que o `--placeholders` acusa.
 
 Use os termos de [`CONTEXT.md`](CONTEXT.md#termos-do-dia-a-dia). Regras de gravação: [`patterns/agentes.md`](patterns/agentes.md); leia só a seção que a tarefa pede. Receita da Sessão (Workspace, Layout, Git): [`patterns/documentacao.md`](patterns/documentacao.md). Skills opcionais (setup e grill): [`patterns/skills-matt.md`](patterns/skills-matt.md).
 
@@ -49,7 +49,7 @@ O obrigatório para qualquer time, na raiz:
 
 Opcional, o time liga o que quiser: a [Revisão cega](patterns/revisao-cega.md) e o [Ensaio](patterns/agentes.md#ensaio) (entre o passo 3 e o 4), as [skills do Matt Pocock](patterns/skills-matt.md), o [grafo no Obsidian](patterns/obsidian.md), a [Publicação](patterns/agentes.md#publicação) e o [incidente](patterns/incidente.md). O que este time liga está em [`patterns/time.md`](patterns/time.md#partes-opcionais), o arquivo das escolhas do time, que a Template update não toca.
 
-Shell do time: {{ shell }}. O Ensaio roda nele. Os blocos de comando dos moldes vêm marcados `zsh`.
+Shell do time: {{ shell }}. O Ensaio roda nele. Os blocos de comando dos moldes vêm marcados `zsh`{% if shell != 'zsh' %}: ao copiar um molde, troque a marca para `bash`{% endif %}.
 
 ## Receitas
 
@@ -123,8 +123,10 @@ Roles canônicos 1:1 como labels do tracker. Ver `docs/agents/triage-labels.md`.
 
 Single-context: `CONTEXT.md` + `adr/` na raiz (não `docs/adr/`). Ver `docs/agents/domain.md`.
 
-<!-- ORG_INI: o que o Template repo acrescenta às instruções do agente para os Docs repos que nascem dele; o ai-stack nunca mexe aqui (AGENTS.md, O que é herdado e o que é do time) -->
+<!-- Abaixo, o bloco ORG é do Template repo e o TIME, do time; ninguém mais escreve neles, e os marcadores não mudam (AGENTS.md, O que é herdado e o que é do time). -->
+
+<!-- ORG_INI -->
 <!-- ORG_FIM -->
 
-<!-- TIME_INI: o que este time acrescenta às instruções do agente; o Parent repo nunca mexe aqui (AGENTS.md, O que é herdado e o que é do time) -->
+<!-- TIME_INI -->
 <!-- TIME_FIM -->

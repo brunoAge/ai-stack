@@ -50,6 +50,11 @@ snapshot() {
 [[ $(jq -S . "$REPO/cursor/hooks.json") == "$(jq -nS "$RTK_HOOK_MERGE")" ]]
 # The bootstrap/README.md twins differ only in their first line, the template-source comment.
 diff <(tail -n +2 "$REPO/templates/docs-repo/bootstrap/README.md.jinja") <(tail -n +2 "$REPO/templates/docs-repo/bootstrap/README.md.tmpl")
+# The ORG/TIME markers are exactly these, once each: a child's block lives between them, so a parent
+# that rewrote a marker line would conflict with every child's block on update.
+for f in AGENTS.md CONTEXT.md README.md; do
+  for m in ORG_INI ORG_FIM TIME_INI TIME_FIM; do [[ $(grep -c "<!-- $m" "$REPO/templates/docs-repo/$f.tmpl") == 1 ]]; grep -qx "<!-- $m -->" "$REPO/templates/docs-repo/$f.tmpl"; done
+done
 # The rule lists name files in cursor/rules/, and every flag of --help is in the README.
 for name in $PERSONAL_RULES $CURSOR_ONLY; do [[ -e $REPO/cursor/rules/$name.mdc ]]; done
 # The copier answer `drop: personal-rules` leaves out every personal rule, at both levels.

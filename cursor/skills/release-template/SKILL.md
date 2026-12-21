@@ -15,6 +15,11 @@ Run in the root of ai-stack or of a Template repo (it has a `copier.yml` at the 
 5. **CHANGELOG.md.** Create it when missing (`# Changelog`). Below the title, add `## vX.Y.Z (YYYY-MM-DD)` with one line per change from `git log --oneline <last tag>..HEAD`, written for the owners of the repos born from this one. When files were renamed or removed, or migrations added, add `### Breaking` with each old path, its new path or "removed", and what a team with an Override of it must do: those are the changes that come back as conflicts in the children. Show it; commit after the ok: `docs(changelog): vX.Y.Z`.
 6. **Tag.** `git tag -a vX.Y.Z -m "vX.Y.Z"` after the ok.
 
+In every release:
+
+- The block markers at the end of `AGENTS.md`, `CONTEXT.md` and `README.md` (`<!-- ORG_INI -->`, `<!-- ORG_FIM -->`, `<!-- TIME_INI -->`, `<!-- TIME_FIM -->`, in ai-stack and in each `.tmpl` of a Template repo) are frozen: never reword, move or rename them, and keep any explanation on a line of its own outside them. A child's block lives between them, so a changed marker line conflicts with every child's block on the next update.
+- When this repo removes or renames a file its children have, or the parent's CHANGELOG Migration step for Template repos asks for a `_migrations` entry, put the entry in this repo's `copier.yml` in this release: copier runs only the migrations of the template a repo updates from, so a parent's entry never reaches this repo's children.
+
 When the default branch only takes pull requests and one pull request is the whole release, run steps 2 to 5 on its branch, so the CHANGELOG entry goes in that same pull request, and step 6 on the default branch after the merge, on the merge commit. When several pull requests make one release, run the whole skill on the default branch after the last merge, with the CHANGELOG in a pull request of its own. Why: otherwise every release needs a second pull request only for the CHANGELOG, and the version and the list of changes are known only when every change is in.
 
 Close with the tag, its CHANGELOG entry, and the next step for each child: `update-docs-repo` in it, once this tag is where its `_src_path` points (pushed, when that is a remote).
