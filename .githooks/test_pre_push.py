@@ -146,6 +146,13 @@ class Test(unittest.TestCase):
                                capture_output=True, text=True, check=True).stdout.strip()
         self.git("-C", self.repo, "replace", r("rev-parse", "HEAD:a.md"), limpo)
         self.assertEqual(self.push()[0], 1)
+        # A graft that skips the leaky commit: rev-list in the hook must walk the real parents.
+        self.git("-C", self.repo, "replace", "-d", r("rev-parse", "HEAD:a.md"))
+        self.commit("limpo\n")
+        raiz = r("rev-parse", "HEAD~2")  # the first, clean commit
+        self.git("-C", self.repo, "replace", "--graft", "HEAD", raiz)
+        self.git("-C", self.repo, "tag", "v1.3.2", raiz)
+        self.assertEqual(self.push()[0], 1)
 
     def test_branch_and_tag_names(self):
         self.remotes()
