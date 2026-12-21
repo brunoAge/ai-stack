@@ -1,4 +1,4 @@
-import contextlib, io, os, shutil, subprocess, sys, tempfile, unittest
+import contextlib, io, os, shutil, subprocess, sys, tempfile, time, unittest
 import conferir
 
 OK = "import sys; sys.exit(0)\n"
@@ -89,6 +89,40 @@ class Test(unittest.TestCase):
         self.addCleanup(os.environ.pop, "GIT_INDEX_FILE", None)
         self.assertTrue(conferir.arvore_do_indice(self.raiz))
         self.assertEqual(self.roda("--hook")[0], 0)
+
+
+    def _repo_com_indice(self):
+        if not shutil.which("git"):
+            self.skipTest("sem git")
+        # Um indices.py que só passa quando o arquivo `marca` diz ok: o resultado mostra qual cópia foi lida.
+        grava(self.raiz, "bootstrap/scripts/indices.py", "import sys; sys.exit(0 if open('marca').read() == 'ok' else 1)\n")
+        subprocess.run(["git", "-C", self.raiz, "init", "-q"], check=True)
+
+    def test_hook_confere_o_indice_e_nao_a_pasta(self):
+        self._repo_com_indice()
+        grava(self.raiz, "marca", "ruim")
+        subprocess.run(["git", "-C", self.raiz, "add", "-A"], check=True)
+        grava(self.raiz, "marca", "ok")  # consertado só na pasta, sem git add: o commit levaria o ruim
+        self.assertEqual(self.roda()[0], 0)
+        rc, err = self.roda("--hook")
+        self.assertEqual(rc, 1)
+        self.assertIn("indices.py --check: falhou", err)
+        grava(self.raiz, "marca", "ruim")
+        subprocess.run(["git", "-C", self.raiz, "add", "-A"], check=True)
+        grava(self.raiz, "marca", "ok")
+        subprocess.run(["git", "-C", self.raiz, "add", "marca"], check=True)
+        grava(self.raiz, "marca", "ruim")  # e o contrário: o índice certo passa, com a pasta errada
+        self.assertEqual(self.roda("--hook")[0], 0)
+
+    def test_checagem_presa_para_no_prazo(self):
+        grava(self.raiz, "bootstrap/scripts/test_preso.py", "import time\ntime.sleep(30)\n")
+        velho, conferir.TEMPO = conferir.TEMPO, 1
+        self.addCleanup(setattr, conferir, "TEMPO", velho)
+        t0 = time.monotonic()
+        rc, err = self.roda()
+        self.assertLess(time.monotonic() - t0, 10)
+        self.assertEqual(rc, 1)
+        self.assertIn("passou de 1 s", err)
 
 
 if __name__ == "__main__":

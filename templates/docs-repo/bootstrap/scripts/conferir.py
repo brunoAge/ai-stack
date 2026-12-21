@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Confere o repo de uma vez: sai 1 se alguma checagem falha, e diz qual e o que rodar.
 
-Rode na raiz (o `.githooks/pre-commit` roda o mesmo a cada commit, com `--hook`):
+Rode na raiz (o `.githooks/pre-commit` roda o mesmo a cada commit, com `--hook`, numa cópia do índice: o que vai
+no commit, não a pasta de trabalho):
 
     python3 bootstrap/scripts/conferir.py
 
@@ -29,9 +30,12 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 S = "bootstrap/scripts"
+# Teto por checagem: a mais lenta leva uns 3 s; um teste preso (rede, entrada) não pode segurar o commit para sempre.
+TEMPO = 120
 
 
 def kind(raiz):
@@ -61,7 +65,7 @@ def obrigatorias_faltando(raiz):
     return out
 
 
-def checagens(raiz, k, arvore=None):
+def checagens(raiz, k, arvore=None, repo=None):
     """(nome, comando) de cada checagem que vale para este repo."""
     py = sys.executable
     ex = lambda rel: os.path.isfile(os.path.join(raiz, rel))
@@ -82,7 +86,8 @@ def checagens(raiz, k, arvore=None):
         if ex(f"{S}/diretorio.py"):
             out.append(("diretorio.py --check", [py, f"{S}/diretorio.py", "--check"]))
         if ex(f"{S}/sem_migracao.py"):
-            out.append(("sem_migracao.py", [py, f"{S}/sem_migracao.py"] + (["--ate", arvore] if arvore else [])))
+            # repo: no hook, a raiz é uma cópia do índice, sem o .git; a migração se confere no repo, contra a árvore do índice.
+            out.append(("sem_migracao.py", [py, f"{S}/sem_migracao.py"] + (["--repo", repo] if repo else []) + (["--ate", arvore] if arvore else [])))
         if ex(f"{S}/obrigatorias.py"):
             out.append(("obrigatorias.py", [py, f"{S}/obrigatorias.py"]))
     return out
@@ -97,20 +102,42 @@ def arvore_do_indice(raiz):
 def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("--raiz", default=".", help="raiz do repo (padrão: pasta atual)")
-    a.add_argument("--hook", action="store_true", help="chamado pelo pre-commit: confere a migração contra o índice, não o HEAD")
+    a.add_argument("--hook", action="store_true", help="chamado pelo pre-commit: confere o que vai no commit (o índice), não a pasta de trabalho")
     a = a.parse_args(argv)
     raiz = os.path.abspath(a.raiz)
-    k = kind(raiz)
     arvore = arvore_do_indice(raiz) if a.hook else None
     # O git passa ao hook GIT_INDEX_FILE (e às vezes GIT_DIR); os testes criam repos de teste com git, que
     # herdariam essas variáveis e escreveriam no índice deste commit.
     env = {n: v for n, v in os.environ.items() if not n.startswith("GIT_")}
     falhas, t0 = [], time.monotonic()
-    lista = checagens(raiz, k, arvore)
-    roda = lambda cmd: subprocess.run(cmd, cwd=raiz, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    with tempfile.TemporaryDirectory() as tmp:
+        base = raiz
+        if a.hook:
+            # O que vai no commit é o índice, não a pasta de trabalho: um arquivo mudado e não adicionado (ou um
+            # novo, sem git add) mudaria o resultado. Uma cópia do índice, com o GIT_INDEX_FILE que o git passa.
+            r = subprocess.run(["git", "-C", raiz, "checkout-index", "-a", f"--prefix={tmp}/"], capture_output=True, text=True)
+            if r.returncode:
+                print(f"conferir: não consegui copiar o índice ({r.stderr.strip()}); commit barrado", file=sys.stderr)
+                return 1
+            base = tmp
+        return roda_tudo(base, arvore, raiz if a.hook else None, env, falhas, t0)
+
+
+def roda(cmd, cwd, env):
+    try:
+        return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TEMPO)
+    except subprocess.TimeoutExpired as e:
+        saida = (e.stdout or "") + (e.stderr or "")
+        saida = saida.decode("utf-8", "replace") if isinstance(saida, bytes) else saida
+        return subprocess.CompletedProcess(cmd, 124, f"passou de {TEMPO} s e foi parada: um teste preso (rede, entrada, laço)?\n{saida}", "")
+
+
+def roda_tudo(raiz, arvore, repo, env, falhas, t0):
+    k = kind(raiz)
+    lista = checagens(raiz, k, arvore, repo)
     # Lado a lado: cada uma é um processo que espera git e disco, e o hook roda a cada commit; a saída sai na ordem da lista.
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
-        resultados = list(ex.map(roda, [cmd for _, cmd in lista]))
+        resultados = list(ex.map(lambda cmd: roda(cmd, raiz, env), [cmd for _, cmd in lista]))
     for (nome, _), r in zip(lista, resultados):
         # 5 é o unittest sem nenhum teste: um test_*.py de skill feito só de asserts no nível do módulo, que
         # rodaram ao importar e passaram (um assert que falha vira erro de importação, saída 1).
