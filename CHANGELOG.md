@@ -2,6 +2,11 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v1.3.1 (2026-12-20)
+
+- `sem_migracao.py` skips a path that a literal `_exclude` entry covers: copier never sends nor deletes it, so a migration would have nothing to do. Entries with Jinja still count.
+- `update-docs-repo`, the Atualizar do Parent repo steps in `bootstrap/README.md` and the root README: a conflict between `GERADO_INI` and `GERADO_FIM` is in a generated index and is not merged by hand (keep either side); after the merge, `indices.py` regenerates the indices and `indices.py --check` exits 0 before the commit.
+
 ## v1.3.0 (2026-12-20)
 
 - `nao_sobe.py --arvore [REV ...]` scans the whole tree of each commit (`-` reads the commits from stdin), not a diff, for a public repo: format patterns in the script (Slack ID with a U, C, D, G, W, T, B, S, F or E prefix and at least one digit, Jira key, 12-digit AWS account, `.local` and `.internal` hosts, private IPv4) and, with `--padroes-arquivo`, named patterns kept out of the repo (one regex per line). Known examples pass (technical names such as `SHA-256` and `CVE-2024-1234` included), a line ending with `nao-sobe: ok` is skipped, and the output never repeats the matched content or a named pattern; a match in a file path prints the path. Binary files are not read, only their paths. git output is read as bytes, so a lone carriage return no longer breaks the scan. The Promotion mode (`--lineage ... main..HEAD`) is unchanged.
