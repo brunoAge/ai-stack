@@ -139,6 +139,16 @@ class Test(unittest.TestCase):
                 git(self.raiz, "commit", "-qm", "vazio")
                 self.assertEqual(self.roda("HEAD~1..HEAD"), (1, f"{nome}:0: casa com `\\b\\d{{12}}\\b` (Never promote)\n"))
 
+    def test_diff_em_latin_1(self):
+        outro = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-L.md")
+        self.addCleanup(os.remove, outro)
+        with open(outro, "w", encoding="utf-8") as f:
+            f.write("- **Never promote:**\n  - `\\bJos\u00e9\\b`\n")
+        with open(os.path.join(self.raiz, "a.md"), "ab") as f:
+            f.write(b"feito por Jos\xe9\n")
+        git(self.raiz, "commit", "-qam", "l1")
+        self.assertEqual(self.roda("--lineage", outro, "HEAD~1..HEAD")[0], 1)
+
     def test_cabecalho_que_nao_se_le_sai_2(self):
         with self.assertRaises(ValueError):
             list(ns.adicionadas("diff --git x/a y/a\n--- x/a\n+++ y/a\n@@ -0,0 +1 @@\n+Acme\n"))
@@ -401,6 +411,33 @@ class TestArvore(unittest.TestCase):
                 rc, out = self.arvore("limpo\n", "--padroes-arquivo", f)
                 self.assertEqual(rc, 1)
                 self.assertIn(f"b.md:1: casa com {os.path.basename(f)}:1", out)
+
+    def test_cada_leitura_do_blob(self):
+        """Latin-1 e cp1252, NUL que cola ou separa, e UTF-16 com e sem BOM, com letra fora do ASCII."""
+        f = self.nomes("\\bJos\u00e9\\b\n\\bAcme\\b\nAcme\u0142\n")
+        casos = {"Latin-1": (b"feito por Jos\xe9\n", 1), "cp1252": (b"\x93Jos\xe9\x94 \x80\n", 1),
+                 "NUL que separa": (b"ab\0\0\0\0Acme\0\0\0\0cd\0\0\0\0\0\0", 2),
+                 "UTF-16 com BOM": ("feito na Acme\u0142\n".encode("utf-16"), 3),
+                 "UTF-16 sem BOM": ("feito por Jos\u00e9\n".encode("utf-16-le"), 1)}
+        for caso, (dado, item) in casos.items():
+            with self.subTest(caso):
+                with open(os.path.join(self.raiz, "b.md"), "wb") as g:
+                    g.write(dado)
+                rc, out = self.arvore("limpo\n", "--padroes-arquivo", f)
+                self.assertEqual(rc, 1)
+                self.assertIn(f"b.md:1: casa com {os.path.basename(f)}:{item}", out)
+
+    def test_mensagem_em_iso_8859_1(self):
+        f = self.nomes("\\bJos\u00e9\\b\n")
+        msg = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-msg")
+        self.addCleanup(os.remove, msg)
+        with open(msg, "wb") as g:
+            g.write(b"feito por Jos\xe9\n")
+        git(self.raiz, "-c", "i18n.commitEncoding=ISO-8859-1", "commit", "-q", "--allow-empty", "-F", msg)
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            rc = ns.main(["--repo", self.raiz, "--padroes-arquivo", f, "--arvore"])
+        self.assertEqual(rc, 1)
+        self.assertRegex(out.getvalue(), r"^\(commit [0-9a-f]{12}\):\d+: casa com ")
 
     @unittest.skipIf(os.name == "nt", "link simbólico pede privilégio no Windows")
     def test_alvo_de_link_simbolico(self):

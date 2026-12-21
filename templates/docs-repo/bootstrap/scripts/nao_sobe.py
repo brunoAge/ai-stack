@@ -205,7 +205,7 @@ def adicionadas(diff):
             m = HUNK.match(linha)
             n, cabecalho = (int(m.group(1)) if m else 0), False
         elif arq and not cabecalho and linha.startswith("+"):
-            yield arq, n, sem_nul(linha[1:])
+            yield arq, n, linha[1:]
             n += 1
 
 
@@ -265,17 +265,25 @@ def git_bytes(repo, *args, entrada=None):
     return r.stdout
 
 
-def sem_nul(t):
-    """NUL fora: tirado quando é UTF-16 sem BOM (um NUL a cada dois caracteres, que partiria o
-    nome), trocado por espaço no resto (separador de binário, que colaria duas palavras)."""
-    return t.replace("\0", "" if t.count("\0") * 3 >= len(t) else " ")
+def leitura(b):
+    """Uma linha em bytes como texto, com cada leitura que pode mostrar um nome, separadas por espaço:
+    UTF-8 e, quando não é UTF-8 válido, também cp1252 (Latin-1 nas letras; o encoding ISO-8859-1 de
+    uma mensagem de commit); com NUL, o NUL tirado (UTF-16 sem BOM, um NUL por caractere, que
+    partiria o nome) e trocado por espaço (separador de binário, que colaria duas palavras)."""
+    try:
+        ls = [b.decode("utf-8")]
+    except UnicodeDecodeError:
+        ls = [b.decode("utf-8", "replace"), b.decode("cp1252", "replace")]
+    if b"\0" in b:
+        ls = [x for t in ls for x in (t.replace("\0", ""), t.replace("\0", " "))]
+    return " ".join(dict.fromkeys(ls))
 
 
 def texto(b):
-    """O conteúdo de um blob como texto: UTF-16 com BOM decodificado, e sem NUL (sem_nul)."""
+    """O conteúdo de um blob como texto: UTF-16 com BOM decodificado; o resto, linha a linha (leitura)."""
     if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return b.decode("utf-16", "replace")
-    return sem_nul(b.decode("utf-8", "replace"))
+    return "\n".join(map(leitura, b.split(b"\n")))
 
 
 def blobs(repo, shas):
@@ -469,7 +477,7 @@ def main(argv=None):
         print(r.stderr.decode("utf-8", "replace").strip() or f"git diff {a.range} falhou", file=sys.stderr)
         return 2
     try:
-        lista = achados(r.stdout.decode("utf-8", "replace"), padroes)
+        lista = achados("\n".join(map(leitura, r.stdout.split(b"\n"))), padroes)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
