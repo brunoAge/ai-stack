@@ -11,7 +11,7 @@ também é um pull request lá, mas com a ideia genérica reescrita pelo dono, n
 Cada item de `Never promote` é uma expressão regular (Python) entre crases. Só as linhas adicionadas
 contam. A saída diz arquivo, linha e o item, sem repetir o texto que casou (ele é o que não pode
 vazar). Por quê: o que sobe ao Parent repo chega a todos os repos dele. Só biblioteca padrão, para
-rodar também no Windows.
+rodar também no Windows, e Python 3.8 ou mais novo (o do Ubuntu 20.04, no WSL).
 
 Modo árvore, para um repo público (o ai-stack o roda no pre-push e no CI): confere todo arquivo de
 texto da árvore de cada commit, não só um diff, porque o que já está no repo público também vaza, e
@@ -27,17 +27,19 @@ repetir, para um secret de CI no mesmo formato do arquivo de nomes (o que começ
 `\\#`, para não virar comentário); sai 2 se algum não se lê.
 
 Duas camadas. A de formato (FORMATOS, abaixo) fica no script: diz só o formato (ID do Slack, chave
-Jira, conta AWS, host interno, e-mail, IPv4 privado), não um nome. A de nomes (empresa, pessoas, hosts) fica
+Jira, conta AWS, host interno, e-mail, IPv4 privado, chave e ID da AWS, token pelo prefixo do
+emissor, chave privada), não um nome. A de nomes (empresa, pessoas, hosts) fica
 fora do repo, num arquivo com uma expressão regular por linha (linha que começa com `#` é
 comentário), porque o próprio padrão é o nome que não pode vazar, e nos itens de `Never promote` de
 cada `--lineage` (repita para mais de um; todo item da lista, não só um bloco gerado). Item de
 `Never promote` é sempre expressão regular, nos dois modos, nunca termo literal: um contrato só, que
 o LINEAGE.md já declara. Com --arvore, um `--lineage` que falta, não se lê ou tem a lista vazia sai
 2, porque uma lista que some deixaria os nomes passarem calados. Um achado que é inteiro um
-exemplo conhecido (PERMITIDOS) passa; a linha que termina com `nao-sobe: ok` também, só para os
-padrões de formato (um nome não se libera com uma linha do próprio repo), e a marca fica visível no
-diff de propósito, para quem revisa ver a exceção. O texto é comparado em NFKC e sem caractere de
-largura zero, para um nome escrito de outro jeito não passar. A saída diz arquivo, linha e o nome
+exemplo conhecido (PERMITIDOS) passa; na linha que termina com `nao-sobe: ok`, também o achado que é
+exatamente o trecho de um padrão de formato (um nome, nem dentro de um e-mail, não se libera com uma
+linha do próprio repo), e a marca fica visível no diff de propósito, para quem revisa ver a exceção.
+O texto e os padrões são comparados em NFKC e sem caractere de largura zero, para um nome escrito de
+outro jeito não passar. A saída diz arquivo, linha e o nome
 do padrão; do arquivo de nomes, só `arquivo:linha` dele (do LINEAGE.md, `<pasta>/LINEAGE.md:linha`),
 nunca o padrão nem o texto que casou. O
 caminho de um arquivo também é conferido (linha 0), e aí a saída o mostra: ele já está no repo.
@@ -47,8 +49,8 @@ do copyright no `LICENSE` da raiz de REV passa onde aparecer inteiro, porque o L
 assim o autor dos commits do dono não precisa de exceção, e nada novo entra no repo. REV é uma rev
 fixa e já pública (o ai-stack usa a tag v1.3.2), não o commit conferido, que poria no LICENSE o
 nome que quer liberar; uma REV que não existe sai 2.
-Todo arquivo é lido como texto, mesmo o binário (atributo `binary`, NUL, UTF-16 decodificado); o
-que vem comprimido (PNG, PDF, planilha) não mostra o texto e passa.
+Todo arquivo é lido como texto, mesmo o binário (atributo `binary`, NUL, Latin-1, UTF-16
+decodificado; leitura); o que vem comprimido (PNG, PDF, planilha) não mostra o texto e passa.
 
 `--excecoes <arquivo>`, com --arvore: um arquivo versionado de exceções por caminho, para o repo em
 que um formato é conteúdo legítimo de um arquivo inteiro (o ID do Slack de cada ficha do diretório
