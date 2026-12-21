@@ -1,0 +1,161 @@
+"""Runs .githooks/pre-push the way git does (remote name and URL as arguments, refs on stdin) in a
+throwaway repo, with a fake HOME and a fake gh first on the PATH, so the real gh and the real
+~/.config are never touched. Run from the repo root: python3 -m unittest discover -s .githooks
+"""
+import os, shutil, stat, subprocess, tempfile, unittest
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+HOOK = os.path.join(AQUI, "pre-push")
+SCRIPT = os.path.join(AQUI, "..", "templates", "docs-repo", "bootstrap", "scripts", "nao_sobe.py")
+ZERO = "0" * 40
+# Records its arguments and stdin; exits with $GH_RC.
+FAKE_GH = '#!/bin/sh\nprintf \'%s\\n\' "$*" >>"$GH_LOG.args"\ncat >>"$GH_LOG.stdin"\nexit "${GH_RC:-0}"\n'
+
+
+def write(path, text, newline=None):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline=newline) as f:
+        f.write(text)
+
+
+class Test(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.home = os.path.join(self.tmp, "home")
+        self.cfg = os.path.join(self.home, ".config", "ai-stack")
+        self.bin = os.path.join(self.tmp, "bin")
+        self.gh = os.path.join(self.tmp, "gh")
+        write(os.path.join(self.bin, "gh"), FAKE_GH)
+        os.chmod(os.path.join(self.bin, "gh"), 0o755)
+        self.repo = os.path.join(self.tmp, "repo")
+        self.git("init", "-q", self.repo)
+        # On disk, not committed: the hook runs it, and only committed files are scanned.
+        dest = os.path.join(self.repo, "templates", "docs-repo", "bootstrap", "scripts")
+        os.makedirs(dest)
+        shutil.copy(SCRIPT, dest)
+        write(os.path.join(self.home, "git", "um", "LINEAGE.md"), "# L\n\n- **Never promote:**\n  - `\\bAcme\\b` — x\n")
+        write(os.path.join(self.tmp, "dois", "LINEAGE.md"), "# L\n\n- **Never promote:**\n  - `Omega` — x\n  - `\\bAcme\\b` — x\n")
+        self.commit("limpo\n")
+
+    def git(self, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", *args], check=True, capture_output=True)
+
+    def commit(self, text):
+        write(os.path.join(self.repo, "a.md"), text)
+        self.git("-C", self.repo, "add", "a.md")
+        self.git("-C", self.repo, "commit", "-qm", "x")
+
+    def lineages(self, *lines):
+        # One line in CRLF, as a file saved on Windows.
+        write(os.path.join(self.cfg, "nao-sobe-lineages.txt"),
+              "# sources\n~/git/um/LINEAGE.md\r\n" + "".join(f"{x}\n" for x in lines))
+
+    def push(self, url="git@github.com:o/r.git", shell="sh", path=None, **env):
+        sha = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        e = {k: v for k, v in os.environ.items() if k not in ("XDG_CONFIG_HOME", "GH_TOKEN", "GITHUB_TOKEN", "NAO_SOBE_SO_FORMATO")}
+        e.update(HOME=self.home, GH_CONFIG_DIR=os.path.join(self.tmp, "ghcfg"), GH_LOG=self.gh,
+                 PATH=path or self.bin + os.pathsep + os.environ["PATH"], **env)
+        r = subprocess.run([shell, HOOK, "origin", url], cwd=self.repo, env=e, capture_output=True, text=True,
+                           input=f"refs/heads/main {sha} refs/heads/main {ZERO}\n")
+        return r.returncode, r.stdout + r.stderr
+
+    def gh_calls(self):
+        if not os.path.exists(self.gh + ".args"):
+            return [], ""
+        with open(self.gh + ".args") as a, open(self.gh + ".stdin") as s:
+            return a.read().splitlines(), s.read()
+
+    def test_old_patterns_file_still_works(self):
+        write(os.path.join(self.cfg, "nao-sobe.txt"), "Acme\n")
+        self.commit("feito na Acme\n")
+        rc, out = self.push()
+        self.assertEqual(rc, 1)
+        self.assertIn("a.md:1: casa com nao-sobe.txt:1", out)
+        self.assertNotIn("Acme", out)
+        self.assertEqual(self.gh_calls(), ([], ""))  # no LINEAGE.md list, no secret
+
+    def test_no_config_fails_closed(self):
+        rc, out = self.push()
+        self.assertEqual(rc, 1)
+        self.assertIn("push refused", out)
+        self.assertEqual(self.push(NAO_SOBE_SO_FORMATO="1")[0], 0)
+
+    def test_lineages_and_extra(self):
+        self.lineages(os.path.join(self.tmp, "dois", "LINEAGE.md"))
+        write(os.path.join(self.cfg, "nao-sobe-extra.txt"), "# extra\nGama\n")
+        for text, name in (("Omega\n", f"dois{os.sep}LINEAGE.md:4"), ("Acme\n", f"um{os.sep}LINEAGE.md:4"), ("Gama\n", "nao-sobe-extra.txt:2")):
+            self.commit(text)
+            rc, out = self.push()
+            self.assertEqual(rc, 1, out)
+            self.assertIn(f"a.md:1: casa com {name}", out)
+            self.assertNotIn(text.strip(), out)
+        self.assertEqual(self.gh_calls(), ([], ""))  # a refused push does not touch the secret
+
+    def test_missing_lineage_fails_closed(self):
+        for lines in ((os.path.join(self.tmp, "nao", "LINEAGE.md"),), ()):
+            if lines:
+                self.lineages(*lines)
+            else:  # a paths file with no path at all
+                write(os.path.join(self.cfg, "nao-sobe-lineages.txt"), "# nothing\n")
+            rc, out = self.push()
+            self.assertEqual(rc, 1, out)
+            self.assertIn("push refused", out)
+            rc, out = self.push(NAO_SOBE_SO_FORMATO="1")
+            self.assertEqual(rc, 0, out)
+            self.assertIn("only the format patterns run", out)
+        self.assertEqual(self.gh_calls(), ([], ""))
+
+    def test_secret_only_when_the_list_changes(self):
+        self.lineages(os.path.join(self.tmp, "dois", "LINEAGE.md"))
+        rc, out = self.push()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.gh_calls(), (["secret set NAO_SOBE -R o/r"], "\\bAcme\\b\nOmega\n"))
+        hashf = os.path.join(self.cfg, "nao-sobe.sha256")
+        self.assertEqual(stat.S_IMODE(os.stat(hashf).st_mode), 0o600)
+        self.assertEqual(self.push()[0], 0)
+        self.assertEqual(len(self.gh_calls()[0]), 1)  # same list: gh is not called again
+        write(os.path.join(self.cfg, "nao-sobe-extra.txt"), "Gama\n")
+        self.assertEqual(self.push("https://github.com/o/r")[0], 0)
+        self.assertEqual(self.gh_calls(), (["secret set NAO_SOBE -R o/r"] * 2, "\\bAcme\\b\nOmega\n" * 2 + "Gama\n"))
+        self.assertEqual(self.push("ssh://git@github.com/o/s.git/")[0], 0)  # another repo has its own secret
+        self.assertEqual(self.gh_calls()[0][-1], "secret set NAO_SOBE -R o/s")
+
+    def test_gh_failure_keeps_the_push_and_retries(self):
+        self.lineages()
+        rc, out = self.push(GH_RC="1")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("gh secret set NAO_SOBE failed", out)
+        self.assertFalse(os.path.exists(os.path.join(self.cfg, "nao-sobe.sha256")))
+        self.assertEqual(self.push()[0], 0)
+        self.assertEqual(len(self.gh_calls()[0]), 2)  # the next push tries again
+        self.assertTrue(os.path.exists(os.path.join(self.cfg, "nao-sobe.sha256")))
+
+    def test_no_secret_outside_github_or_without_gh(self):
+        self.lineages()
+        self.assertEqual(self.push(os.path.join(self.tmp, "bare.git"))[0], 0)
+        self.assertEqual(self.push("git@bitbucket.org:o/r.git")[0], 0)
+        self.assertEqual(self.gh_calls(), ([], ""))
+        # A PATH with only what the hook needs, and no gh.
+        only = os.path.join(self.tmp, "only")
+        os.makedirs(only)
+        for tool in ("sh", "git", "python3", "cat"):
+            os.symlink(shutil.which(tool), os.path.join(only, tool))
+        rc, out = self.push(path=only)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("there is no gh", out)
+
+    def test_other_posix_shells(self):
+        self.lineages(os.path.join(self.tmp, "dois", "LINEAGE.md"))
+        hashf, n = os.path.join(self.cfg, "nao-sobe.sha256"), 0
+        for shell in (s for s in ("dash", "bash") if shutil.which(s)):
+            with self.subTest(shell=shell):
+                if os.path.exists(hashf):
+                    os.remove(hashf)
+                self.assertEqual(self.push(shell=shell)[0], 0)
+                n += 1
+                self.assertEqual(len(self.gh_calls()[0]), n)
+
+
+if __name__ == "__main__":
+    unittest.main()

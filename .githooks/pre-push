@@ -2,9 +2,15 @@
 # Leak guard of this public repo: before a push, scans the whole tree of every commit being pushed
 # (not only the tip: a name one commit adds and the next removes stays in the history) with
 # nao_sobe.py --arvore. Two layers: the format patterns inside the script, and the owner's named
-# patterns in ~/.config/ai-stack/nao-sobe.txt, kept out of the repo because each pattern is a name
-# that must not leak. Turn it on once per clone: git config core.hooksPath .githooks
-# (README, Leak guard). POSIX sh, so Git for Windows runs it too.
+# patterns, kept out of the repo because each pattern is a name that must not leak. The named ones
+# come from the Never promote lists of the private repos whose content is promoted here: the
+# LINEAGE.md paths in ~/.config/ai-stack/nao-sobe-lineages.txt (one per line, `#` comments, `~/`
+# for the home folder), plus ~/.config/ai-stack/nao-sobe-extra.txt when present (one regex per
+# line). Without the paths file, the older ~/.config/ai-stack/nao-sobe.txt (one regex per line).
+# When the named list changed, it also updates the repo secret NAO_SOBE that CI reads.
+# Turn it on once per clone: git config core.hooksPath .githooks (README, Leak guard). POSIX sh,
+# so Git for Windows runs it too.
+url=$2 # git passes the remote name and URL; saved before `set --` below replaces them
 root=$(git rev-parse --show-toplevel) || exit 1
 script="$root/templates/docs-repo/bootstrap/scripts/nao_sobe.py"
 # python3 on Linux and macOS, python on Windows.
@@ -12,17 +18,44 @@ py=$(command -v python3 || command -v python) || {
   echo "pre-push: no python3 or python on the PATH, so nothing was scanned; push refused" >&2
   exit 1
 }
-named="$HOME/.config/ai-stack/nao-sobe.txt"
-if [ -f "$named" ]; then
-  set -- --padroes-arquivo "$named"
-elif [ "${NAO_SOBE_SO_FORMATO:-}" = 1 ]; then
+cfg="$HOME/.config/ai-stack"
+lineages="$cfg/nao-sobe-lineages.txt"
+extra="$cfg/nao-sobe-extra.txt"
+named="$cfg/nao-sobe.txt"
+lista= # the named list, one regex per line, read without error: what the secret gets
+so_formato() {
+  [ "${NAO_SOBE_SO_FORMATO:-}" = 1 ] || {
+    # Fails closed: a scan without the names would push what the format layer cannot see.
+    echo "pre-push: $1, so the named patterns cannot run; push refused." >&2
+    echo "pre-push: $2, or push with NAO_SOBE_SO_FORMATO=1 for the format patterns only" >&2
+    exit 1
+  }
+  echo "pre-push: $1; NAO_SOBE_SO_FORMATO=1, so only the format patterns run" >&2
+}
+if [ -f "$lineages" ]; then
   set --
-  echo "pre-push: no $named; NAO_SOBE_SO_FORMATO=1, so only the format patterns run" >&2
+  cr=$(printf '\r')
+  while IFS= read -r p || [ -n "$p" ]; do
+    p=${p%"$cr"} # a file saved on Windows
+    case $p in '' | '#'*) continue ;; \~/*) p="$HOME/${p#\~/}" ;; esac
+    set -- "$@" --lineage "$p"
+  done <"$lineages"
+  if [ $# = 0 ]; then
+    so_formato "no LINEAGE.md path in $lineages" "add one path per line"
+  else
+    [ -f "$extra" ] && set -- "$@" --padroes-arquivo "$extra"
+    # Exits 2 when a LINEAGE.md is missing, unreadable or has an empty list, or a regex is invalid.
+    if ! lista=$("$py" "$script" "$@" --padroes); then
+      set --
+      lista=
+      so_formato "a file of $lineages could not be read (above)" "fix the path in $lineages"
+    fi
+  fi
+elif [ -f "$named" ]; then
+  set -- --padroes-arquivo "$named"
 else
-  # Fails closed: a machine without the file would push names the format layer cannot see.
-  echo "pre-push: no $named, so the named patterns cannot run; push refused." >&2
-  echo "pre-push: create it (one regex per line), or push with NAO_SOBE_SO_FORMATO=1 for the format patterns only" >&2
-  exit 1
+  set --
+  so_formato "neither $lineages nor $named" "create $lineages (one LINEAGE.md path per line)"
 fi
 rc=0
 # git passes one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
@@ -38,4 +71,28 @@ while read -r _ sha _ remote; do
   # The commits on stdin, not as arguments: Windows limits the length of a command line.
   printf '%s\n' "$revs" | "$py" "$script" --repo "$root" "$@" --arvore - || rc=1
 done
-exit $rc
+[ $rc = 0 ] && [ -n "$lista" ] || exit $rc
+# The secret NAO_SOBE (README, Leak guard): set only from a list read without error, and only when
+# its hash for this repo changed, so a push does not call GitHub each time. The list goes to gh on
+# stdin, never as an argument (visible to other processes) nor in a file. A failure of gh does not
+# stop the push: the scan above already passed, and CI keeps the previous secret.
+case $url in
+  git@github.com:*) repo=${url#git@github.com:} ;;
+  ssh://git@github.com/*) repo=${url#ssh://git@github.com/} ;;
+  https://github.com/*) repo=${url#https://github.com/} ;;
+  *) exit 0 ;; # not GitHub: no secret to keep
+esac
+repo=${repo%/}
+repo=${repo%.git}
+hashf="$cfg/nao-sobe.sha256"
+hash=$(printf '%s\n%s\n' "$repo" "$lista" | "$py" -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')
+[ -f "$hashf" ] && [ "$(cat "$hashf")" = "$hash" ] && exit 0
+if ! command -v gh >/dev/null; then
+  echo "pre-push: the named list changed, but there is no gh to update the secret NAO_SOBE of $repo; CI keeps the old one" >&2
+elif printf '%s\n' "$lista" | gh secret set NAO_SOBE -R "$repo"; then
+  (umask 077 && printf '%s\n' "$hash" >"$hashf") # only after gh succeeded, so a failure retries next push
+  echo "pre-push: the named list changed, so the secret NAO_SOBE of $repo was updated" >&2
+else
+  echo "pre-push: gh secret set NAO_SOBE failed (above); the push goes on, CI keeps the old secret, and the next push tries again" >&2
+fi
+exit 0
