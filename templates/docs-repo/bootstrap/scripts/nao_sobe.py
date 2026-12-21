@@ -32,8 +32,10 @@ cada `--lineage` (repita para mais de um; todo item da lista, não só um bloco 
 `Never promote` é sempre expressão regular, nos dois modos, nunca termo literal: um contrato só, que
 o LINEAGE.md já declara. Com --arvore, um `--lineage` que falta, não se lê ou tem a lista vazia sai
 2, porque uma lista que some deixaria os nomes passarem calados. Um achado que é inteiro um
-exemplo conhecido (PERMITIDOS) passa; a linha que termina com `nao-sobe: ok` também, e a marca fica
-visível no diff de propósito, para quem revisa ver a exceção. A saída diz arquivo, linha e o nome
+exemplo conhecido (PERMITIDOS) passa; a linha que termina com `nao-sobe: ok` também, só para os
+padrões de formato (um nome não se libera com uma linha do próprio repo), e a marca fica visível no
+diff de propósito, para quem revisa ver a exceção. O texto é comparado em NFKC e sem caractere de
+largura zero, para um nome escrito de outro jeito não passar. A saída diz arquivo, linha e o nome
 do padrão; do arquivo de nomes, só `arquivo:linha` dele (do LINEAGE.md, `<pasta>/LINEAGE.md:linha`),
 nunca o padrão nem o texto que casou. O
 caminho de um arquivo também é conferido (linha 0), e aí a saída o mostra: ele já está no repo.
@@ -50,6 +52,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 
 CAMPO = re.compile(r"^- \*\*Never promote:\*\*")
 ITEM = re.compile(r"^\s+- `([^`]+)`")
@@ -91,6 +94,15 @@ PERMITIDOS = [re.compile(p) for p in (
     r"(?:\d+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com",
 )]
 MARCA = "nao-sobe: ok"
+DE_FORMATO = {n for n, _ in FORMATOS}  # o que estes acham, a MARCA dispensa; um nome, não
+# Caracteres sem largura (espaço zero, junções, hífen mole, BOM), que partem um nome sem aparecer.
+SEM_LARGURA = re.compile("[\u00ad\u034f\u180e\u200b-\u200f\u2060-\u2064\ufeff]")
+
+
+def normal(t):
+    """O texto como se lê: NFKC (letra de largura cheia, ligadura, acento decomposto viram a forma
+    comum) e sem caractere de largura zero, para um nome escrito de outro jeito não passar."""
+    return SEM_LARGURA.sub("", unicodedata.normalize("NFKC", t))
 
 
 def entradas_com_linha(texto):
@@ -158,7 +170,7 @@ def adicionadas(diff):
 def achados(diff, padroes):
     """(arquivo, linha, padrão) de cada linha adicionada que casa com um padrão."""
     regs = [(p, re.compile(p)) for p in padroes]
-    return [(arq, n, p) for arq, n, texto in adicionadas(diff) for p, r in regs if r.search(texto)]
+    return [(arq, n, p) for arq, n, texto in adicionadas(diff) for p, r in regs if r.search(normal(texto))]
 
 
 def valida(nome, p):
@@ -291,15 +303,20 @@ def achados_commit(repo, rev, padroes, cache):
 
 
 def achados_arvore(linhas, padroes, quem=None):
-    """(arquivo, linha, nome do padrão) de cada linha com um achado fora de PERMITIDOS e sem a MARCA.
+    """(arquivo, linha, nome do padrão) de cada linha com um achado fora de PERMITIDOS; a MARCA no fim
+    da linha dispensa só o trecho que um padrão de formato acha, porque um nome liberado por uma
+    linha do próprio repo passaria também no CI.
     Um achado dentro do nome `quem` (o dono do LICENSE) passa: o nome já é público no LICENSE."""
-    out = []
+    out, quem = [], quem and normal(quem)
     for arq, n, texto in linhas:
+        texto = normal(texto)
+        # Trechos que passam: o nome do dono e, na linha com a MARCA, o que um padrão de formato acha
+        # (também quando outro padrão, como o e-mail de um LINEAGE.md, o acha).
+        livres = [k.span() for k in re.finditer(re.escape(quem), texto)] if quem else []
         if n and texto.rstrip().endswith(MARCA):
-            continue
-        dele = [(k.start(), k.end()) for k in re.finditer(re.escape(quem), texto)] if quem else []
+            livres += [k.span() for nome, r in padroes if nome in DE_FORMATO for k in r.finditer(texto)]
         for nome, r in padroes:
-            if any(not any(ok.fullmatch(m.group(0)) for ok in PERMITIDOS) and not any(i <= m.start() and m.end() <= f for i, f in dele)
+            if any(not any(ok.fullmatch(m.group(0)) for ok in PERMITIDOS) and not any(i <= m.start() and m.end() <= f for i, f in livres)
                    for m in r.finditer(texto)):
                 out.append((arq, n, nome))
     return out

@@ -198,6 +198,24 @@ class TestArvore(unittest.TestCase):
         self.assertEqual(self.arvore("host 10.9.8.7 de exemplo nao-sobe: ok\n")[0], 0)  # nao-sobe: ok
         self.assertEqual(self.arvore("nao-sobe: ok 10.9.8.7\n")[0], 1)  # nao-sobe: ok
 
+    def test_marca_nao_libera_nome(self):
+        f = self.nomes("Acme\n")
+        rc, out = self.arvore("feito na Acme 10.9.8.7 nao-sobe: ok\n", "--padroes-arquivo", f)  # nao-sobe: ok
+        self.assertEqual(rc, 1)
+        self.assertIn(f"a.md:1: casa com {os.path.basename(f)}:1", out)
+        self.assertNotIn("ipv4-privado", out)  # o formato, a marca dispensa
+        lin = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-LINEAGE.md")
+        self.addCleanup(os.remove, lin)
+        with open(lin, "w", encoding="utf-8") as g:
+            g.write("- **Never promote:**\n  - `\\b10\\.\\d+\\.\\d+\\.\\d+\\b`\n")
+        self.assertEqual(self.arvore("host 10.9.8.7 nao-sobe: ok\n", "--lineage", lin)[0], 0)  # o IP do LINEAGE é formato também; nao-sobe: ok
+
+    def test_nome_escrito_de_outro_jeito(self):
+        f = self.nomes("Acme\nS\u00eanior\n")
+        for caso, texto in (("acento decomposto", "Se\u0302nior"), ("largura zero", "A\u200bc\u00adme"), ("largura cheia", "\uff21cme")):
+            with self.subTest(caso):
+                self.assertEqual(self.arvore(f"feito na {texto}\n", "--padroes-arquivo", f)[0], 1)
+
     def test_arquivo_de_nomes(self):
         f = self.nomes("# nomes que não sobem\n\nAcme\\s?Corp\n")
         rc, out = self.arvore("feito na Acme Corp\n", "HEAD", "--padroes-arquivo", f)
