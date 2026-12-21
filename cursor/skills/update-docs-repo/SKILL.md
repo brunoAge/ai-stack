@@ -46,6 +46,7 @@ Done when every file of the repo is in exactly one list.
 6. Regenerate the indices: `python3 bootstrap/scripts/indices.py`, then `python3 bootstrap/scripts/indices.py --check` exits 0. The merged index can list documents this repo does not have (ones the parent repo keeps to itself with `_exclude`) or miss its own new ones; `indices.py` rewrites it from the files actually present.
 7. Show `git diff --stat` and the diff, with the old and new `_commit`. Commit only after the owner's ok: `chore: update from <parent repo> <old> to <new>`, with the body line `Diff do Parent revisado: <old>..<new>`, so the history shows someone read the code that came in (the same line at every level of the tree; the repo's `bootstrap/README.md`, Atualizar do Parent repo).
 8. Template repo: its Docs repos get the change only after its own `release-template` and their own update.
+9. When the repo has a `.githooks/` folder, turn its hooks on: `git config core.hooksPath .githooks`, since git never runs a clone's versioned hooks by itself. If `git config --get core.hooksPath` already prints another path (a hooks manager, a global setting), leave it and tell the user: replacing it would switch those hooks off. This covers a clone made before the update brought the folder.
 
 A file the team removed may come back when the parent repo changed it: ask the owner, remove it again if they say so, and note it in the commit.
 

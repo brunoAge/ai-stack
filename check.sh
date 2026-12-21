@@ -27,6 +27,9 @@ for stub in curl npx uv pipx; do
   chmod +x "$SCRATCH/bin/$stub"
 done
 export PATH="$SCRATCH/bin:$PATH"
+# Runs from a scratch folder: install.sh turns on .githooks/ in the git repo it runs at, and no run
+# may touch the config of the clone check.sh lives in.
+cd "$WORK"
 # A throwaway HOME too: install.sh puts $HOME/.local/bin first on the PATH, and no run may reach the real one.
 mkdir -p "$SCRATCH/home"
 export HOME="$SCRATCH/home"
@@ -571,5 +574,25 @@ printf '# pieces\nrequired cursor/rules/horarios.mdc\nrequired cursor/skills/org
   grep -q "the Org layer piece cursor/skills/a..b is required but missing" <<<"$out"
 )
 rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
+
+# hooks_path: on at the root of a repo with .githooks/; never in a subfolder, a repo without it, a
+# dry run, or over another core.hooksPath.
+(
+  g="$SCRATCH/g"
+  mkdir -p "$g/.githooks" "$g/sub" "$SCRATCH/plain"
+  git init -q "$g" && git init -q "$SCRATCH/plain"
+  cd "$g/sub" && hooks_path && [[ -z $(git config --get core.hooksPath) ]]
+  cd "$SCRATCH/plain" && hooks_path && [[ -z $(git config --get core.hooksPath) ]]
+  cd "$g" && [[ $(DRY_RUN=1 hooks_path) == "==> would run: git config core.hooksPath .githooks" ]]
+  [[ -z $(git config --get core.hooksPath) ]]
+  out="$(bash "$REPO/install.sh" --yes --only rules </dev/null 2>&1)" || true # the stubbed Ponytail download fails
+  grep -qF "git hooks of this repo on" <<<"$out"
+  [[ $(git config --get core.hooksPath) == .githooks ]]
+  [[ $(hooks_path) == *"already on"* ]]
+  git config core.hooksPath .husky
+  [[ $(hooks_path 2>&1) == *"core.hooksPath is already .husky"* && $(git config --get core.hooksPath) == .husky ]]
+  cd "$WORK" && hooks_path # not a git repo: nothing, and no error
+)
+rm -rf "${SCRATCH:?}/g" "${SCRATCH:?}/plain"
 
 echo "check.sh: OK"

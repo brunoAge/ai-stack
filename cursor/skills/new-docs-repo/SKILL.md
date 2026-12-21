@@ -29,7 +29,7 @@ Done when every answer is known and the destination is missing or empty.
    ```
 
    copier takes the parent repo's latest `v*` tag. A parent repo without tags: stop and say it needs `release-template` first.
-3. In the destination: `git init -b main`, `git add -A`, commit 1 as the pure copy, nothing else in it: `chore: copy <parent repo> <_commit from the answers file>`. A pure first commit makes every later diff show exactly what the team changed.
+3. In the destination: `git init -b main`, `git add -A`, commit 1 as the pure copy, nothing else in it: `chore: copy <parent repo> <_commit from the answers file>`. A pure first commit makes every later diff show exactly what the team changed. When the repo has a `.githooks/` folder, turn its hooks on: `git config core.hooksPath .githooks`, since git never runs a clone's versioned hooks by itself. If `git config --get core.hooksPath` already prints another path (a hooks manager, a global setting), leave it and tell the user: replacing it would switch those hooks off.
 
 Done when commit 1 exists and `git status` is clean.
 

@@ -929,6 +929,26 @@ install_copier() {
   fi
 }
 
+# hooks_path: turns on a repo's versioned git hooks (.githooks/) when install.sh runs at the root
+# of that repo, since git never runs a clone's hooks by itself (a clone must not run code without
+# asking; running this repo's install.sh is that ask). Another core.hooksPath (a hooks manager, a
+# global setting) stays as it is, with a warning: replacing it would switch its hooks off.
+hooks_path() {
+  local top cur
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
+  [[ $top -ef $PWD && -d .githooks ]] || return 0
+  cur="$(git config --get core.hooksPath)" || cur=
+  if [[ $cur == .githooks ]]; then
+    log "git hooks of this repo already on (core.hooksPath .githooks)"
+  elif [[ -n $cur ]]; then
+    warn "core.hooksPath is already $cur, so this repo's .githooks/ stay off: left as is (point it at .githooks yourself if that is what you want)"
+  elif [[ $DRY_RUN == 1 ]]; then
+    log "would run: git config core.hooksPath .githooks"
+  else
+    git config core.hooksPath .githooks && log "git hooks of this repo on: git config core.hooksPath .githooks"
+  fi
+}
+
 # install_stack: the install, in order; each step skips what is already in place.
 install_stack() {
   # Before the kiro-cli check, so it fires only for --kiro (or --only kiro), not for kiro-cli on the PATH.
@@ -954,6 +974,7 @@ install_stack() {
   if want skills claude; then link_claude_skills; fi
   if want rules cursor; then retire_model_slots; fi
   model_note
+  hooks_path
   if [[ $DRY_RUN == 1 ]]; then
     log "dry run done: nothing was written or downloaded"
   else
