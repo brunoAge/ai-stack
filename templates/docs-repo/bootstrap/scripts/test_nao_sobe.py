@@ -360,6 +360,17 @@ class TestArvore(unittest.TestCase):
             self.assertEqual(ns.main(["--lineage", um, "--lineage", os.path.join(self.raiz, "nao.md"), "--padroes"]), 2)
         self.assertEqual(out.getvalue(), "")
 
+    def test_padroes_ida_e_volta_com_cerquilha(self):
+        """O que --padroes imprime, lido como arquivo de nomes (o secret do CI), acha o mesmo."""
+        um = self.lineage("um", ["#canal-acme", "Beta"])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ns.main(["--lineage", um, "--padroes"]), 0)
+        f = self.nomes(out.getvalue())
+        self.assertEqual([p for _, p in ns.padroes_do_arquivo(f)], ["\\#canal-acme", "Beta"])
+        rc, saida = self.arvore("veja o #canal-acme\n", "--padroes-arquivo", f)
+        self.assertEqual(rc, 1)
+        self.assertIn(f"a.md:1: casa com {os.path.basename(f)}:1", saida)
+
     def test_metadados_do_commit_e_da_tag(self):
         f = self.nomes("Acme\n")
         def confere(*git_args, rev="HEAD"):
