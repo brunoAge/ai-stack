@@ -2,6 +2,13 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v2.0.1 (2026-12-21)
+
+Patch: two checks that let a defect through now stop it; nothing to migrate.
+
+- `conferir.py --hook` (the pre-commit hook) fails on an added line that is a conflict marker: it starts with `<<<<<<< ` or `>>>>>>> `, or is exactly `=======`, what a half-resolved Template update leaves. Only the lines the commit adds, so an old file that shows a marker passes; not `git diff --cached --check`, which also fails trailing spaces (a Markdown line break). A Markdown heading underlined with exactly `=======` (setext) fails too: write it with `#`, as the template does.
+- `nao_sobe.py --excecoes`: a line without a pattern name, or with a glob that matches every file (`*`, `**`), exits 2 with its file and line, instead of switching the scan off without a word. A file whose every line names its patterns, as the format says, is unchanged.
+
 ## v2.0.0 (2026-12-21)
 
 Major: new required questions stop `copier update --defaults` until answered, inherited files moved (`X` to `X.tmpl` plus `X.jinja`), the README's model section and `patterns/time.md` change what a team edits, and a Docs repo loses two scripts. One release for all of it, so the trees pay the merge once. When v1.4.0 was not tagged first, this tag carries its changes too.
