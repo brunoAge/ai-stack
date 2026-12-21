@@ -34,6 +34,22 @@ class Test(unittest.TestCase):
     def test_entradas(self):
         self.assertEqual(ns.entradas(LINEAGE), [r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", r"\b\d{12}\b"])
 
+    def test_lista_que_se_perderia_sai_com_erro(self):
+        for texto in ("- **Never promote:**\n  - `Zeta`\n<!-- BLOCO -->\n  - `Acme`\n",
+                      "- **Never promote:**\n  - `Zeta`\n  - Acme, `Beta`\n"):
+            with self.subTest(texto):
+                with self.assertRaises(ValueError):
+                    ns.entradas(texto)
+                outro = os.path.join(self.raiz, "OUTRO.md")
+                with open(outro, "w", encoding="utf-8") as f:
+                    f.write(texto)
+                self.assertEqual(self.roda("--lineage", outro, "HEAD")[0], 2)
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(ns.main(["--lineage", outro, "--padroes"]), 2)
+                self.assertNotIn("Acme", err.getvalue())
+        # Recuado, o comentário (como o bloco gerado do diretório) e o texto depois da lista passam.
+        self.assertEqual(ns.entradas("- **Never promote:**\n  - `Zeta`\n  <!-- BLOCO -->\n  - `Acme`\n\nTexto `fora`.\n"), ["Zeta", "Acme"])
+
     def test_barra_ip_e_conta(self):
         self.commit("host 10.1.2.3\nconta 123456789012\n")
         rc, out = self.roda("HEAD~1..HEAD")

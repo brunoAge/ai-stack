@@ -94,19 +94,24 @@ MARCA = "nao-sobe: ok"
 
 
 def entradas_com_linha(texto):
-    """(linha, item) da lista `Never promote`: o primeiro trecho entre crases de cada linha recuada abaixo do campo."""
-    out, dentro = [], False
+    """(linha, item) da lista `Never promote`: o primeiro trecho entre crases de cada linha recuada abaixo do campo.
+
+    A lista acaba na primeira linha sem recuo. Falha fechada (ValueError) em vez de perder item
+    calada: um item da lista que não começa pela expressão entre crases, e um item depois do fim
+    (uma linha sem recuo no meio, como um comentário HTML, cortaria o resto)."""
+    out, estado = [], "antes"
     for i, linha in enumerate(texto.splitlines(), 1):
-        if CAMPO.match(linha):
-            dentro = True
-            continue
-        if not dentro:
-            continue
-        m = ITEM.match(linha)
-        if m:
+        if estado == "antes":
+            estado = "dentro" if CAMPO.match(linha) else estado
+        elif estado == "dentro" and re.match(r"\s+- ", linha):
+            m = ITEM.match(linha)
+            if not m:
+                raise ValueError(f"linha {i}: item de `Never promote` que não começa pela expressão entre crases")
             out.append((i, m.group(1)))
-        elif linha.strip() and not linha[0].isspace():
-            break
+        elif estado == "dentro" and linha.strip() and not linha[0].isspace():
+            estado = "depois"
+        elif estado == "depois" and ITEM.match(linha):
+            raise ValueError(f"linha {i}: item de `Never promote` depois do fim da lista (uma linha sem recuo a cortou)")
     return out
 
 
@@ -179,7 +184,10 @@ def padroes_do_lineage(caminho):
     """(nome, regex em texto) de cada item de `Never promote`; o nome é `<pasta>/LINEAGE.md:linha`."""
     nome = os.path.join(os.path.basename(os.path.dirname(os.path.abspath(caminho))), os.path.basename(caminho))
     with open(caminho, encoding="utf-8") as f:
-        itens = entradas_com_linha(f.read())
+        try:
+            itens = entradas_com_linha(f.read())
+        except ValueError as e:
+            raise ValueError(f"{nome}: {e}") from None
     if not itens:
         raise ValueError(f"{nome}: lista `Never promote` vazia (é o LINEAGE.md certo?)")
     return [valida(f"{nome}:{i}", p) for i, p in itens]
@@ -354,7 +362,11 @@ def main(argv=None):
             print(f"Sem {lin}: rode na raiz ou passe --lineage.", file=sys.stderr)
             return 2
         with open(lin, encoding="utf-8") as f:
-            itens = entradas(f.read())
+            try:
+                itens = entradas(f.read())
+            except ValueError as e:
+                print(f"{lin}: {e}", file=sys.stderr)
+                return 2
         for p in itens:
             try:
                 re.compile(p)
