@@ -65,7 +65,7 @@ class Test(unittest.TestCase):
             padroes = ns.entradas(f.read())
         regs = [re.compile(p) for p in padroes]
         self.assertGreaterEqual(len(regs), 5)
-        for amostra in ("x@y.com", "10.0.0.1", "172.20.1.1", "192.168.0.10", "123456789012"):
+        for amostra in ("x@example.org", "10.0.0.1", "172.20.1.1", "192.168.0.10", "123456789012"):
             self.assertTrue(any(r.search(amostra) for r in regs), amostra)
         for limpo in ("172.15.1.1", "8.8.8.8", "12345678901", "`<e-mail>`"):
             self.assertFalse(any(r.search(limpo) for r in regs), limpo)

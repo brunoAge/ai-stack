@@ -53,9 +53,11 @@ jobs:
             range=("$BEFORE..$GITHUB_SHA")
           else
             # A new branch (before is all zeros) or a force push (before is gone): every commit after
-            # v1.2.0, the last release before this guard. The history up to it was public before the
-            # guard existed and keeps the old internal example, so scanning it would always fail.
-            range=(HEAD ^v1.2.0)
+            # v1.3.2, the last release before the guard took e-mail and the whole Never promote lists.
+            # The history up to it was already public and keeps matches of those stricter rules (an old
+            # internal example, a sample e-mail, the owner's name in LICENSE), so scanning it would
+            # always fail.
+            range=(HEAD ^v1.3.2)
           fi
           git rev-list "${range[@]}" >"$RUNNER_TEMP/revs"
           python3 templates/docs-repo/bootstrap/scripts/nao_sobe.py "${args[@]}" --arvore - <"$RUNNER_TEMP/revs"
