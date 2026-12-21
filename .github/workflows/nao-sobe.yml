@@ -8,9 +8,10 @@
 name: nao-sobe
 on:
   push:
-    # Branches only: a tag points at a commit its branch push already scanned, and its event has no
-    # `before`, which would mean scanning the whole history.
+    # Tags too: a tag can be pushed alone, pointing at a commit no branch push brought, and an
+    # annotated tag has a message of its own.
     branches: ["**"]
+    tags: ["**"]
   pull_request:
 permissions:
   contents: read
@@ -49,10 +50,10 @@ jobs:
           fi
           if [ "$EVENT" = pull_request ]; then
             range=("$BASE..$HEAD_SHA")
-          elif [[ $BEFORE == *[!0]* ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+          elif [[ $GITHUB_REF != refs/tags/* && $BEFORE == *[!0]* ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             range=("$BEFORE..$GITHUB_SHA")
           else
-            # A new branch (before is all zeros) or a force push (before is gone): every commit after
+            # A tag, a new branch (before is all zeros) or a force push (before is gone): every commit after
             # v1.3.2, the last release before the guard took e-mail and the whole Never promote lists.
             # The history up to it was already public and keeps matches of those stricter rules (an old
             # internal example, a sample e-mail, the owner's name in LICENSE), so scanning it would
@@ -60,4 +61,8 @@ jobs:
             range=(HEAD ^v1.3.2)
           fi
           git rev-list "${range[@]}" >"$RUNNER_TEMP/revs"
+          # A pushed annotated tag: its object too (name, tagger, message).
+          if [[ $GITHUB_REF == refs/tags/* ]] && [ "$(git cat-file -t "$GITHUB_REF")" = tag ]; then
+            git rev-parse "$GITHUB_REF" >>"$RUNNER_TEMP/revs"
+          fi
           python3 templates/docs-repo/bootstrap/scripts/nao_sobe.py "${args[@]}" --arvore - <"$RUNNER_TEMP/revs"
