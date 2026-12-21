@@ -2,6 +2,10 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v1.3.2 (2026-12-20)
+
+- `release-template`: when the default branch only takes pull requests and one pull request is the whole release, the CHANGELOG entry goes in that pull request and the tag follows the merge; several pull requests in one release keep a CHANGELOG pull request of their own.
+
 ## v1.3.1 (2026-12-20)
 
 - `sem_migracao.py` skips a path that a literal `_exclude` entry covers: copier never sends nor deletes it, so a migration would have nothing to do. Entries with Jinja still count.
