@@ -34,7 +34,7 @@ Done when every file of the repo is in exactly one list.
    ```
 
    (version order, so `v1.10.0` comes before `v1.9.0`; `versionsort.suffix=-` puts a `v2.0.0-rc1` before its `v2.0.0`; the `grep` drops the peeled `^{}` lines of annotated tags). Never `HEAD` or a branch: a tag is a released version, past the tests and the migration check, and its commit becomes the base of the next 3-way merge. Same tag as `_commit`: nothing to do, stop.
-3. Review the parent repo's diff before running it: in a clone of the parent repo, `git diff <_commit>..<new tag>`, with the owner, reading `copier.yml` (`_tasks`, `_migrations`) and `bootstrap/scripts/` (in ai-stack: `copier.yml` and `templates/docs-repo/`) closely, since `--trust` runs that code on this machine as this user. The parent repo's `CHANGELOG.md` summarizes; only the diff shows the code. Stop if the owner does not ok it.
+3. Check the tag is on the parent repo's main, then review its diff before running it. In a clone of the parent repo, `git fetch origin --tags` and `git merge-base --is-ancestor <new tag> origin/main`; a non-zero exit stops here: the tag points outside the protected main (a branch nobody reviewed), git hosts often let anyone with write access create a tag, and `--trust` would run that commit's code on this machine. Then, in the same clone, `git diff <_commit>..<new tag>`, with the owner, reading `copier.yml` (`_tasks`, `_migrations`) and `bootstrap/scripts/` (in ai-stack: `copier.yml` and `templates/docs-repo/`) closely, since `--trust` runs that code on this machine as this user. The parent repo's `CHANGELOG.md` summarizes; only the diff shows the code. Stop if the owner does not ok it.
 4. Run, at that tag (Template repo: add `--answers-file .copier-answers.org.yml`):
 
    ```bash

@@ -1,5 +1,6 @@
 # Claude Code's project config for working on this repo on one machine (paths, permissions,
-# worktrees). Nothing in it is part of the stack, and nothing in it is tracked.
-.claude/
+# worktrees). Nothing in it is part of the stack, and nothing in it is tracked. Rooted, so the template's
+# .claude/settings.json (templates/docs-repo/.claude/) stays tracked.
+/.claude/
 # Python bytecode: a run of a hook or script writes it next to the source, with this machine's paths inside.
 __pycache__/
