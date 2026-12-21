@@ -1,4 +1,4 @@
-import contextlib, io, json, os, shutil, subprocess, tempfile, time, unittest
+import contextlib, http.server, io, json, os, shutil, subprocess, tempfile, threading, time, unittest
 import aviso_sessao as av
 
 
@@ -68,6 +68,54 @@ class Test(unittest.TestCase):
         msgs = av.avisos(self.filho, tempo=0.5)
         self.assertLess(time.monotonic() - t0, 5)
         self.assertEqual(len(msgs), 1)  # só a main: o Parent repo não respondeu
+
+    def _respostas(self, src):
+        with open(os.path.join(self.filho, ".copier-answers.yml"), "w", encoding="utf-8") as f:
+            f.write(f"_commit: v1.2.0\n_src_path: {src}\n")
+
+    def test_src_relativo_vale_da_raiz(self):
+        self._respostas(os.path.relpath(self.pai, self.filho))
+        velho = os.getcwd()
+        os.chdir(self.base)  # o hook pode rodar com outra pasta corrente
+        self.addCleanup(os.chdir, velho)
+        self.assertIn("v1.10.0", " ".join(av.avisos(self.filho)))
+
+    def test_nao_pede_senha(self):
+        # Um Parent repo por https que pede senha (401) e um askpass que anota se foi chamado.
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="x"')
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        log = os.path.join(self.base, "askpass.log")
+        ask = os.path.join(self.base, "askpass")
+        with open(ask, "w") as f:
+            f.write(f"#!/bin/sh\necho \"$*\" >> {log}\necho x\n")
+        os.chmod(ask, 0o755)
+        self._respostas(f"http://127.0.0.1:{srv.server_port}/pai.git")
+        for k, v in (("GIT_ASKPASS", ask), ("SSH_ASKPASS", ask)):
+            os.environ[k] = v
+            self.addCleanup(os.environ.pop, k, None)
+        git(self.filho, "config", "core.askPass", ask)
+        av.avisos(self.filho, tempo=2)
+        self.assertFalse(os.path.exists(log), "o askpass foi chamado")
+
+    def test_ssh_da_pessoa_vale_mais(self):
+        self.assertIn("BatchMode", av.ambiente(self.filho)["GIT_SSH_COMMAND"])
+        git(self.filho, "config", "core.sshCommand", "ssh -i outra")
+        self.assertNotIn("GIT_SSH_COMMAND", av.ambiente(self.filho))
+        git(self.filho, "config", "--unset", "core.sshCommand")
+        os.environ["GIT_SSH"] = "/bin/false"
+        self.addCleanup(os.environ.pop, "GIT_SSH", None)
+        self.assertNotIn("GIT_SSH_COMMAND", av.ambiente(self.filho))
 
     def test_fora_de_repo(self):
         fora = os.path.join(self.base, "fora")

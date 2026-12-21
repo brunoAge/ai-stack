@@ -12,7 +12,7 @@ skill `update-docs-repo`; quem decide continua sendo a pessoa.
 
 Rede, só o git, com prazo curto e calado: um `git fetch` do origin e um `git ls-remote --tags` do Parent
 repo (o `_src_path` do arquivo de respostas), lado a lado, cada um morto depois de TEMPO segundos, sem
-pedir senha (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, o ssh em `BatchMode`). Sem rede, sem
+pedir senha (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, `GIT_ASKPASS` vazio, o ssh em `BatchMode`). Sem rede, sem
 acesso ou fora de um repo de docs, não diz nada: um aviso quebrado não pode atrapalhar o início da
 sessão, por isso o script sempre sai 0. Só biblioteca padrão, para rodar também no Windows.
 """
@@ -51,13 +51,21 @@ def git(raiz, *args):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def rede(cmd):
-    """Inicia um comando git de rede que não pede nada a ninguém."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
-    # Só quando a pessoa não escolheu o seu: um GIT_SSH_COMMAND dela (outra chave, outro ssh) vale mais.
-    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=3")
-    return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                            text=True, env=env, start_new_session=True)
+def ambiente(raiz):
+    """O ambiente de um git de rede que não pede nada a ninguém."""
+    # GIT_ASKPASS vazio vence o core.askPass e o SSH_ASKPASS (um askpass gráfico pediria a senha numa janela);
+    # SSH_ASKPASS_REQUIRE=never faz o mesmo no ssh (OpenSSH 8.4 ou mais novo).
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_ASKPASS="", SSH_ASKPASS_REQUIRE="never")
+    # Só quando a pessoa não escolheu o seu ssh (outra chave, outro programa): o dela vale mais.
+    if not (env.get("GIT_SSH") or env.get("GIT_SSH_COMMAND") or git(raiz, "config", "core.sshCommand")):
+        env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=3"
+    return env
+
+
+def rede(raiz, *args):
+    """Inicia na raiz um comando git de rede que não pede nada a ninguém."""
+    return subprocess.Popen(["git", "-C", raiz, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            text=True, env=ambiente(raiz), start_new_session=True)
 
 
 def espera(p, ate):
@@ -79,8 +87,9 @@ def avisos(raiz, tempo=TEMPO):
     if not git(raiz, "rev-parse", "--git-dir"):
         return []
     ate = time.monotonic() + tempo
-    fetch = rede(["git", "-C", raiz, "fetch", "--quiet", "origin"]) if git(raiz, "remote", "get-url", "origin") else None
-    tags = rede(["git", "ls-remote", "--tags", "--refs", src]) if src and versao(commit) else None
+    fetch = rede(raiz, "fetch", "--quiet", "origin") if git(raiz, "remote", "get-url", "origin") else None
+    # Na raiz, como o copier update: um _src_path relativo (../docs-modelo) vale a partir dela.
+    tags = rede(raiz, "ls-remote", "--tags", "--refs", src) if src and versao(commit) else None
     out = []
     if fetch:
         espera(fetch, ate)  # falhou ou passou do prazo: compara com o último fetch, que ainda diz algo
