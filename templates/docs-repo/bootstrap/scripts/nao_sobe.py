@@ -23,7 +23,7 @@ o que um commit do meio pôs e outro tirou continua no histórico:
 Sem REV, HEAD; `-` lê os commits da entrada, um por linha (a linha de comando do Windows tem limite).
 
 Duas camadas. A de formato (FORMATOS, abaixo) fica no script: diz só o formato (ID do Slack, chave
-Jira, conta AWS, host interno, IPv4 privado), não um nome. A de nomes (empresa, pessoas, hosts) fica
+Jira, conta AWS, host interno, e-mail, IPv4 privado), não um nome. A de nomes (empresa, pessoas, hosts) fica
 fora do repo, num arquivo com uma expressão regular por linha (linha que começa com `#` é
 comentário), porque o próprio padrão é o nome que não pode vazar. Um achado que é inteiro um
 exemplo conhecido (PERMITIDOS) passa; a linha que termina com `nao-sobe: ok` também, e a marca fica
@@ -55,6 +55,8 @@ FORMATOS = [
     # settings.local.json, em que o .local vem seguido de outra extensão.
     ("host-interno", r"\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:local|internal)(?![A-Za-z0-9-]|\.[A-Za-z0-9])"),
     # As três faixas da RFC 1918: https://www.rfc-editor.org/rfc/rfc1918
+    # E-mail: o mesmo padrão que o modelo põe no Never promote do LINEAGE.md.
+    ("e-mail", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
     ("ipv4-privado", r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b"),
 ]
 # Exemplos que casam com um formato e não revelam nada: o achado que é inteiro um destes passa.
@@ -66,6 +68,11 @@ PERMITIDOS = [re.compile(p) for p in (
     # As redes da RFC 1918 e os IPs de exemplo dos moldes e dos testes.
     r"10\.0\.0\.0", r"172\.16\.0\.0", r"192\.168\.0\.0",
     r"10\.1\.2\.3", r"10\.0\.0\.1", r"172\.20\.1\.1", r"192\.168\.0\.10",
+    r"noreply@anthropic\.com",  # o trailer Co-Authored-By dos commits feitos com o Claude
+    # Domínios reservados para exemplo e teste (RFC 2606): https://www.rfc-editor.org/rfc/rfc2606
+    r"[^@\s]+@(?:[A-Za-z0-9-]+\.)*(?:example\.(?:com|net|org)|[A-Za-z0-9-]+\.(?:example|invalid|test))",
+    r"[^@\s]+@[A-Za-z0-9._-]+\.md",  # import de arquivo do Claude Code (@RTK.md), não e-mail
+    r"git@(?:ssh\.)?(?:github\.com|gitlab\.com|bitbucket\.org)",  # o usuário SSH dos hosts git públicos
 )]
 MARCA = "nao-sobe: ok"
 

@@ -114,6 +114,15 @@ class TestArvore(unittest.TestCase):
         texto = "PROJ-123 ABC-42 SHA-256 UTF-8 123456789012 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 10.0.0.1\nCLAUDE.local.md settings.local.json 172.15.1.1 8.8.8.8\n"
         self.assertEqual(self.arvore(texto)[0], 0)
 
+    def test_email(self):
+        rc, out = self.arvore("fale com maria.souza@acme.com.br\n")  # nao-sobe: ok
+        self.assertEqual((rc, out.splitlines()[0]), (1, "a.md:1: casa com e-mail"))
+        self.assertNotIn("acme", out)
+        texto = ("Co-Authored-By: Claude <noreply@anthropic.com>\nfulano@example.com git@example.com a@b.example.org\n"
+                 "user.email=t@t.invalid x@host.test\nprintf '\\n@RTK.md' @CLAUDE.local.md\n"
+                 "git@github.com:o/r.git git@ssh.bitbucket.org:o/r.git\n")
+        self.assertEqual(self.arvore(texto)[0], 0)
+
     def test_marca_pula_a_linha(self):
         self.assertEqual(self.arvore("host 10.9.8.7 de exemplo nao-sobe: ok\n")[0], 0)  # nao-sobe: ok
         self.assertEqual(self.arvore("nao-sobe: ok 10.9.8.7\n")[0], 1)  # nao-sobe: ok
