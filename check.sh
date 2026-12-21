@@ -318,6 +318,7 @@ before="$(snapshot "$SCRATCH")"
   cursor_hook
   claude_hook
   rm_guard add
+  CLAUDE_PERMS=1 claude_permissions add
   link_claude_skills
 ) </dev/null >/dev/null 2>&1
 [[ -e $CLAUDE_HOME/rules/horarios.md.bak && -L $CLAUDE_HOME/skills/update-stack ]]
@@ -644,5 +645,36 @@ if command -v python3 >/dev/null; then
   ) </dev/null >/dev/null
   rm -r "${SCRATCH:?}/rg" "${SCRATCH:?}/ctmp"
 fi
+
+# Claude Code allow rules: opt-in (no terminal, or --yes alone, adds nothing), only the missing ones
+# go in and are recorded, a second run finds them present, and the uninstall gives the file back.
+(
+  export CLAUDE_HOME="$SCRATCH/cp/claude" AGENTS_HOME="$SCRATCH/cp/agents"
+  mkdir -p "$CLAUDE_HOME" "$AGENTS_HOME"
+  : >"$AGENTS_HOME/$MANIFEST"
+  printf '{"model":"opus","permissions":{"allow":["Bash(npm test)","Bash(git diff *)"],"ask":["Bash(git push *)"]}}\n' >"$CLAUDE_HOME/settings.json"
+  before="$(snapshot "$SCRATCH/cp")"
+  [[ $(claude_permissions add 2>&1) == *"no terminal, answering no"* ]]
+  [[ $(ASSUME_YES=1 claude_permissions add) == *"--yes does not include them"* ]]
+  [[ $(DRY_RUN=1 claude_permissions add) == *"would ask to add these allow rules"* ]]
+  [[ $(snapshot "$SCRATCH/cp") == "$before" ]]
+  CLAUDE_PERMS=1 claude_permissions add >/dev/null
+  want="$(jq '.permissions.allow | length' "$REPO/claude-code/permissions.json")"
+  jq -e --argjson n "$want" '.model == "opus" and .permissions.ask == ["Bash(git push *)"] and .permissions.allow[0:2] == ["Bash(npm test)","Bash(git diff *)"] and (.permissions.allow | length) == $n + 1' "$CLAUDE_HOME/settings.json" >/dev/null
+  [[ $(grep -c '^allow ' "$AGENTS_HOME/$MANIFEST") == $((want - 1)) ]] && ! grep -qF 'allow:Bash(git diff *)' "$AGENTS_HOME/$MANIFEST"
+  [[ $(CLAUDE_PERMS=1 claude_permissions add) == *"are present in"* ]]
+  MODE=uninstall ASSUME_YES=1 claude_permissions remove >/dev/null
+  [[ $(snapshot "$SCRATCH/cp") == "$before" ]]
+  # A missing settings.json: --claude-permissions makes it, and the uninstall removes it.
+  mv "$CLAUDE_HOME/settings.json" "$SCRATCH/cp.json"
+  CLAUDE_PERMS=1 claude_permissions add >/dev/null
+  cmp -s <(jq -S . "$CLAUDE_HOME/settings.json") <(jq -S . "$REPO/claude-code/permissions.json")
+  MODE=uninstall claude_permissions remove >/dev/null
+  [[ ! -e $CLAUDE_HOME/settings.json && ! -s $AGENTS_HOME/$MANIFEST ]]
+  # permissions.json itself is never copied into ~/.claude/.
+  copy_stack_files >/dev/null
+  [[ ! -e $CLAUDE_HOME/permissions.json ]]
+) </dev/null
+rm -r "${SCRATCH:?}/cp" "${SCRATCH:?}/cp.json"
 
 echo "check.sh: OK"

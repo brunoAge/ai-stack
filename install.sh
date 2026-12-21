@@ -15,6 +15,7 @@ WITH_KIRO="${WITH_KIRO:-0}" # test-only env (check.sh); users pass --kiro
 DRY_RUN="${DRY_RUN:-0}"
 ASSUME_YES="${ASSUME_YES:-0}"
 PERSONAL="${PERSONAL:-}" # 1 installs the personal rules, 0 skips them, empty asks; test-only env, users pass --personal-rules
+CLAUDE_PERMS="${CLAUDE_PERMS:-}" # 1 adds Claude Code's read-only allow rules, 0 skips them, empty asks; test-only env, users pass --claude-permissions
 MODE=install
 LEGACY=0 # --legacy-uninstall: an uninstall without a manifest goes by content alone
 ONLY_TOOLS=""
@@ -95,12 +96,17 @@ Usage: ./install.sh [options]
                      kiro-cli is on the PATH).
   --personal-rules   Also install the owner's personal rules (abbreviaturas, pt-br,
                      horarios, shell-zsh, sudo-pkexec, model-budget) without asking.
+  --claude-permissions
+                     Also add claude-code/permissions.json (read-only git and rtk
+                     commands) to permissions.allow in ~/.claude/settings.json without
+                     asking. Part of rules.
   -y, --yes          Answer yes to every question (run the remote installers, overwrite
                      with .bak, add hooks, append @RTK.md to CLAUDE.md, apply the
                      uninstall). Without it each curl | bash and npx installer asks
-                     first, showing its URL. Does not
-                     include the personal rules. Agents: show the user the --dry-run
-                     output first, and ask before adding --personal-rules.
+                     first, showing its URL. Does not include the personal rules
+                     nor the Claude Code allow rules. Agents: show the user the
+                     --dry-run output first, and ask before adding --personal-rules
+                     or --claude-permissions.
   --uninstall        Undo what the install recorded in ~/.agents/.ai-stack-manifest (files
                      that still match the repo or an older committed version of it, the
                      RTK hook entries, the @RTK.md line, skill links) and restore .bak
@@ -148,6 +154,7 @@ parse_args() {
       --yes | -y) ASSUME_YES=1 ;;
       --kiro) WITH_KIRO=1 ;;
       --personal-rules) PERSONAL=1 ;;
+      --claude-permissions) CLAUDE_PERMS=1 ;;
       --uninstall) MODE=uninstall ;;
       --legacy-uninstall) MODE=uninstall LEGACY=1 ;;
       --only) set_only "${2:-}"; shift ;;
@@ -620,6 +627,57 @@ rm_guard_jq() {
   RM_GUARD_REMOVE="${CLAUDE_RTK_HOOK_REMOVE//'"rtk hook claude"'/"$q"}"
 }
 
+# claude_permissions add|remove: the allow rules of claude-code/permissions.json in
+# ~/.claude/settings.json. Opt-in, like the personal rules: an allow rule widens what runs without a
+# question, and the file is the user's. Only the rules it lacks are added, each recorded in the
+# manifest as "allow <settings.json>#allow:<rule>", so the uninstall takes out those and keeps the user's.
+claude_permissions() {
+  local file="$CLAUDE_HOME/settings.json" src rules tmp n
+  src="$(stack_root)/claude-code/permissions.json"
+  [[ -e $src ]] || return 0
+  if [[ $1 == remove ]]; then
+    [[ -e $AGENTS_HOME/$MANIFEST ]] || return 0 # only the manifest says which rules the stack added
+    rules="$(F="$file#allow:" awk 'index($0, "allow " ENVIRON["F"]) == 1 { print substr($0, length(ENVIRON["F"]) + 7) }' "$AGENTS_HOME/$MANIFEST" | jq -Rsc 'split("\n") | map(select(. != ""))')"
+    [[ $rules != "[]" && -e $file ]] || return 0
+    json_object "$file"
+    if linked "$file"; then warn "remove the stack's allow rules yourself: jq --argjson r '$rules' '.permissions.allow -= \$r' '$(readlink -f "$file")'"; return 0; fi
+    tmp="$(mktemp "$WORK/perms.XXXXXX")"
+    jq --argjson r "$rules" '.permissions.allow -= $r | if .permissions.allow == [] then del(.permissions.allow) else . end | if .permissions == {} then del(.permissions) else . end' "$file" >"$tmp"
+    if [[ -e $file.bak && $(jq -S . "$tmp") == "$(jq -S . "$file.bak" 2>/dev/null)" ]]; then
+      act "restore $file from $file.bak (the allow rules were the only change)" mv "$file.bak" "$file"
+    elif [[ $(jq -c . "$tmp") == "{}" ]]; then
+      act "remove $file (it only held the stack's allow rules)" rm_and_prune "$file"
+    else
+      diff -u "$file" "$tmp" || true
+      act "remove the stack's allow rules from $file (diff above)" write_into "$tmp" "$file"
+    fi
+    rm -f "$tmp"
+    while IFS= read -r n; do forget "$file#allow:$n"; done < <(jq -r '.[]' <<<"$rules")
+    return 0
+  fi
+  if [[ -e $file ]]; then json_object "$file"; fi
+  # The rules settings.json lacks, in permissions.json's order.
+  rules="$(jq -c --slurpfile cur <(if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi) '.permissions.allow - ($cur[0].permissions.allow // [])' "$src")"
+  if [[ $rules == "[]" ]]; then log "the allow rules of claude-code/permissions.json are present in $file"; return 0; fi
+  if [[ $CLAUDE_PERMS == 0 ]]; then log "allow rules of claude-code/permissions.json not added (--claude-permissions adds them)"; return 0; fi
+  if [[ $CLAUDE_PERMS != 1 && $ASSUME_YES == 1 && $DRY_RUN != 1 ]]; then log "allow rules skipped: --yes does not include them (add --claude-permissions)"; return 0; fi
+  if linked "$file"; then warn "add the allow rules yourself: jq --argjson r '$rules' '.permissions.allow = ((.permissions.allow // []) + \$r)' '$(readlink -f "$file")'"; return 0; fi
+  tmp="$(mktemp "$WORK/perms.XXXXXX")"
+  if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi | jq --argjson r "$rules" '.permissions.allow = ((.permissions.allow // []) + $r)' >"$tmp"
+  if [[ -e $file ]]; then diff -u "$file" "$tmp" || true; else jq -c . "$tmp"; fi
+  if [[ $DRY_RUN == 1 ]]; then
+    if [[ $CLAUDE_PERMS == 1 ]]; then log "would add these allow rules to $file"; else log "would ask to add these allow rules to $file (--claude-permissions adds them without asking; --yes alone skips them)"; fi
+  elif [[ $CLAUDE_PERMS == 1 ]] || ask "Add these read-only allow rules to $file (README, Claude Code permissions)?"; then
+    if [[ -e $file ]]; then backup "$file"; fi
+    while IFS= read -r n; do record allow "$file#allow:$n"; done < <(jq -r '.[]' <<<"$rules")
+    if [[ -e $file ]]; then write_into "$tmp" "$file"; else mkdir -p "$(dirname "$file")" && cp "$tmp" "$file"; fi
+    log "added $(jq length <<<"$rules") allow rules to $file"
+  else
+    log "kept $file without the allow rules"
+  fi
+  rm -f "$tmp"
+}
+
 # rm_guard add|remove: the rm guard entry in ~/.claude/settings.json, added after its file is in
 # place. It runs python3, so without python3 on the PATH it is not added (it would fail on every
 # shell command).
@@ -671,6 +729,7 @@ copy_stack_files() {
     while IFS= read -r -d '' src; do
       rel="${src#"$stack/claude-code/"}"
       case $rel in
+        permissions.json) continue ;; # merged into settings.json by claude_permissions, not copied
         rules/* | agents/* | hooks/*) want rules || continue ;;
         *) want rtk || continue ;; # CLAUDE.md and RTK.md
       esac
@@ -830,6 +889,7 @@ uninstall_steps() {
   install_ponytail
   if want rtk cursor; then remove_hook "$CURSOR_HOME/hooks.json" "$RTK_HOOK_PRESENT" "$RTK_HOOK_REMOVE" "$RTK_HOOK_MERGE"; fi
   # The reverse of the install's order, so the last change undone in settings.json meets its .bak.
+  if want rules claude; then claude_permissions remove; fi
   if want rules claude; then rm_guard remove; fi
   if want rtk claude; then remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"; fi
 }
@@ -1010,6 +1070,7 @@ install_stack() {
   if want rules; then decide_personal; fi
   copy_stack_files
   if want rules claude; then rm_guard add; fi
+  if want rules claude; then claude_permissions add; fi
   copy_kiro_files
   install_ponytail
   if want skills claude; then link_claude_skills; fi

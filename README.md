@@ -63,6 +63,7 @@ Everything the install can touch, before you run it. `--only` limits it to some 
 | `~/.claude/hooks/rm-fora-do-temp.py` | The [rm guard](#rm-guard) hook | `rules` |
 | `~/.claude/CLAUDE.md`, `~/.claude/RTK.md` | A missing `CLAUDE.md` is created with one line, `@RTK.md`. An existing one is never replaced: if it lacks that line, the install asks and appends it, the rest stays. The uninstall takes out only that line | `rtk` |
 | `~/.claude/settings.json` | Adds one `PreToolUse` entry (`rtk hook claude`); the rest of the file stays | `rtk` |
+| `~/.claude/settings.json` | Only on request (`--claude-permissions`, or yes to the question): adds the missing rules of [`claude-code/permissions.json`](claude-code/permissions.json) to `permissions.allow`, each one recorded, so the uninstall takes out only those | `rules` |
 | `~/.claude/settings.json` | Adds one `PreToolUse` entry that runs the rm guard (`python3 <CLAUDE_HOME>/hooks/rm-fora-do-temp.py`), only when `python3` is on the `PATH`; an entry that already runs a file of that name counts as present. The rest of the file stays | `rules` |
 | `~/.agents/skills/` | `update-stack/`, `troglodita/`; Matt's skills through the skills CLI (which also writes `~/.agents/.skill-lock.json` and uses npm's cache) | `skills` |
 | `~/.claude/skills/` | One symlink per skill in `~/.agents/skills/` (Claude Code reads only this folder); an existing entry is never replaced | `skills` |
@@ -86,7 +87,7 @@ It undoes only what the install recorded in `~/.agents/.ai-stack-manifest` (unde
 - A file identical to the repo's copy, or to an older committed version of it, is removed, or replaced by its `<file>.bak` when there is one (a `.bak` that is itself an older copy of the stack goes too). A file you changed since is kept and listed as `kept`.
 - `~/.claude/CLAUDE.md`: only the `@RTK.md` line comes out, the rest stays. The file itself goes only when it is exactly the stack's one-liner (or gets its `.bak` back, left by an older version of the stack that replaced it).
 - A symlink is kept, and listed as `kept`; a symlinked hook config gets the `jq` command that removes the hook by hand.
-- The RTK hook entries come out of `~/.cursor/hooks.json` and `~/.claude/settings.json`, and the rm guard entry out of `~/.claude/settings.json`; the rest of each file stays. The changes to one file are undone in the reverse order of the install, so when the stack's entries were the only change, the `.bak` comes back; a file that held only the stack's entries is removed. With two entries in `settings.json`, the dry run plans each removal against the file as it is now, so it says "remove" where the real run ends by restoring the `.bak`.
+- The RTK hook entries come out of `~/.cursor/hooks.json` and `~/.claude/settings.json`, and the rm guard entry and the allow rules the install added out of `~/.claude/settings.json`; the rest of each file stays. The changes to one file are undone in the reverse order of the install, so when the stack's entries were the only change, the `.bak` comes back; a file that held only the stack's entries is removed. With two entries in `settings.json`, the dry run plans each removal against the file as it is now, so it says "remove" where the real run ends by restoring the `.bak`.
 - Links in `~/.claude/skills/` to the repo's skills, and links to `~/.agents/skills/` whose skill is gone, are removed. Real folders are never touched.
 - Folders left empty are removed, never `~/.cursor`, `~/.claude`, `~/.kiro` or `~/.agents` themselves.
 - Ponytail: if a copy is on disk, the real run fetches the pinned file to compare (the dry run does not).
@@ -102,7 +103,8 @@ It stays: the CLIs and RTK (each has its own uninstall in its docs), Matt's skil
 | `--only LIST` | Comma-separated parts. Tools: `cursor`, `claude`, `kiro`. Pieces: `cli` (the agent CLIs and copier), `rtk` (RTK, its hooks, `RTK.md`, the `@RTK.md` line in `CLAUDE.md`, Kiro's `rtk.md`), `skills` (Matt's skills, `update-stack`, `troglodita`, the Claude Code links), `rules` (rules, steering, agents, Ponytail, Kiro permissions, Claude Code's rm guard). A tool alone gets all pieces, a piece alone goes to all tools, both together give only those pieces for those tools: `--only claude,rules` installs only Claude Code's rules and agents. `kiro` implies `--kiro` |
 | `--kiro` | Also installs Kiro CLI when missing and configures it. Without it, Kiro is configured only if `kiro-cli` is on the `PATH` |
 | `--personal-rules` | Installs the [personal rules](#personal-and-core-rules) without asking |
-| `-y`, `--yes` | Answers yes to every question: run the remote installers, overwrite (keeping `.bak`), add a hook to an existing file, append `@RTK.md` to an existing `CLAUDE.md`, apply the uninstall. It does not include the personal rules. `ASSUME_YES=1` does the same |
+| `--claude-permissions` | Adds the [Claude Code allow rules](#claude-code-permissions) to `~/.claude/settings.json` without asking. Without it the install shows the diff and asks; no terminal, or `--yes` alone, leaves them out |
+| `-y`, `--yes` | Answers yes to every question: run the remote installers, overwrite (keeping `.bak`), add a hook to an existing file, append `@RTK.md` to an existing `CLAUDE.md`, apply the uninstall. It does not include the personal rules nor the Claude Code allow rules. `ASSUME_YES=1` does the same |
 | `--uninstall` | See [Uninstall](#uninstall). Combines with `--dry-run`, `--yes` and `--only` |
 | `--legacy-uninstall` | `--uninstall` for an install by an older version that left no manifest: it goes by content alone, so a file you had before that matches the repo goes too. With a manifest it is `--uninstall` |
 | `-h`, `--help` | Prints the options |
@@ -129,7 +131,7 @@ Self-check (syntax, shellcheck warnings if installed, and the install and uninst
 | [`troglodita`](cursor/skills/troglodita/SKILL.md) | Compressed pt-BR replies (telegraphic diagnoses, imperative actions) while the mode is on; text that leaves the chat only when asked. The personal rule `pt-br` turns it on for chat replies. A personal version of [leninejunior/troglodita](https://github.com/leninejunior/troglodita) | `cursor/skills/` |
 | Personal rules | See below | `cursor/rules/` |
 
-Not here on purpose: permissions, MCP (Model Context Protocol) servers and other personal settings (`~/.cursor/cli-config.json`, `~/.claude/settings.json` beyond the RTK hook and the rm guard, `~/.claude.json`, `~/.kiro/settings/mcp.json` and `cli.json`). Each machine keeps its own. The one exception is Kiro's `permissions.yaml`: without it, every rtk-rewritten command and every sub-agent launch prompts.
+Not here on purpose: permissions, MCP (Model Context Protocol) servers and other personal settings (`~/.cursor/cli-config.json`, `~/.claude/settings.json` beyond the RTK hook, the rm guard and the opt-in allow rules, `~/.claude.json`, `~/.kiro/settings/mcp.json` and `cli.json`). Each machine keeps its own. The exceptions are Kiro's `permissions.yaml` and, on request, Claude Code's [allow rules](#claude-code-permissions): without them, every rtk-rewritten command prompts (and, in Kiro, every sub-agent launch).
 
 ### Personal and core rules
 
@@ -181,6 +183,15 @@ The model slugs in the workflow preferences and agent files are my choices for m
   }
   ```
 - The Claude Code rule assumes the main session runs Opus: `"model": "opus"` in `~/.claude/settings.json`, or `/model opus`. The script does not set it.
+
+### Claude Code permissions
+
+[`claude-code/permissions.json`](claude-code/permissions.json) is the Claude Code twin of Kiro's [`permissions.yaml`](kiro/settings/permissions.yaml): read-only `git` commands, `which`, and the `rtk` forms of the same commands. Why they are needed: Claude Code runs a [built-in set of read-only commands](https://code.claude.com/docs/en/permissions#read-only-commands) (`git status`, `git log`, `ls`...) without a prompt, but the RTK hook rewrites `git status` to `rtk git status`, and Claude Code checks the permission rules against the command the hook returns, not the one Claude wrote ([`updatedInput`](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)). So without these rules every rewritten read prompts.
+
+- **No `Bash(rtk *)`**, for the same reason: the hook rewrites `git push` to `rtk git push`, so `rtk *` would let a push, or any other command RTK wraps, run without a prompt. Only the `rtk` forms of read-only commands are listed. If your `settings.json` has `Bash(rtk *)`, consider replacing it with these.
+- **`git remote` and `git remote -v` only**, not `git remote *`, which also matches `git remote add` and `git remote set-url` (a changed remote that a later, approved `git push` would use). `rtk gain` and `rtk gain --history` only, not `rtk gain *`, which matches `--reset`.
+- `git diff *`, `git log *` and `git show *` still match `--output=<file>`, which writes a file: accepted, since it is rare and visible in the transcript.
+- **Opt-in**: settings are yours and an allow rule widens what runs without a question, so the install asks, shows the diff, and `--yes` alone leaves them out; `--claude-permissions` adds them without the question. Only the rules your file lacks are added, after the ones you have, each recorded in the manifest (`allow <settings.json>#allow:<rule>`), so `--uninstall` takes out only those.
 
 ### rm guard
 
