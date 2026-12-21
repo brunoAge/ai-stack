@@ -175,21 +175,32 @@ def caminho_do_cabecalho(valor, prefixo):
     return valor[len(prefixo):]
 
 
+def caminho_do_diff(resto):
+    """O caminho de um `diff --git a/x b/x`: com --no-renames os dois lados são o mesmo caminho, então
+    a linha se parte ao meio, mesmo com espaço no nome. Outro formato sai com erro, como no cabeçalho."""
+    meio = len(resto) // 2
+    a, b = caminho_do_cabecalho(resto[:meio], "a/"), caminho_do_cabecalho(resto[meio + 1:], "b/")
+    if a != b or resto[meio:meio + 1] != " ":
+        raise ValueError(f"cabeçalho de diff que não se lê: {resto!r}")
+    return b
+
+
 def adicionadas(diff):
     """(arquivo, linha no arquivo novo, texto) de cada linha adicionada de um diff unificado com -U0;
-    a linha 0 é o caminho de um arquivo novo (um renomeado também, com --no-renames)."""
+    a linha 0 é o caminho de um arquivo novo (um renomeado também, com --no-renames), vazio também."""
     # `+++ ` só é cabeçalho entre o `diff --git` e o primeiro `@@`: dentro do hunk, é uma linha
-    # adicionada que começa com `++ ` (ou um `-- ` removido vira `--- `).
-    arq, n, cabecalho, novo = None, 0, False, False
-    for linha in diff.splitlines():
-        if linha.startswith("diff "):
-            arq, cabecalho, novo = None, True, False
-        elif cabecalho and linha.startswith("--- "):
-            novo = caminho_do_cabecalho(linha[4:], "a/") is None
+    # adicionada que começa com `++ ` (ou um `-- ` removido vira `--- `). O caminho do arquivo novo vem
+    # do `diff --git`, porque o vazio não tem `---` nem `+++`.
+    arq, n, cabecalho = None, 0, False
+    # Só \n: o splitlines() também quebra em \r, \f, \v, \x1c-\x1e, \x85, U+2028 e U+2029, e o que
+    # viesse depois dessas quebras não começaria com `+`.
+    for linha in diff.split("\n"):
+        if linha.startswith("diff --git "):
+            arq, cabecalho = caminho_do_diff(linha[11:]), True
+        elif cabecalho and linha.startswith("new file mode "):
+            yield arq, 0, arq
         elif cabecalho and linha.startswith("+++ "):
             arq = caminho_do_cabecalho(linha[4:], "b/")
-            if arq and novo:
-                yield arq, 0, arq
         elif linha.startswith("@@"):
             m = HUNK.match(linha)
             n, cabecalho = (int(m.group(1)) if m else 0), False
@@ -453,12 +464,12 @@ def main(argv=None):
     # --no-textconv leem todo arquivo como texto; --no-renames mostra o caminho novo de um renomeado.
     r = subprocess.run(["git", "-C", a.repo, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
                         "--text", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-U0", a.range],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+                       capture_output=True)  # bytes: o modo texto troca um \r solto por quebra de linha
     if r.returncode:
-        print(r.stderr.strip() or f"git diff {a.range} falhou", file=sys.stderr)
+        print(r.stderr.decode("utf-8", "replace").strip() or f"git diff {a.range} falhou", file=sys.stderr)
         return 2
     try:
-        lista = achados(r.stdout, padroes)
+        lista = achados(r.stdout.decode("utf-8", "replace"), padroes)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2

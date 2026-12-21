@@ -117,6 +117,28 @@ class Test(unittest.TestCase):
         git(self.raiz, "commit", "-qm", "mv")
         self.assertEqual(self.roda("--lineage", outro, "HEAD~1..HEAD"), (1, "Acme-notas.md:0: casa com `\\bAcme\\b` (Never promote)\n"))
 
+    def test_diff_so_quebra_em_nova_linha(self):
+        """\f, \v, \x1c, \x85, U+2028 e um \r solto não partem a linha: o que vem depois é conferido."""
+        for sep in ("\v", "\f", "\x1c", "\x85", "\u2028", "\u2029", "\r"):
+            with self.subTest(repr(sep)):
+                with open(os.path.join(self.raiz, "a.md"), "ab") as f:
+                    f.write(f"ok {sep} conta 123456789012\n".encode())
+                git(self.raiz, "commit", "-qam", "x")
+                self.assertEqual(self.roda("HEAD~1..HEAD")[0], 1)
+        with open(os.path.join(self.raiz, "mac.md"), "wb") as f:
+            f.write(b"um\r123456789012\r")  # só CR, como no Mac antigo
+        git(self.raiz, "add", "-A")
+        git(self.raiz, "commit", "-qm", "cr")
+        self.assertEqual(self.roda("HEAD~1..HEAD"), (1, "mac.md:1: casa com `\\b\\d{12}\\b` (Never promote)\n"))
+
+    def test_arquivo_novo_vazio_tem_o_caminho_conferido(self):
+        for nome in ("123456789012.md", "com espaço 123456789012.md", "tab\t123456789012.md"):
+            with self.subTest(nome):
+                open(os.path.join(self.raiz, nome), "w").close()
+                git(self.raiz, "add", "-A")
+                git(self.raiz, "commit", "-qm", "vazio")
+                self.assertEqual(self.roda("HEAD~1..HEAD"), (1, f"{nome}:0: casa com `\\b\\d{{12}}\\b` (Never promote)\n"))
+
     def test_cabecalho_que_nao_se_le_sai_2(self):
         with self.assertRaises(ValueError):
             list(ns.adicionadas("diff --git x/a y/a\n--- x/a\n+++ y/a\n@@ -0,0 +1 @@\n+Acme\n"))
