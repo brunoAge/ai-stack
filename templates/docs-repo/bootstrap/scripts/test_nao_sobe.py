@@ -90,7 +90,7 @@ class Test(unittest.TestCase):
         outro = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-L.md")
         self.addCleanup(os.remove, outro)
         with open(outro, "w", encoding="utf-8") as f:
-            f.write("- **Never promote:**\n  - `Acme`\n")
+            f.write("- **Never promote:**\n  - `\\bAcme\\b`\n")
         def um_commit(nome, dado=b"feito na Acme\n"):
             with open(os.path.join(self.raiz, nome), "wb") as f:
                 f.write(dado)
@@ -103,19 +103,19 @@ class Test(unittest.TestCase):
                 git(self.raiz, "config", chave, valor)
                 self.assertEqual(um_commit(f"{chave}.md")[0], 1)
                 git(self.raiz, "config", "--unset", chave)
-        casos = [("tab\tnome.md", None), ('aspas".md', None), ("espaço ç.md", None), ("b.bin", b"x\0Acme\n"),
+        casos = [("tab\tnome.md", None), ('aspas".md', None), ("espaço ç.md", None), ("b.bin", b"x\0Acme\n"), ("c.bin", b"Acme\0x\n"),
                  ("u16.md", "feito na Acme\n".encode("utf-16"))]
         for nome, dado in casos:
             with self.subTest(nome):
                 rc, out = um_commit(nome, *(dado,) if dado else ())
                 self.assertEqual(rc, 1)
-                self.assertIn(":1: casa com `Acme`", out)
+                self.assertIn(":1: casa com `\\bAcme\\b`", out)
         with open(os.path.join(self.raiz, ".gitattributes"), "w") as f:
             f.write("*.txt binary\n")
         self.assertEqual(um_commit("z.txt")[0], 1)
         git(self.raiz, "mv", "a.md", "Acme-notas.md")
         git(self.raiz, "commit", "-qm", "mv")
-        self.assertEqual(self.roda("--lineage", outro, "HEAD~1..HEAD"), (1, "Acme-notas.md:0: casa com `Acme` (Never promote)\n"))
+        self.assertEqual(self.roda("--lineage", outro, "HEAD~1..HEAD"), (1, "Acme-notas.md:0: casa com `\\bAcme\\b` (Never promote)\n"))
 
     def test_cabecalho_que_nao_se_le_sai_2(self):
         with self.assertRaises(ValueError):
@@ -359,10 +359,11 @@ class TestArvore(unittest.TestCase):
         self.assertTrue(out.startswith("x\ny.md:1: casa com ipv4-privado\n"), out)
 
     def test_todo_blob_e_texto(self):
-        f = self.nomes("Acme\n")
+        f = self.nomes("\\bAcme\\b\n")
         frase = "feito na Acme\n"
         casos = {"binary": (frase.encode(), "b.md binary\n", None), "-diff": (frase.encode(), "b.md -diff\n", None),
                  "info/attributes": (frase.encode(), None, "*.md binary\n"), "NUL": (b"x\0" + frase.encode(), None, None),
+                 "NUL colado": (b"x\0Acme\n", None, None),
                  "UTF-16 com BOM": (frase.encode("utf-16"), None, None), "UTF-16 sem BOM": (frase.encode("utf-16-le"), None, None)}
         for caso, (conteudo, atributos, info) in casos.items():
             with self.subTest(caso):

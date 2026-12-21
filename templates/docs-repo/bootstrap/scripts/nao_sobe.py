@@ -194,7 +194,7 @@ def adicionadas(diff):
             m = HUNK.match(linha)
             n, cabecalho = (int(m.group(1)) if m else 0), False
         elif arq and not cabecalho and linha.startswith("+"):
-            yield arq, n, linha[1:].replace("\0", "")  # um NUL partiria um nome (UTF-16)
+            yield arq, n, sem_nul(linha[1:])
             n += 1
 
 
@@ -254,12 +254,17 @@ def git_bytes(repo, *args, entrada=None):
     return r.stdout
 
 
+def sem_nul(t):
+    """NUL fora: tirado quando é UTF-16 sem BOM (um NUL a cada dois caracteres, que partiria o
+    nome), trocado por espaço no resto (separador de binário, que colaria duas palavras)."""
+    return t.replace("\0", "" if t.count("\0") * 3 >= len(t) else " ")
+
+
 def texto(b):
-    """O conteúdo de um blob como texto: UTF-16 com BOM decodificado, e sem NUL, que parte um nome
-    (UTF-16 sem BOM, arquivo com NUL no meio)."""
+    """O conteúdo de um blob como texto: UTF-16 com BOM decodificado, e sem NUL (sem_nul)."""
     if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return b.decode("utf-16", "replace")
-    return b.decode("utf-8", "replace").replace("\0", "")
+    return sem_nul(b.decode("utf-8", "replace"))
 
 
 def blobs(repo, shas):
