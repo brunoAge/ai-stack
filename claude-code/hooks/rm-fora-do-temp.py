@@ -145,7 +145,8 @@ def main() -> None:
         return  # native Windows: no uid, and the paths are not POSIX
     data = json.load(sys.stdin)
     command = data.get("tool_input", {}).get("command", "")
-    if not re.search(r"(^|[\s;&|(/])rm(\s|$)", command):
+    # A cheap filter on the raw text only: the shell's quoting (`\rm`, `"rm"`, `r''m`) is undone by segments().
+    if "rm" not in command:
         return
     outside = targets_outside(command, data.get("cwd") or os.getcwd())
     if outside:
@@ -184,6 +185,8 @@ def _selftest() -> None:
     assert targets_outside('for f in a b; do rm "$f"; done', c) == ["$f"]
     assert targets_outside(f'D={t}a/../../../etc; rm -rf "$D"', c) == [f"{t}a/../../../etc"]
     assert targets_outside("echo rm", c) == []
+    for quoted in (r"\rm -rf /etc/x", '"rm" -rf /etc/x', "'rm' -rf /etc/x", "r''m -rf /etc/x"):
+        assert targets_outside(quoted, c) == ["/etc/x"], quoted
     import tempfile
     os.makedirs(t, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=t) as d:
