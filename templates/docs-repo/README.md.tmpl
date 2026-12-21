@@ -21,11 +21,11 @@ O obrigatório é o [Caminho mínimo](AGENTS.md#caminho-mínimo): prateleira e m
   - Decisão difícil de reverter: ADR. O que aconteceu, com data: Caso. O que falta fazer: To-do.
   - Só de um sistema: no repo dele. Na dúvida: não commite (é Rascunho).
 
-<!-- MODELO_INI: apague daqui até MODELO_FIM depois do primeiro commit -->
+<!-- MODELO_INI: o --placeholders não lê daqui até MODELO_FIM; a seção fica (veja o porquê abaixo) -->
 
 ## Como usar este modelo
 
-Apague esta seção (de `MODELO_INI` a `MODELO_FIM`) depois do primeiro commit.
+Esta seção fica no repo depois do primeiro commit: conta como ele nasceu e como mudar uma resposta, e o Parent repo a mantém em dia. Apagá-la faria do `README.md` um Override, e cada mudança dela no Parent repo voltaria como conflito na Template update.
 
 1. Este modelo nasce com o [copier](https://copier.readthedocs.io) a partir do Parent repo (o [ai-stack](https://github.com/brunoAge/ai-stack) ou um Template repo que nasceu dele), de preferência pela skill `new-docs-repo`. O repo novo guarda o Parent repo no `LINEAGE.md` e recebe as atualizações pela `update-docs-repo`; o que é do time não muda, e nada dele sai do repo sem Promotion. À mão, com o copier 9.19.1 (o `install.sh` do Parent repo o instala):
 
