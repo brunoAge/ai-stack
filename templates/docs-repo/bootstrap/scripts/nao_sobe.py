@@ -96,14 +96,18 @@ def entradas(texto):
 
 def adicionadas(diff):
     """(arquivo, linha no arquivo novo, texto) de cada linha adicionada de um diff unificado com -U0."""
-    arq, n = None, 0
+    # `+++ ` só é cabeçalho entre o `diff --git` e o primeiro `@@`: dentro do hunk, é uma linha
+    # adicionada que começa com `++ ` (ou um `-- ` removido vira `--- `).
+    arq, n, cabecalho = None, 0, False
     for linha in diff.splitlines():
-        if linha.startswith("+++ "):
+        if linha.startswith("diff "):
+            arq, cabecalho = None, True
+        elif cabecalho and linha.startswith("+++ "):
             arq = linha[6:] if linha.startswith("+++ b/") else None
         elif linha.startswith("@@"):
             m = HUNK.match(linha)
-            n = int(m.group(1)) if m else 0
-        elif arq and linha.startswith("+"):
+            n, cabecalho = (int(m.group(1)) if m else 0), False
+        elif arq and not cabecalho and linha.startswith("+"):
             yield arq, n, linha[1:]
             n += 1
 

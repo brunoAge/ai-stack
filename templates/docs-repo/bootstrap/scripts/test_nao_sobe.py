@@ -50,6 +50,17 @@ class Test(unittest.TestCase):
         git(self.raiz, "commit", "-qam", "tira")
         self.assertEqual(self.roda("HEAD~1..HEAD")[0], 0)  # linha removida não conta
 
+    def test_linha_com_mais_mais_nao_e_cabecalho(self):
+        """Uma linha `++ ` vira `+++ ` no diff; não pode desligar a conferência do resto do arquivo."""
+        with open(os.path.join(self.raiz, "a.md"), "w", encoding="utf-8") as f:
+            f.write("-- tirada\n")
+        git(self.raiz, "commit", "-qam", "y")
+        with open(os.path.join(self.raiz, "a.md"), "w", encoding="utf-8") as f:
+            f.write("++ posta\nconta 123456789012\n")
+        git(self.raiz, "commit", "-qam", "z")
+        rc, out = self.roda("HEAD~1..HEAD")
+        self.assertEqual((rc, out.splitlines()), (1, ["a.md:2: casa com `\\b\\d{12}\\b` (Never promote)"]))
+
     def test_sem_lineage_e_range_ruim(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(ns.main(["--lineage", os.path.join(self.raiz, "nao.md"), "HEAD"]), 2)
