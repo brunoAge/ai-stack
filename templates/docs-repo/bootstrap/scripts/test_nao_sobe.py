@@ -200,6 +200,9 @@ class TestArvore(unittest.TestCase):
             rc = ns.main(["--repo", self.raiz, "--arvore", *args])
         return rc, out.getvalue() + err.getvalue()
 
+    def rev(self):
+        return subprocess.run(["git", "-C", self.raiz, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
     def nomes(self, texto):
         caminho = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-nao-sobe.txt")
         self.addCleanup(os.remove, caminho)
@@ -393,6 +396,26 @@ class TestArvore(unittest.TestCase):
         rc, out = confere("tag", "-a", "v9", "-m", "release da Acme", rev="v9")
         self.assertEqual(rc, 1)
         self.assertRegex(out, r"^\(tag [0-9a-f]{12}\):6: casa com ")
+
+    @unittest.skipUnless(shutil.which("ssh-keygen"), "sem ssh-keygen para assinar a tag")
+    def test_tag_assinada_embutida_no_merge(self):
+        """O merge de uma tag assinada a embute no commit (mergetag), que a publica mesmo apagada."""
+        f = self.nomes("Acme\n")
+        self.arvore("limpo\n")
+        chave = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-k")
+        self.addCleanup(os.remove, chave)
+        self.addCleanup(os.remove, chave + ".pub")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", chave], check=True, capture_output=True)
+        git(self.raiz, "checkout", "-q", "-b", "lado")
+        git(self.raiz, "commit", "-q", "--allow-empty", "-m", "lado")
+        git(self.raiz, "-c", "gpg.format=ssh", "-c", f"user.signingkey={chave}", "tag", "-s", "v10", "-m", "release da Acme")
+        git(self.raiz, "checkout", "-q", "-")
+        git(self.raiz, "commit", "-q", "--allow-empty", "-m", "outro")
+        git(self.raiz, "merge", "-q", "--no-ff", "-m", "merge", "v10")
+        git(self.raiz, "tag", "-d", "v10")
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            rc = ns.main(["--repo", self.raiz, "--padroes-arquivo", f, "--arvore"])
+        self.assertEqual((rc, out.getvalue()), (1, f"(commit {self.rev()[:12]}):11: casa com {os.path.basename(f)}:1\n"))
 
     def test_dono_do_license_passa(self):
         f = self.nomes("Fulano\\s+Acme\n\\bAcme\\b\n")

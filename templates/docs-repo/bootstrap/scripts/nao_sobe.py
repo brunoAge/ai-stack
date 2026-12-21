@@ -347,19 +347,25 @@ def dono(repo, rev):
 
 def metadados(repo, rev):
     """(rótulo, linha, texto) do objeto de rev: autor, committer e mensagem do commit; nome, tagger e
-    mensagem da tag anotada. O rótulo diz o tipo e o objeto, porque o mesmo achado em dois commits
-    são dois achados."""
+    mensagem da tag anotada, e a do cabeçalho `mergetag`, que o merge de uma tag anotada embute no
+    commit e publica com ele, mesmo depois que a tag é apagada (sem a assinatura, que é base64 e
+    casaria por acaso). O rótulo diz o tipo e o objeto, porque o mesmo achado em dois commits são
+    dois achados."""
     sha, tipo = git_bytes(repo, "cat-file", "--batch-check=%(objectname) %(objecttype)", entrada=f"{rev}\n".encode()).decode().split()[:2]
     if tipo not in ("commit", "tag"):
         return []
-    rotulo, out, cabecalho = f"({tipo} {sha[:12]})", [], True
+    rotulo, out, cabecalho, campo, assinatura = f"({tipo} {sha[:12]})", [], True, "", False
     for n, linha in enumerate(texto(git_bytes(repo, "cat-file", tipo, sha)).split("\n"), 1):
         if not cabecalho:
             out.append((rotulo, n, linha))
         elif not linha:
             cabecalho = False  # a linha em branco que abre a mensagem
-        elif linha.split(" ", 1)[0] in ("author", "committer", "tagger", "tag"):  # sem a data
-            out.append((rotulo, n, re.sub(r" \d+ [+-]\d{4}$", "", linha.split(" ", 1)[1])))
+        else:
+            # Linha que começa com espaço continua o campo de cima.
+            campo, valor = (campo, linha[1:]) if linha.startswith(" ") else (linha.split(" ", 1) + [""])[:2]
+            assinatura = (assinatura or re.match(r"-----BEGIN [A-Z ]*SIGNATURE-----", valor)) and not valor.startswith("-----END")
+            if campo in ("author", "committer", "tagger", "tag") or campo == "mergetag" and not assinatura:
+                out.append((rotulo, n, re.sub(r" \d+ [+-]\d{4}$", "", valor)))  # sem a data
     return out
 
 
