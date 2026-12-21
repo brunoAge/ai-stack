@@ -194,6 +194,34 @@ class TestArvore(unittest.TestCase):
                  "git@github.com:o/r.git git@ssh.bitbucket.org:o/r.git\n")
         self.assertEqual(self.arvore(texto)[0], 0)
 
+    def test_chave_aws_token_e_chave_privada(self):
+        # Montadas na execução, para o arquivo não trazer um token inteiro (o scan deste repo e o do GitHub o barrariam).
+        amostras = [("chave-aws", "AKIA" + "Q" * 16), ("chave-aws", "AROA" + "Z3" * 8 + "Q"),
+                    ("token", "gh" + "p_" + "a1" * 18), ("token", "github" + "_pat_" + "B" * 30),
+                    ("token", "xo" + "xb-" + "1234-abcdef"), ("token", "xa" + "pp-1-" + "A" * 12),
+                    ("token", "AT" + "ATT" + "x" * 24), ("token", "gl" + "pat-" + "y" * 20),
+                    ("token", "AI" + "za" + "c" * 35), ("token", "sk-" + "ant-" + "d" * 24),
+                    ("chave-privada", "-----BEGIN OPENSSH " + "PRIVATE KEY-----")]
+        rc, out = self.arvore("".join(f"x {v}\n" for _, v in amostras))
+        self.assertEqual(rc, 1)
+        for n, (nome, v) in enumerate(amostras, 1):
+            self.assertIn(f"a.md:{n}: casa com {nome}", out)
+            self.assertNotIn(v, out)
+        # O prefixo citado num texto e a chave de exemplo da AWS passam.
+        self.assertEqual(self.arvore("o token ghp_ ou xoxb- ou ATATT; AKIA" + "IOSFODNN7EXAMPLE e AKIA sozinho\n")[0], 0)
+
+    def test_excecoes(self):
+        exc = self.nomes("# exceções\n\npessoas/* slack-id\nlivre.md\n")
+        with open(os.path.join(self.raiz, "livre.md"), "w", encoding="utf-8") as f:
+            f.write("host 10.9.8.7\n")  # nao-sobe: ok
+        os.makedirs(os.path.join(self.raiz, "pessoas"))
+        rc, out = self.arvore("slack U0ABCD12EF\n", "--excecoes", exc, nome="pessoas/ana.md")  # nao-sobe: ok
+        self.assertEqual(rc, 0, out)  # a pasta dispensa o slack-id, e livre.md dispensa todos
+        rc, out = self.arvore("slack U0ABCD12EF 10.9.8.7\n", "--excecoes", exc, nome="pessoas/ana.md")  # nao-sobe: ok
+        self.assertEqual((rc, out.splitlines()[0]), (1, "pessoas/ana.md:1: casa com ipv4-privado"))  # só o nome listado
+        self.assertEqual(self.arvore("slack U0ABCD12EF\n", nome="pessoas/ana.md")[0], 1)  # sem --excecoes  # nao-sobe: ok
+        self.assertEqual(self.arvore("x\n", "--excecoes", exc + "-falta")[0], 2)
+
     def test_marca_pula_a_linha(self):
         self.assertEqual(self.arvore("host 10.9.8.7 de exemplo nao-sobe: ok\n")[0], 0)  # nao-sobe: ok
         self.assertEqual(self.arvore("nao-sobe: ok 10.9.8.7\n")[0], 1)  # nao-sobe: ok

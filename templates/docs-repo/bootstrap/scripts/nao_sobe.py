@@ -45,9 +45,18 @@ da tag anotada (rótulo `(commit <sha>)` ou `(tag <sha>)`). O nome do titular do
 commits do dono não precisa de exceção, e nada novo entra no repo.
 Todo arquivo é lido como texto, mesmo o binário (atributo `binary`, NUL, UTF-16 decodificado); o
 que vem comprimido (PNG, PDF, planilha) não mostra o texto e passa.
+
+`--excecoes <arquivo>`, com --arvore: um arquivo versionado de exceções por caminho, para o repo em
+que um formato é conteúdo legítimo de um arquivo inteiro (o ID do Slack de cada ficha do diretório
+de pessoas). Cada linha é um glob do caminho (fnmatch, em que `*` também passa por `/`) e, depois
+de espaço, os nomes dos padrões que ele dispensa (`pessoas/* slack-id`); sem nomes, dispensa todos.
+Linha que começa com `#` é comentário. Por que no repo e não na linha de comando: a exceção nova
+aparece no diff do pull request, como a marca. Para uma linha só, prefira a marca. Vale para os
+arquivos, não para o objeto do commit.
 """
 import argparse
 import codecs
+import fnmatch
 import os
 import re
 import subprocess
@@ -74,6 +83,18 @@ FORMATOS = [
     ("e-mail", r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
     # As três faixas da RFC 1918: https://www.rfc-editor.org/rfc/rfc1918
     ("ipv4-privado", r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b"),
+    # ID de chave de acesso e ID único da AWS (usuário, role, grupo, política...), pelo prefixo:
+    # https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html#identifiers-unique-ids
+    ("chave-aws", r"\b(?:ABIA|ACCA|AGPA|AIDA|AIPA|AKIA|ANPA|ANVA|APKA|AROA|ASCA|ASIA)[0-9A-Z]{16,17}\b"),
+    # Token pelo prefixo do emissor, com o comprimento mínimo de um token real, para o prefixo citado
+    # num texto (`ghp_`, `xoxb-`) passar: GitHub (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_), Slack
+    # (xoxb-, xoxp-, xapp-...), Atlassian (ATATT, e ATBB da senha de app do Bitbucket), GitLab
+    # (glpat-), Google (AIza), Anthropic e OpenAI (sk-ant-, sk-proj-). A chave secreta da AWS não
+    # tem prefixo e fica de fora. Lista dos emissores: https://docs.github.com/en/code-security/secret-scanning/introduction/supported-secret-scanning-patterns
+    ("token", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}|xox[abposr]-[A-Za-z0-9-]{10,}"
+              r"|xapp-\d-[A-Za-z0-9-]{10,}|AT(?:ATT|BB)[A-Za-z0-9_=+/-]{20,}|glpat-[A-Za-z0-9_-]{20,}"
+              r"|AIza[0-9A-Za-z_-]{35}|sk-(?:ant|proj)-[A-Za-z0-9_-]{20,})"),
+    ("chave-privada", r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----"),
 ]
 # Exemplos que casam com um formato e não revelam nada: o achado que é inteiro um destes passa.
 PERMITIDOS = [re.compile(p) for p in (
@@ -81,6 +102,7 @@ PERMITIDOS = [re.compile(p) for p in (
     # Nomes técnicos no formato de chave Jira (SHA-256, UTF-8, RFC-1918, TLS-1, CVE-2024-1234 inteiro).
     r"(?:SHA|UTF|CVE|RFC|ISO|AES|TLS|HTTP)-\d+(?:-\d+)?",
     r"123456789012",  # a conta de exemplo da documentação da AWS
+    r"A[A-Z]{3}[0-9A-Z]{9,10}EXAMPLE",  # as chaves de exemplo da AWS (AKIAIOSFODNN7EXAMPLE)
     # As redes da RFC 1918 e os IPs de exemplo dos moldes e dos testes.
     r"10\.0\.0\.0", r"172\.16\.0\.0", r"192\.168\.0\.0",
     r"10\.1\.2\.3", r"10\.0\.0\.1", r"172\.20\.1\.1", r"192\.168\.0\.10",
@@ -242,6 +264,21 @@ def blobs(repo, shas):
     return out
 
 
+def excecoes_do_arquivo(caminho):
+    """(glob, nomes) de cada linha do arquivo de exceções; nomes vazio dispensa todo padrão."""
+    out = []
+    with open(caminho, encoding="utf-8") as f:
+        for linha in f:
+            campos = linha.split()
+            if campos and not campos[0].startswith("#"):
+                out.append((campos[0], set(campos[1:])))
+    return out
+
+
+def dispensado(arq, nome, excecoes):
+    return any(fnmatch.fnmatchcase(arq, g) and (not nomes or nome in nomes) for g, nomes in excecoes)
+
+
 def arquivos(repo, rev):
     """(arquivo, sha do blob ou None) de cada entrada da árvore de rev (None: submódulo)."""
     out = []
@@ -283,7 +320,7 @@ def metadados(repo, rev):
     return out
 
 
-def achados_commit(repo, rev, padroes, cache):
+def achados_commit(repo, rev, padroes, cache, excecoes=()):
     """(arquivo, linha, nome do padrão) da árvore de rev; a linha 0 é o caminho do arquivo.
 
     Todo blob é lido como texto, pelo objeto, não pelo git grep: assim nem atributo (`binary`,
@@ -297,8 +334,9 @@ def achados_commit(repo, rev, padroes, cache):
         cache[(sha, quem)] = achados_arvore((("", n, linha) for n, linha in enumerate(t.split("\n"), 1)), padroes, quem)
     out = achados_arvore(metadados(repo, rev), padroes, quem)
     for arq, sha in lista:
-        out += achados_arvore([(arq, 0, arq)], padroes, quem)
-        out += [(arq, n, nome) for _, n, nome in cache.get((sha, quem), ())]
+        # As exceções depois do cache, porque o mesmo blob pode estar em caminhos com e sem exceção.
+        achou = achados_arvore([(arq, 0, arq)], padroes, quem) + [(arq, n, nome) for _, n, nome in cache.get((sha, quem), ())]
+        out += [x for x in achou if not dispensado(arq, x[2], excecoes)]
     return out
 
 
@@ -326,9 +364,10 @@ def arvore(a):
     revs = sys.stdin.read().split() if a.arvore == ["-"] else a.arvore or ["HEAD"]
     try:
         padroes = [(n, re.compile(p)) for n, p in FORMATOS + nomeados(a)]
+        excecoes = excecoes_do_arquivo(a.excecoes) if a.excecoes else ()
         vistos, lista, cache = set(), [], {}
         for rev in revs:  # o mesmo achado em vários commits sai uma vez, com o primeiro commit
-            for achado in achados_commit(a.repo, rev, padroes, cache):
+            for achado in achados_commit(a.repo, rev, padroes, cache, excecoes):
                 if achado not in vistos:
                     vistos.add(achado)
                     lista.append((rev, *achado))
@@ -362,6 +401,8 @@ def main(argv=None):
                    help="confere a árvore inteira de cada REV (padrão: HEAD; `-` lê da entrada) com FORMATOS, em vez de um diff")
     a.add_argument("--padroes-arquivo", action="append", default=[], metavar="ARQUIVO",
                    help="com --arvore: arquivo de nomes, uma expressão regular por linha (repita para mais de um)")
+    a.add_argument("--excecoes", metavar="ARQUIVO",
+                   help="com --arvore: arquivo versionado de exceções, um glob de caminho por linha e, depois, os nomes dos padrões que ele dispensa")
     a.add_argument("--padroes", action="store_true",
                    help="imprime os padrões de nomes de --lineage e --padroes-arquivo, um por linha, e sai")
     p, a = a, a.parse_args(argv)
