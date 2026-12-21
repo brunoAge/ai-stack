@@ -1,0 +1,124 @@
+# Claude Code: what to set up besides the install
+
+What `install.sh` does not do for [Claude Code](https://code.claude.com/docs/en/overview), because it belongs to each person and machine: the login, your own `~/.claude/settings.json`, the permission mode a session starts in, Remote Control, and (optional) screen capture on GNOME. What the install does put in `~/.claude/`: [What changes in your HOME](../README.md#what-changes-in-your-home).
+
+Installers, flags and settings change between versions. Where this guide and the official docs differ, follow the docs; the version each part was checked on is noted.
+
+## Install and log in
+
+1. The official procedure, [setup](https://code.claude.com/docs/en/setup) (`install.sh` runs it after a yes when `claude` is missing): `curl -fsSL https://claude.ai/install.sh | bash`.
+2. Run `claude` once and log in. Remote Control and background sessions need a claude.ai account with a subscription, not an API key or a cloud provider.
+
+## Settings
+
+Your file is `~/.claude/settings.json` ([settings](https://code.claude.com/docs/en/settings)); `install.sh` only adds its hook entries and, on request, the [allow rules](../README.md#claude-code-permissions). The model and effort keys the workflow rule assumes are in the README ([Claude Code notes](../README.md#claude-code)). Two more that this guide relies on:
+
+| Key | Value | Why |
+|---|---|---|
+| `permissions.defaultMode` | `"default"` | Every session starts in manual mode ([Permission modes](#permission-modes)) |
+| `remoteControlAtStartup` | `true` | Every interactive session connects to [Remote Control](https://code.claude.com/docs/en/remote-control) at start, so you can follow it and answer from the phone or claude.ai/code without typing `/remote-control` ([setting](https://code.claude.com/docs/en/settings-reference#remotecontrolatstartup)) |
+
+An allow list is personal: add only the commands you run, and do not copy someone else's. File reads, `ls`, `grep` and the read-only forms of `git` already run without a prompt in your working directories ([read-only commands](https://code.claude.com/docs/en/permissions#read-only-commands)).
+
+## Permission modes
+
+**Shift+Tab** cycles the mode in a session ([permission modes](https://code.claude.com/docs/en/permission-modes)).
+
+Recommended: start every session in manual mode and switch only for the task that needs another one. An agent that can reach your cloud accounts, clusters or production tools should not run an edit or a command outside your allow list without you seeing it.
+
+Since v2.1.283 an interactive session without `permissions.defaultMode` starts in **auto mode** (the footer says `auto mode on`). `"defaultMode": "default"` in `~/.claude/settings.json` starts it in manual mode instead ([which mode a session starts in](https://code.claude.com/docs/en/permission-modes#which-mode-a-session-starts-in)).
+
+| Mode (`defaultMode` value) | When |
+|---|---|
+| Manual (`default`), recommended | The starting mode, and the only one for actions on production: asks before an edit and before a command outside the allow list |
+| Accept edits (`acceptEdits`) | Editing docs or code you review in `git diff`: edits and common file commands (`mkdir`, `mv`, `cp`) run without asking, other commands still ask |
+| Plan (`plan`) | Investigating and agreeing on the approach before changing anything: reads and proposes |
+| Auto (`auto`) | A long task with many steps: a background classifier approves what looks safe and blocks the rest |
+
+- **Auto mode and RTK.** The classifier reviews the command Claude wrote, not the one the RTK hook returns, so it can deny the rewritten call (`... | grep` that became `... | rtk grep`; [`updatedInput` in auto mode](https://code.claude.com/docs/en/hooks#pretooluse-updatedinput-in-auto-mode)). When that happens, leave auto mode and approve by hand.
+- **Auto mode and `rm`.** The stack's [rm guard](../README.md#rm-guard) asks before an `rm` outside Claude Code's temp folder in every mode, auto included.
+- **Turning auto mode off for good**: `"disableAutoMode": "disable"` takes it out of the Shift+Tab cycle ([setting](https://code.claude.com/docs/en/settings-reference#disableautomode)); the [Remote Control server](#remote-control-server) below uses it.
+
+## Remote Control
+
+With `remoteControlAtStartup`, every session you open shows in claude.ai/code and in the Claude app ([Remote Control](https://code.claude.com/docs/en/remote-control)). Seen on 2.1.332:
+
+- `/resume` does not work through Remote Control: to resume an old session, run `claude --resume <id>` in a terminal on the machine (`/status` shows the id). Do not add `--remote-control` to `--resume`: the resumed session comes back with Remote Control through `remoteControlAtStartup`; if it does not show, run `/remote-control` in it.
+- A session opened by hand in a terminal ends with `/exit` there: through Remote Control `/exit` answers "/exit isn't available in this environment", and a message to an offline session only waits in the queue.
+
+To open and steer other sessions while away from the machine, ask the main session: the [`sessoes`](../claude-code/skills/sessoes/SKILL.md) skill opens them with `claude --bg`, follows them with `claude agents --json`, sends requests with `SendMessage` and stops them with `claude stop`. These are Claude Code's own background sessions ([agent view](https://code.claude.com/docs/en/agent-view)), without tmux: a new session shows in the app at once, and the notice that it finished reaches the main session with its answer. Third-party tools (claude-squad, ccmanager, Tmux-Orchestrator) were looked at and left out: they are screens for a person, not for a main session to drive, or they are no longer maintained.
+
+### Remote Control server
+
+To open a new session from the phone while no terminal is open on the machine, run the Remote Control server (`claude remote-control`) as a systemd user service. It starts at login, keeps the machine online under **Devices** in the app, and opens each **New session** in an empty folder, `~/claude-rc`, so a session does not start by reading all of `~/git`.
+
+1. Create the folder, run `claude` in it once to accept the trust question (without that the service exits with status 1), and put a `CLAUDE.md` in it saying there is no project there and that work in a repo is opened with the `sessoes` skill.
+2. Write a settings file that turns auto mode off, where the sessions cannot change it. Without it the server opens phone sessions in auto mode, where the classifier blocks the trust step of the `sessoes` skill; neither `--permission-mode` nor `defaultMode` in `~/.claude/settings.json` changed that on 2.1.332. `--settings` is read once, at start, and Claude Code's help says to keep it where sessions cannot write (`claude remote-control --help`):
+
+   ```zsh
+   echo '{"disableAutoMode":"disable","permissions":{"defaultMode":"default"}}' |
+     sudo install -D -m 644 -o root -g root /dev/stdin /etc/claude-rc/settings.json
+   ```
+
+3. Write `~/.config/systemd/user/claude-rc.service` and run `systemctl --user enable --now claude-rc`:
+
+   ```ini
+   [Unit]
+   Description=Claude Code Remote Control server
+   After=network-online.target
+
+   [Service]
+   WorkingDirectory=%h/claude-rc
+   # systemd does not read your shell's PATH: add the folders your MCP servers need (nvm's node for npx, say)
+   Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+   # --settings: phone sessions in manual mode even with Auto picked in the app (step 2); read only at start
+   ExecStart=%h/.local/bin/claude remote-control --spawn same-dir --no-create-session-in-dir --permission-mode default --settings /etc/claude-rc/settings.json
+   # the rc screen redraws every second: keep it out of the journal, only the errors stay
+   StandardOutput=null
+   # without this, stderr inherits the null and the cause of a crash is lost
+   StandardError=journal
+   Restart=on-failure
+   RestartSec=10
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+- `--spawn same-dir`: the sessions opened from the phone all run in `~/claude-rc`, which holds nothing to fight over. `worktree` only works inside a git repo, and work in a repo already gets its own worktree through the `sessoes` skill.
+- `--no-create-session-in-dir`: without it the server opens an empty session at every start, and each one stays in the app's list. The docs say that with it the server archives its sessions when it stops, but stopped by systemd (`restart`) the session stayed in the list (2.1.332).
+- Each start gives the machine a new environment in the app's **New session** screen; the ones of earlier servers stay there as disconnected (a server that crashed can stay online, holding a ghost session, until the next restart). Pick the `claude-rc` one that is online and has no session.
+- Ending a session (`/exit` in an interactive one, `/stop` or `claude stop` in a background one, stopping the service) only makes it offline in the app's list. To remove it from there, archive it in the app or at claude.ai/code (**⋯ > Archive**); the transcript stays on the machine for `claude --resume`.
+- WSL: systemd user services need systemd on in the distribution (`[boot] systemd=true` in `/etc/wsl.conf`, [WSL systemd](https://learn.microsoft.com/en-us/windows/wsl/systemd)); without it, run `claude remote-control` in a terminal you keep open. Not tested here.
+
+## Screen capture on GNOME (optional)
+
+On Ubuntu with GNOME on Wayland, a program cannot take a screenshot by itself. The capture portal ([Screenshot in xdg-desktop-portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)) gives a screenshot without a dialog only to a program with a stored permission, and a program installed outside Flatpak or Snap has none: the request comes back refused. For Claude Code to take a screenshot (of a tray menu for a guide, say), store the permission only while you need it:
+
+```zsh
+gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
+  --method org.freedesktop.impl.portal.PermissionStore.SetPermission screenshot true screenshot '' "['yes']"
+```
+
+The cost: while the permission exists, any process of your user (an install script, an extension, the agent itself) captures the whole screen without notice, as on X11. It does not expire at logout. A capture holds whatever is on screen, and Claude Code reads the image: close what is sensitive first (tokens, cloud consoles, conversations). When done, undo it:
+
+```zsh
+gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
+  --method org.freedesktop.impl.portal.PermissionStore.DeletePermission screenshot screenshot ''
+```
+
+To check: `Lookup` returns `({'': ['yes']}, ...)` with the permission and `NotFound` without it.
+
+```zsh
+gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
+  --method org.freedesktop.impl.portal.PermissionStore.Lookup screenshot screenshot
+```
+
+The permission alone takes no screenshot: something must call the portal's `Screenshot` method and read the file URI from its `Response` signal, for example a short Python script with the system Python's PyGObject (`gi`; a venv, pyenv or conda Python lacks it). This repo does not ship one. Keep the screenshots in one folder with a size limit, since the agent can take many. Not available in WSL, which has no GNOME session. Checked on GNOME 46 with xdg-desktop-portal 1.18.4 (2026-12-18): without the permission the portal refused with response code 2; with it, the whole screen was captured.
+
+## Ready when
+
+- `claude --version` answers and a session opens logged in.
+- `~/.claude/settings.json` has `model`, `permissions.defaultMode`, `remoteControlAtStartup` and your allow list, and a new session opens without `auto mode on` in the footer.
+- A new session shows in claude.ai/code without running `/remote-control`.
+- With the server: after a reboot, `systemctl --user is-active claude-rc` answers `active` and the machine shows online in the app with no terminal open.
+- In a new session, `git status` comes back in RTK's compact output, and an `rm` outside Claude Code's temp folder asks (the rm guard).
