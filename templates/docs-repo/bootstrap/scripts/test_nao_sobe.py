@@ -487,6 +487,16 @@ class TestArvore(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertRegex(out.getvalue(), r"^\(commit [0-9a-f]{12}\):\d+: casa com ")
 
+    def test_replace_nao_esconde_o_blob(self):
+        f = self.nomes("Acme\n")
+        self.arvore("feito na Acme\n")
+        rev = lambda *a: subprocess.run(["git", "-C", self.raiz, *a], capture_output=True, text=True, check=True).stdout.strip()
+        limpo = subprocess.run(["git", "-C", self.raiz, "hash-object", "-w", "--stdin"], input="limpo\n",
+                               capture_output=True, text=True, check=True).stdout.strip()
+        git(self.raiz, "replace", rev("rev-parse", "HEAD:a.md"), limpo)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(ns.main(["--repo", self.raiz, "--padroes-arquivo", f, "--arvore"]), 1)
+
     @unittest.skipIf(os.name == "nt", "link simbólico pede privilégio no Windows")
     def test_alvo_de_link_simbolico(self):
         f = self.nomes("Acme\n")

@@ -12,6 +12,8 @@
 # Turn it on once per clone: git config core.hooksPath .githooks (README, Leak guard). POSIX sh,
 # so Git for Windows runs it too.
 name=$1 url=$2 # git passes the remote name and URL; saved before `set --` below replaces them
+# A replace ref (git replace) would show the scan another object than the one the push sends.
+export GIT_NO_REPLACE_OBJECTS=1
 root=$(git rev-parse --show-toplevel) || exit 1
 script="$root/templates/docs-repo/bootstrap/scripts/nao_sobe.py"
 # python3 on Linux and macOS, python on Windows.
@@ -63,17 +65,21 @@ else
   set --
   so_formato "neither $lineages nor $named" "create $lineages (one LINEAGE.md path per line)"
 fi
+# The remote-tracking branches of $name show what its fetch URL has. With a pushurl elsewhere, or
+# pushed to a URL instead of a remote name, they say nothing about where this push goes.
+nao=
+[ "$(git config --get "remote.$name.url" 2>/dev/null)" = "$url" ] && nao="--remotes=$name"
 rc=0
 # git passes one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
 while read -r _ sha _ remote; do
   case $sha in *[!0]*) ;; *) continue ;; esac # all zeros: a ref being deleted, nothing to scan
   # A new ref (remote all zeros), or a remote commit this clone does not have: every commit not on
-  # a remote-tracking branch of this remote yet. Only this remote's: a commit already on another
-  # one (a private remote, after a fetch) is not public here. Pushed to a URL, not a remote name,
-  # no ref matches and every commit of the ref is scanned.
+  # a remote-tracking branch of this remote yet ($nao), nor in v1.3.2 ($base), public already. Only
+  # this remote's: a commit already on another one (a private remote, after a fetch) is not public
+  # here.
   case $remote in
-    *[!0]*) revs=$(git rev-list "$remote..$sha" 2>/dev/null) || revs=$(git rev-list "$sha" --not --remotes="$name") ;;
-    *) revs=$(git rev-list "$sha" --not --remotes="$name") ;;
+    *[!0]*) revs=$(git rev-list "$remote..$sha" 2>/dev/null) || revs=$(git rev-list "$sha" --not ${nao:+"$nao"} ${base:+"$base"}) ;;
+    *) revs=$(git rev-list "$sha" --not ${nao:+"$nao"} ${base:+"$base"}) ;;
   esac || { rc=1; continue; }
   # An annotated tag is an object of its own, with a name, a tagger and a message: scanned too, even
   # when its commit is already on the remote.

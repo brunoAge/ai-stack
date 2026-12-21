@@ -435,6 +435,8 @@ def imprime_padroes(a):
 
 
 def main(argv=None):
+    # Um replace ref (git replace) mostraria à conferência outro objeto, não o que o push manda.
+    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("range", nargs="?", help="intervalo do git diff, como main..HEAD ou v1.0.0..HEAD")
     a.add_argument("--lineage", action="append", metavar="LINEAGE.md",

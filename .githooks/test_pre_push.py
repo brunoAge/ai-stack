@@ -62,11 +62,11 @@ class Test(unittest.TestCase):
                  PATH=path or self.bin + os.pathsep + os.environ["PATH"], **env)
         return e
 
-    def push(self, url="git@github.com:o/r.git", shell="sh", path=None, **env):
-        """The hook as git runs it for a push of HEAD to a new main."""
+    def push(self, url="git@github.com:o/r.git", shell="sh", path=None, remote=ZERO, **env):
+        """The hook as git runs it for a push of HEAD to main, new unless `remote` (its sha there) says otherwise."""
         sha = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         r = subprocess.run([shell, HOOK, "origin", url], cwd=self.repo, env=self.env(path, **env), capture_output=True, text=True,
-                           input=f"refs/heads/main {sha} refs/heads/main {ZERO}\n")
+                           input=f"refs/heads/main {sha} refs/heads/main {remote}\n")
         return r.returncode, r.stdout + r.stderr
 
     def remotes(self):
@@ -102,6 +102,50 @@ class Test(unittest.TestCase):
         self.assertEqual(self.real_push("--no-verify", "priv", "HEAD:refs/heads/main")[0], 0)  # a private remote, without the guard
         self.git("-C", self.repo, "fetch", "-q", "priv")
         self.assertEqual(self.real_push("origin", "HEAD:refs/heads/main")[0], 1)
+
+    def test_remote_sha_unknown_excludes_only_this_remote(self):
+        self.remotes()
+        origin = os.path.join(self.tmp, "origin.git")
+        self.commit("feito na Acme\n")
+        self.commit("limpo\n")
+        self.assertEqual(self.real_push("--no-verify", "priv", "HEAD:refs/heads/main")[0], 0)
+        self.git("-C", self.repo, "fetch", "-q", "priv")
+        unknown = "1" * 40  # someone else pushed a commit this clone never fetched
+        self.assertEqual(self.push(origin, remote=unknown)[0], 1)  # on priv only: still scanned
+        self.assertEqual(self.real_push("--no-verify", "origin", "HEAD:refs/heads/main")[0], 0)
+        self.git("-C", self.repo, "fetch", "-q", "origin")
+        self.commit("limpo de novo\n")
+        rc, out = self.push(origin, remote=unknown)
+        self.assertEqual(rc, 0, out)  # on origin already: only the new commit is scanned
+
+    def test_pushurl_elsewhere_is_not_excluded(self):
+        self.remotes()
+        self.commit("feito na Acme\n")
+        self.commit("limpo\n")
+        self.assertEqual(self.real_push("--no-verify", "origin", "HEAD:refs/heads/main")[0], 0)
+        self.git("-C", self.repo, "fetch", "-q", "origin")  # origin/main has the leak
+        pub = os.path.join(self.tmp, "pub.git")
+        self.git("init", "-q", "--bare", pub)
+        self.git("-C", self.repo, "remote", "set-url", "--push", "origin", pub)
+        self.assertEqual(self.real_push("origin", "HEAD:refs/heads/main")[0], 1)
+
+    def test_new_remote_or_url_skips_the_public_base(self):
+        self.commit("host 10.9.8.7\n")  # nao-sobe: ok
+        self.commit("limpo\n")
+        self.assertEqual(self.push(NAO_SOBE_SO_FORMATO="1")[0], 1)
+        self.git("-C", self.repo, "tag", "v1.3.2")  # public already, as on GitHub
+        self.commit("limpo de novo\n")
+        rc, out = self.push(os.path.join(self.tmp, "x.git"), NAO_SOBE_SO_FORMATO="1")
+        self.assertEqual(rc, 0, out)
+
+    def test_replace_ref_does_not_hide_a_blob(self):
+        self.lineages()
+        self.commit("feito na Acme\n")
+        r = lambda *a: subprocess.run(["git", "-C", self.repo, *a], capture_output=True, text=True, check=True).stdout.strip()
+        limpo = subprocess.run(["git", "-C", self.repo, "hash-object", "-w", "--stdin"], input="limpo\n",
+                               capture_output=True, text=True, check=True).stdout.strip()
+        self.git("-C", self.repo, "replace", r("rev-parse", "HEAD:a.md"), limpo)
+        self.assertEqual(self.push()[0], 1)
 
     def test_several_refs_tag_and_merge(self):
         self.remotes()
