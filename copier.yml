@@ -156,7 +156,9 @@ drop:
 _migrations:
   # A Docs repo stopped getting the Template repo's release checks (the kind == 'docs' lines of
   # _exclude), but copier leaves an excluded file where it was. After the update, so copier's merge is
-  # done. No check: git rm refuses a file the team changed, and that must not abort the update.
+  # done. It removes a script the team changed and committed too (the CHANGELOG says how to get it
+  # back from the history); git rm refuses only one with changes not yet committed, which stays, and
+  # no check so that refusal does not abort the update.
   - version: v2.0.0
     when: "{{ _stage == 'after' and kind == 'docs' }}"
     command: ["{{ _copier_python }}", "-c", "import os, subprocess; [subprocess.run(['git', 'rm', '-q', '--ignore-unmatch', p]) for p in ('bootstrap/scripts/sem_migracao.py', 'bootstrap/scripts/test_sem_migracao.py', 'bootstrap/scripts/obrigatorias.py', 'bootstrap/scripts/test_obrigatorias.py') if os.path.exists(p)]"]
