@@ -14,7 +14,9 @@ runs with Claude Code's environment, so it sees the same variables.
 The hook reads the command text before it runs, so it knows only what the text says. A variable in
 a target resolves when the same command sets it first to a literal value (`S=/tmp/claude-1000/x;
 rm -rf "$S"`, `export S=...`) or when it is in the environment; a value with `$`, a command
-substitution or a loop variable (`for f in`) still asks.
+substitution, a loop variable (`for f in`) or whitespace (the shell may split it into several
+targets) still asks. A command word that is a variable resolves the same way (`RM=rm; $RM x`). The
+script of `bash -c`, `sh -c`, `zsh -c` and `eval`, and a command in backticks, are read as commands too.
 
 A Claude Code worktree (`<repo>/.claude/worktrees/<name>`) also passes, only when its `git status`
 is empty (nothing uncommitted, no untracked file) and it is not locked (`git worktree lock`): its
@@ -36,8 +38,9 @@ A command run through a wrapper is read as the command it runs: the shell keywor
 and option arguments (`sudo -u root rm`, `timeout 5 rm`, `xargs -I{} rm {}`) skipped. `xargs rm` is
 read as an rm without a target, so it asks.
 
-Not covered: an rm that another program starts (`find -exec rm`, a script) and other ways to delete
-(`find -delete`, `git clean`, `truncate`).
+Not covered: an rm that another program starts (`find -exec rm`, a script file, a shell function or
+alias), a command word the hook cannot resolve (`$(echo rm) x`, a variable from an earlier call), and
+other ways to delete (`find -delete`, `git clean`, `truncate`, `unlink`).
 
 Linux, macOS and WSL. Self-check: python3 rm-fora-do-temp.py --selftest
 """
@@ -86,6 +89,7 @@ WRAPPERS = {
               "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"},
 }
 POSITIONAL = {"timeout": 1}  # timeout DURATION COMMAND
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 
 
 def strip_wrappers(words: list) -> list:
@@ -158,8 +162,9 @@ def segments(command: str) -> list:
     return segs + [current]
 
 
-def targets_outside(command: str, cwd: str) -> list:
-    outside, moved = [], False
+def targets_outside(command: str, cwd: str, moved: bool = False) -> list:
+    # A command in backticks runs too; $(...) is split into its own segment by segments().
+    outside = [x for inner in re.findall(r"`([^`]*)`", command) for x in targets_outside(inner, cwd, moved)]
     # shortcut: the hook sees Claude Code's environment; an export in the shell's rc file that changes a variable is not seen here
     env = {**os.environ, "HOME": os.path.expanduser("~"), "PWD": cwd}
     for words in segments(command):
@@ -170,12 +175,23 @@ def targets_outside(command: str, cwd: str) -> list:
             for w in assigns:
                 name, value = w.split("=", 1)
                 # shortcut: shlex already removed the quotes, so a literal '$x' looks like "$x"; when in doubt, ask
-                if any(c in value for c in "$`") or value.startswith("~"):
+                if any(c in value for c in "$`") or value.startswith("~") or any(c.isspace() for c in value):
                     env.pop(name, None)
                 else:
                     env[name] = value
             continue
         words = strip_wrappers(words)
+        if words and "$" in words[0]:  # RM=rm; $RM x
+            words = [VAR.sub(lambda m: env.get(m.group(1) or m.group(2), m.group(0)), words[0])] + words[1:]
+        if words and os.path.basename(words[0]) in SHELLS:
+            for i, w in enumerate(words[1:-1], 1):
+                if w.startswith("-") and not w.startswith("--") and "c" in w:
+                    outside += targets_outside(words[i + 1], cwd, moved)
+                    break
+            continue
+        if words and words[0] == "eval":
+            outside += targets_outside(" ".join(words[1:]), cwd, moved)
+            continue
         if words and words[0] in ("cd", "pushd", "popd"):
             moved = True  # shortcut: the new folder is not followed, so relative targets ask from here on
             continue
@@ -193,7 +209,8 @@ def targets_outside(command: str, cwd: str) -> list:
         if not args:
             outside.append("(rm without a target)")
         for a in args:
-            a = VAR.sub(lambda m: env.get(m.group(1) or m.group(2), m.group(0)), a)
+            # A value with whitespace stays unresolved: unquoted, the shell splits it into several targets.
+            a = VAR.sub(lambda m: next((v for v in [env.get(m.group(1) or m.group(2))] if v is not None and not any(c.isspace() for c in v)), m.group(0)), a)
             if any(c in a for c in "$`") or a.startswith("~"):
                 outside.append(a)
                 continue
@@ -263,6 +280,11 @@ def _selftest() -> None:
     assert targets_outside('for f in a b; do rm "$f"; done', c) == ["$f"]
     assert targets_outside(f'D={t}a/../../../etc; rm -rf "$D"', c) == [f"{t}a/../../../etc"]
     assert targets_outside("echo rm", c) == []
+    for nested in ("bash -c 'rm -rf /etc/x'", 'sh -c "rm -rf /etc/x"', "bash -lc 'ls; rm /etc/x'", "eval 'rm -rf /etc/x'",
+                   "echo `rm -rf /etc/x`", "RM=rm; $RM -rf /etc/x"):
+        assert targets_outside(nested, c) == ["/etc/x"], nested
+    assert targets_outside(f'S="{t}a /etc"; rm -rf $S', c) == ["$S"]
+    assert targets_outside(f"bash -c 'rm -rf {t}a'", c) == [] and targets_outside("bash script.sh", c) == []
     assert targets_outside(f"cd {t}s && rm -rf ../../../etc", c) == ["../../../etc"]
     assert targets_outside("pushd /etc && rm -rf x; popd", t + "s") == ["x"]
     assert targets_outside(f"cd /etc && rm -f {t}a", c) == []
