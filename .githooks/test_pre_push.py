@@ -137,6 +137,8 @@ class Test(unittest.TestCase):
         self.commit("limpo de novo\n")
         rc, out = self.push(os.path.join(self.tmp, "x.git"), NAO_SOBE_SO_FORMATO="1")
         self.assertEqual(rc, 0, out)
+        rc, out = self.push(os.path.join(self.tmp, "x.git"), remote="1" * 40, NAO_SOBE_SO_FORMATO="1")
+        self.assertEqual(rc, 0, out)  # a remote sha this clone lacks: the same fallback
 
     def test_replace_ref_does_not_hide_a_blob(self):
         self.lineages()
