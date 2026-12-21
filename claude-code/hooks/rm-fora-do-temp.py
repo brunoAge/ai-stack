@@ -21,6 +21,12 @@ is empty (nothing uncommitted, no untracked file) and it is not locked (`git wor
 commits stay on its branch, so only uncommitted work could be lost. A dirty or locked worktree, or a
 folder that is not a worktree, asks.
 
+Paths are compared as the system will resolve them: the folder a target sits in goes through its
+symlinks (`T/link/x`, with `T/link` pointing outside, asks), and so does the whole target when it
+ends in `/` or has a glob (`T/link/`, `T/link/*`); removing the link itself (`T/link`) passes. A
+target with brace expansion (`T/{a,../etc}`) asks, and so does a glob right in the temp folder
+(`T/*`, every session's scratchpad).
+
 A command run through a wrapper is read as the command it runs: the shell keywords (`then`, `do`,
 `!`, `{`...), `sudo`, `doas`, `pkexec`, `env`, `command`, `builtin`, `exec`, `nohup`, `setsid`, `time`,
 `nice`, `ionice`, `timeout`, `stdbuf`, `noglob`, `xargs`, `busybox` and `rtk`, with their own options
@@ -50,6 +56,7 @@ def temp_dir() -> str:
 
 
 TEMP = temp_dir() if os.name != "nt" else ""
+TEMP_REAL = os.path.realpath(TEMP) + "/" if TEMP else ""  # macOS: /tmp is a link to /private/tmp
 WORKTREE = re.compile(r"^(/.+/\.claude/worktrees/[^/*?\[]+)(?:/.*)?$")
 SEP = re.compile(r"\|\||&&|[;|&\n()]")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -184,10 +191,19 @@ def targets_outside(command: str, cwd: str) -> list:
             if any(c in a for c in "$`") or a.startswith("~"):
                 outside.append(a)
                 continue
-            path = os.path.normpath(os.path.join(cwd, a))
-            if (path + "/").startswith(TEMP) and path + "/" != TEMP:
+            if "{" in a and ("," in a or ".." in a):  # brace expansion: the words it makes are not in the text
+                outside.append(a)
                 continue
-            if not clean_worktree(path):
+            raw = os.path.join(cwd, a)  # not normpath: `link/..` goes up from where the link points
+            glob = any(c in a for c in "*?[")
+            # rm follows the links in the folders above a target, and in the target when it ends in / or a glob expands it.
+            if glob or a.endswith("/"):
+                real = os.path.realpath(raw)
+            else:
+                real = os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(raw)), os.path.basename(raw)))
+            if (real + "/").startswith(TEMP_REAL) and real + "/" != TEMP_REAL and not (glob and os.path.dirname(real) + "/" == TEMP_REAL):
+                continue
+            if not clean_worktree(real):
                 outside.append(a)
     return outside
 
@@ -264,6 +280,12 @@ def _selftest() -> None:
         assert clean_worktree(f"{w}/gone") and not clean_worktree(w) and not clean_worktree(f"{w}/*")
         os.makedirs(f"{w}/loose")
         assert not clean_worktree(f"{w}/loose")
+        os.symlink("/etc", f"{d}/link")
+        for via in (f"{d}/link/", f"{d}/link/*", f"{d}/link/x", f"{d}/link/../x"):
+            assert targets_outside(f"rm -rf {via}", c) == [via], via
+        assert targets_outside(f"rm {d}/link", c) == []  # the link itself, not what it points to
+        assert targets_outside(f"rm -rf {t}{{a,../etc}} {t}x/{{1..3}}", c) == [f"{t}{{a,../etc}}", f"{t}x/{{1..3}}"]
+        assert targets_outside(f"rm -rf {t}*", c) == [f"{t}*"] and targets_outside(f"rm -rf {d}/*", c) == []
         g("worktree", "unlock", ".claude/worktrees/locked")
     print("ok")
 

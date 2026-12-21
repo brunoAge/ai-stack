@@ -630,6 +630,12 @@ if command -v python3 >/dev/null; then
     '\rm -rf /etc/x' '"rm" -rf /etc/x' "'rm' -rf /etc/x" 'sudo -u root rm -rf /etc/x' 'timeout 5 rm /etc/x' 'find . | xargs -0 rm' "r''m -rf /etc/x" 'r\m -rf /etc/x'; do
     pre "$c" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
   done
+  # Symlinks and brace expansion: what rm reaches, not what the text says.
+  mkdir -p "$t" && ln -s /etc "$t/link"
+  for c in "rm -rf $t/link/" "rm -rf $t/link/*" "rm -rf $t/link/x" "rm -rf $t/{a,../etc}"; do
+    pre "$c" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
+  done
+  [[ -z $(pre "rm $t/link") ]]
   (
     export CLAUDE_HOME="$SCRATCH/rg/claude" AGENTS_HOME="$SCRATCH/rg/agents" ASSUME_YES=1
     mkdir -p "$CLAUDE_HOME/hooks" "$AGENTS_HOME"
