@@ -57,6 +57,7 @@ Unified diff for every file the ok may write. A missing machine file is listed a
 - Ponytail: `gh api 'repos/DietrichGebert/ponytail/commits?path=.cursor/rules/ponytail.mdc&per_page=1' --jq '.[0].sha'`. If it differs from the pinned commit, show the unified diff of `ponytail.mdc` between the pinned and the latest commit.
 - Skills CLI: `npm view skills version` against `SKILLS_CLI` in `install.sh`.
 - Matt's skills: `git ls-remote https://github.com/mattpocock/skills HEAD` against the commit in `MATT_SKILLS`. If it differs, list the skills whose folder changed between the two commits.
+- RTK: `gh api repos/rtk-ai/rtk/releases/latest --jq .tag_name` against `RTK_PIN`. If it differs, list the changelog entries between the two tags (`https://github.com/rtk-ai/rtk/blob/master/CHANGELOG.md`) that touch the hook, permission rules or the commands the stack names (`rtk hook`, `rtk proxy`, `rtk gain`), and say so when the range crosses a major (its `BREAKING_CHANGES.md`). A bump moves `RTK_PIN` and `RTK_URL` together: `RTK_URL` is the installer at the tag's commit (`git ls-remote https://github.com/rtk-ai/rtk 'refs/tags/<tag>^{}'`, or without `^{}` when the tag is lightweight).
 
 Propose bumping the pin in `install.sh`; edit it only after the user's ok.
 
