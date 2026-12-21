@@ -224,6 +224,14 @@ class Test(unittest.TestCase):
             self.assertNotIn(text.strip(), out)
         self.assertEqual(self.gh_calls(), ([], ""))  # a refused push does not touch the secret
 
+    def test_broken_link_as_extra_fails_closed(self):
+        self.lineages()
+        os.makedirs(self.cfg, exist_ok=True)
+        os.symlink(os.path.join(self.tmp, "nao-existe.txt"), os.path.join(self.cfg, "nao-sobe-extra.txt"))
+        rc, out = self.push()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("push refused", out)
+
     def test_missing_lineage_fails_closed(self):
         for lines in ((os.path.join(self.tmp, "nao", "LINEAGE.md"),), ()):
             if lines:

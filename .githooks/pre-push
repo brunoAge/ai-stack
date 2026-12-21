@@ -51,12 +51,13 @@ if [ -f "$lineages" ]; then
   if [ $# = 0 ]; then
     so_formato "no LINEAGE.md path in $lineages" "add one path per line"
   else
-    [ -f "$extra" ] && set -- "$@" --padroes-arquivo "$extra"
+    # A broken link too, so the read fails below instead of the names in it being skipped quietly.
+    { [ -f "$extra" ] || [ -L "$extra" ]; } && set -- "$@" --padroes-arquivo "$extra"
     # Exits 2 when a LINEAGE.md is missing, unreadable or has an empty list, or a regex is invalid.
     if ! lista=$("$py" "$script" "$@" --padroes); then
       set --
       lista=
-      so_formato "a file of $lineages could not be read (above)" "fix the path in $lineages"
+      so_formato "a file of $lineages or $extra could not be read (above)" "fix it"
     fi
   fi
 elif [ -f "$named" ]; then
