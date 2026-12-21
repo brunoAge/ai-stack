@@ -93,6 +93,12 @@ Por que assim: um só Parent repo para cada repo deixa a atualização num camin
 
 **Para quem programa.** É herança simples: cada repo tem um único Parent repo. O Template repo é a classe abstrata (só modelo, nenhum Documento); o Docs repo, a classe final (ninguém herda dele). Reescrever um arquivo herdado é o Override. A interface comum, o polimorfismo, é o mesmo layout de `bootstrap/`, o mesmo `install.sh` e as mesmas skills em qualquer repo da árvore. Sobrecarga não se aplica. Onde a analogia quebra: a atualização não é automática (é como recompilar contra a versão nova do Parent repo, quando o dono quer), e o filho pode remover um arquivo herdado.
 
+<!-- ORG_INI: o que o Template repo acrescenta à página de entrada para os Docs repos que nascem dele; o ai-stack nunca mexe aqui (AGENTS.md, O que é herdado e o que é do time) -->
+<!-- ORG_FIM -->
+
+<!-- TIME_INI: o que este time acrescenta à página de entrada; o Parent repo nunca mexe aqui (AGENTS.md, O que é herdado e o que é do time) -->
+<!-- TIME_FIM -->
+
 ## Índice
 
 Gerado por `python3 bootstrap/scripts/indices.py` do título e da primeira frase de cada Documento ([regra](patterns/indices.md#regerar)); não edite à mão.

@@ -17,6 +17,8 @@ Os nomes de campo do `LINEAGE.md` (`Kind`, `Purpose`, `Never promote`...) ficam 
 
 Arquivo no mesmo caminho do Parent repo é herdado (Inherited file; reescrito pelo time, é Override); o resto é a Team layer ([termos](CONTEXT.md#árvore-de-repos)). A lista, arquivo por arquivo: skill `update-docs-repo` no modo `status`. Importa antes de editar: a Template update só mexe no herdado, e a edição num Override volta a cada atualização como mescla, às vezes com conflito; uma mudança daqui só sobe por Promotion.
 
+Para acrescentar ao `AGENTS.md`, ao `CONTEXT.md` ou ao `README.md` sem fazer deles um Override, escreva entre os marcadores do bloco do seu nível, perto do fim do arquivo: `TIME_INI` e `TIME_FIM` num Docs repo; `ORG_INI` e `ORG_FIM` num Template repo, no `.tmpl` do arquivo, para chegar aos filhos. Por quê: o Parent repo nunca escreve no bloco de outro nível, e a mescla de três vias do copier só para em linhas que os dois lados mudaram, ou vizinhas; com a mudança do Parent repo fora do bloco e a do time dentro, a Template update passa limpa. Um termo do bloco do `CONTEXT.md` vale sobre o de mesmo nome acima (escreva só a diferença do time). Para um Padrão herdado, o time escreve um Padrão seu, que aponta para o herdado. Reescrever uma frase herdada ainda é Override, e volta como mescla a cada atualização.
+
 ### Como validar
 
 Na raiz: os passos 2 e 3 do [Caminho mínimo](#caminho-mínimo) e `python3 -m unittest discover -s bootstrap/scripts`. Antes de uma Promotion, no clone do Parent repo: `python3 bootstrap/scripts/nao_sobe.py --lineage <este repo>/LINEAGE.md main..HEAD` (quando o Parent repo é o ai-stack, o script fica em `templates/docs-repo/bootstrap/scripts/`).{% if kind is defined and kind == 'template' %} Antes da tag: `python3 bootstrap/scripts/sem_migracao.py` e `python3 bootstrap/scripts/obrigatorias.py` ([Scripts](bootstrap/README.md#scripts)).{% endif %}
@@ -120,3 +122,9 @@ Roles canônicos 1:1 como labels do tracker. Ver `docs/agents/triage-labels.md`.
 ### Domain docs
 
 Single-context: `CONTEXT.md` + `adr/` na raiz (não `docs/adr/`). Ver `docs/agents/domain.md`.
+
+<!-- ORG_INI: o que o Template repo acrescenta às instruções do agente para os Docs repos que nascem dele; o ai-stack nunca mexe aqui (AGENTS.md, O que é herdado e o que é do time) -->
+<!-- ORG_FIM -->
+
+<!-- TIME_INI: o que este time acrescenta às instruções do agente; o Parent repo nunca mexe aqui (AGENTS.md, O que é herdado e o que é do time) -->
+<!-- TIME_FIM -->
