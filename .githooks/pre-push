@@ -10,7 +10,7 @@
 # When the named list changed, it also updates the repo secret NAO_SOBE that CI reads.
 # Turn it on once per clone: git config core.hooksPath .githooks (README, Leak guard). POSIX sh,
 # so Git for Windows runs it too.
-url=$2 # git passes the remote name and URL; saved before `set --` below replaces them
+name=$1 url=$2 # git passes the remote name and URL; saved before `set --` below replaces them
 root=$(git rev-parse --show-toplevel) || exit 1
 script="$root/templates/docs-repo/bootstrap/scripts/nao_sobe.py"
 # python3 on Linux and macOS, python on Windows.
@@ -62,10 +62,12 @@ rc=0
 while read -r _ sha _ remote; do
   case $sha in *[!0]*) ;; *) continue ;; esac # all zeros: a ref being deleted, nothing to scan
   # A new ref (remote all zeros), or a remote commit this clone does not have: every commit not on
-  # a remote-tracking branch yet.
+  # a remote-tracking branch of this remote yet. Only this remote's: a commit already on another
+  # one (a private remote, after a fetch) is not public here. Pushed to a URL, not a remote name,
+  # no ref matches and every commit of the ref is scanned.
   case $remote in
-    *[!0]*) revs=$(git rev-list "$remote..$sha" 2>/dev/null) || revs=$(git rev-list "$sha" --not --remotes) ;;
-    *) revs=$(git rev-list "$sha" --not --remotes) ;;
+    *[!0]*) revs=$(git rev-list "$remote..$sha" 2>/dev/null) || revs=$(git rev-list "$sha" --not --remotes="$name") ;;
+    *) revs=$(git rev-list "$sha" --not --remotes="$name") ;;
   esac || { rc=1; continue; }
   [ -n "$revs" ] || continue # nothing new: the commits are already on the remote
   # The commits on stdin, not as arguments: Windows limits the length of a command line.

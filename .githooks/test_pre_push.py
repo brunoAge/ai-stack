@@ -51,14 +51,65 @@ class Test(unittest.TestCase):
         write(os.path.join(self.cfg, "nao-sobe-lineages.txt"),
               "# sources\n~/git/um/LINEAGE.md\r\n" + "".join(f"{x}\n" for x in lines))
 
-    def push(self, url="git@github.com:o/r.git", shell="sh", path=None, **env):
-        sha = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        e = {k: v for k, v in os.environ.items() if k not in ("XDG_CONFIG_HOME", "GH_TOKEN", "GITHUB_TOKEN", "NAO_SOBE_SO_FORMATO")}
+    def env(self, path=None, **env):
+        e = {k: v for k, v in os.environ.items() if k not in ("XDG_CONFIG_HOME", "GH_TOKEN", "GITHUB_TOKEN", "NAO_SOBE_SO_FORMATO", "GH_REPO", "GH_HOST")}
         e.update(HOME=self.home, GH_CONFIG_DIR=os.path.join(self.tmp, "ghcfg"), GH_LOG=self.gh,
+                 GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                  PATH=path or self.bin + os.pathsep + os.environ["PATH"], **env)
-        r = subprocess.run([shell, HOOK, "origin", url], cwd=self.repo, env=e, capture_output=True, text=True,
+        return e
+
+    def push(self, url="git@github.com:o/r.git", shell="sh", path=None, **env):
+        """The hook as git runs it for a push of HEAD to a new main."""
+        sha = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        r = subprocess.run([shell, HOOK, "origin", url], cwd=self.repo, env=self.env(path, **env), capture_output=True, text=True,
                            input=f"refs/heads/main {sha} refs/heads/main {ZERO}\n")
         return r.returncode, r.stdout + r.stderr
+
+    def remotes(self):
+        """origin and priv, two bare repos, with the hook on: then real_push runs a real git push."""
+        self.lineages()
+        for name in ("origin", "priv"):
+            bare = os.path.join(self.tmp, name + ".git")
+            self.git("init", "-q", "--bare", bare)
+            self.git("-C", self.repo, "remote", "add", name, bare)
+        self.git("-C", self.repo, "config", "core.hooksPath", AQUI)
+
+    def real_push(self, *args, **env):
+        r = subprocess.run(["git", "-C", self.repo, "push", "-q", *args], env=self.env(**env), capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def branch(self):
+        return subprocess.run(["git", "-C", self.repo, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+
+    def test_push_scans_every_new_commit(self):
+        self.remotes()
+        self.commit("feito na Acme\n")
+        self.commit("limpo\n")  # the tip is clean, the commit before it is not
+        self.assertEqual(self.real_push("origin", "HEAD:refs/heads/nova")[0], 1)
+        self.assertEqual(self.real_push("origin", "HEAD~2:refs/heads/main")[0], 0)
+        rc, out = self.real_push("origin", "HEAD:refs/heads/main")  # an existing branch: remote sha not zero
+        self.assertEqual(rc, 1, out)
+        self.assertIn("casa com um", out)
+
+    def test_commit_on_another_remote_is_still_scanned(self):
+        self.remotes()
+        self.commit("feito na Acme\n")
+        self.commit("limpo\n")
+        self.assertEqual(self.real_push("--no-verify", "priv", "HEAD:refs/heads/main")[0], 0)  # a private remote, without the guard
+        self.git("-C", self.repo, "fetch", "-q", "priv")
+        self.assertEqual(self.real_push("origin", "HEAD:refs/heads/main")[0], 1)
+
+    def test_several_refs_tag_and_merge(self):
+        self.remotes()
+        main = self.branch()
+        self.assertEqual(self.real_push("origin", f"{main}:refs/heads/main")[0], 0)
+        self.git("-C", self.repo, "checkout", "-q", "-b", "x")
+        self.commit("feito na Acme\n")
+        self.git("-C", self.repo, "tag", "t1")
+        self.git("-C", self.repo, "checkout", "-q", main)
+        self.assertEqual(self.real_push("origin", f"{main}:refs/heads/main", "refs/tags/t1")[0], 1)  # one ref of two leaks
+        self.git("-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "merge", "-q", "--no-ff", "-m", "merge", "x")
+        self.assertEqual(self.real_push("origin", f"{main}:refs/heads/main")[0], 1)  # the merge brings it in
 
     def gh_calls(self):
         if not os.path.exists(self.gh + ".args"):
