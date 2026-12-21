@@ -68,6 +68,7 @@ ITEM = re.compile(r"^\s+- `([^`]+)`")
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
 
 # Camada de formato do modo --arvore: revela só o formato, então fica versionada.
+INICIO = r"(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2}))"  # o começo de uma chave ou token
 FORMATOS = [
     # ID do Slack (usuário, canal, DM, grupo, workspace, time, bot, arquivo, enterprise...): uma
     # dessas letras e 8 a 11 maiúsculas ou dígitos, com ao menos um dígito, para não pegar palavra em
@@ -85,16 +86,22 @@ FORMATOS = [
     ("ipv4-privado", r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b"),
     # ID de chave de acesso e ID único da AWS (usuário, role, grupo, política...), pelo prefixo:
     # https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html#identifiers-unique-ids
-    ("chave-aws", r"\b(?:ABIA|ACCA|AGPA|AIDA|AIPA|AKIA|ANPA|ANVA|APKA|AROA|ASCA|ASIA)[0-9A-Z]{16,17}\b"),
+    # Começa depois de algo que não é letra nem dígito, ou de um escape de URL (%3D), e não com \b,
+    # que perderia KEY_AKIA... e TOKEN_ghp_... (o _ conta como letra para o \b).
+    ("chave-aws", INICIO + r"(?:ABIA|ACCA|AGPA|AIDA|AIPA|AKIA|ANPA|ANVA|APKA|AROA|ASCA|ASIA)[0-9A-Z]{16,17}(?![A-Za-z0-9])"),
     # Token pelo prefixo do emissor, com o comprimento mínimo de um token real, para o prefixo citado
     # num texto (`ghp_`, `xoxb-`) passar: GitHub (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_), Slack
-    # (xoxb-, xoxp-, xapp-...), Atlassian (ATATT, e ATBB da senha de app do Bitbucket), GitLab
-    # (glpat-), Google (AIza), Anthropic e OpenAI (sk-ant-, sk-proj-). A chave secreta da AWS não
-    # tem prefixo e fica de fora. Lista dos emissores: https://docs.github.com/en/code-security/secret-scanning/introduction/supported-secret-scanning-patterns
-    ("token", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}|xox[abposr]-[A-Za-z0-9-]{10,}"
+    # (xoxb-, xoxp-, xoxe- do refresh, xapp-...; o xoxe.xoxp- da rotação cai no xoxp-), Atlassian
+    # (ATATT do API token, e ATBB da senha de app do Bitbucket; o ATCTT do access token só aparece
+    # em relato da comunidade, não na documentação da Atlassian, e fica de fora), GitLab (glpat-),
+    # Google (AIza), Anthropic (sk-ant-) e OpenAI (sk-proj-, sk-svcacct-, sk-admin- e a chave antiga
+    # com o marcador T3BlbkFJ; o sk- antigo sem o marcador seria largo demais). A chave secreta da
+    # AWS não tem prefixo e fica de fora. Lista dos emissores: https://docs.github.com/en/code-security/secret-scanning/introduction/supported-secret-scanning-patterns
+    ("token", INICIO + r"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,}|xox[abposre]-[A-Za-z0-9-]{10,}"
               r"|xapp-\d-[A-Za-z0-9-]{10,}|AT(?:ATT|BB)[A-Za-z0-9_=+/-]{20,}|glpat-[A-Za-z0-9_-]{20,}"
-              r"|AIza[0-9A-Za-z_-]{35}|sk-(?:ant|proj)-[A-Za-z0-9_-]{20,})"),
-    ("chave-privada", r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----"),
+              r"|AIza[0-9A-Za-z_-]{35}|sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20})"),
+    # Chave privada PEM (RSA, EC, OPENSSH...) e a do PGP (PRIVATE KEY BLOCK).
+    ("chave-privada", r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----"),
 ]
 # Exemplos que casam com um formato e não revelam nada: o achado que é inteiro um destes passa.
 PERMITIDOS = [re.compile(p) for p in (
@@ -103,6 +110,8 @@ PERMITIDOS = [re.compile(p) for p in (
     r"(?:SHA|UTF|CVE|RFC|ISO|AES|TLS|HTTP)-\d+(?:-\d+)?",
     r"123456789012",  # a conta de exemplo da documentação da AWS
     r"A[A-Z]{3}[0-9A-Z]{9,10}EXAMPLE",  # as chaves de exemplo da AWS (AKIAIOSFODNN7EXAMPLE)
+    # Chave ou token de exemplo só com X depois do prefixo (AKIAXXXXXXXXXXXXXXXX, ghp_XXXX...).
+    r"A[A-Z]{3}X{16,17}", r"(?:[A-Za-z]+[_.-])+X{10,}",
     # As redes da RFC 1918 e os IPs de exemplo dos moldes e dos testes.
     r"10\.0\.0\.0", r"172\.16\.0\.0", r"192\.168\.0\.0",
     r"10\.1\.2\.3", r"10\.0\.0\.1", r"172\.20\.1\.1", r"192\.168\.0\.10",

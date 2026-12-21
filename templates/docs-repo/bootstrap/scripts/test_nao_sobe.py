@@ -207,6 +207,18 @@ class TestArvore(unittest.TestCase):
         for n, (nome, v) in enumerate(amostras, 1):
             self.assertIn(f"a.md:{n}: casa com {nome}", out)
             self.assertNotIn(v, out)
+        # Colados num identificador ou depois de um escape de URL também; os prefixos novos.
+        amostras = [("chave-aws", "KEY_" + "AKIA" + "Q" * 16), ("chave-aws", "x%3D" + "AKIA" + "Q" * 16),
+                    ("token", "TOKEN_" + "gh" + "p_" + "a1" * 18), ("token", "xo" + "xe-1-" + "e" * 12),
+                    ("token", "xo" + "xe." + "xo" + "xp-1-" + "e" * 12), ("token", "sk-" + "svcacct-" + "d" * 24),
+                    ("token", "sk-" + "admin-" + "d" * 24), ("token", "sk-" + "a" * 20 + "T3Blbk" + "FJ" + "b" * 20),
+                    ("chave-privada", "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----")]
+        rc, out = self.arvore("".join(f"x {v}\n" for _, v in amostras))
+        self.assertEqual(rc, 1)
+        for n, (nome, v) in enumerate(amostras, 1):
+            self.assertIn(f"a.md:{n}: casa com {nome}", out)
+        # Placeholder só de X passa; no meio de uma palavra maior, não é chave.
+        self.assertEqual(self.arvore("AKIA" + "X" * 16 + " gh" + "p_" + "X" * 36 + " sk-" + "proj-" + "X" * 24 + " FOOAKIA" + "Q" * 16 + "\n")[0], 0)
         # O prefixo citado num texto e a chave de exemplo da AWS passam.
         self.assertEqual(self.arvore("o token ghp_ ou xoxb- ou ATATT; AKIA" + "IOSFODNN7EXAMPLE e AKIA sozinho\n")[0], 0)
 
