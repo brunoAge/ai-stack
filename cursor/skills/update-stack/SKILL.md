@@ -45,7 +45,7 @@ Build the report and stop. Write nothing in this step.
 | entry `rtk hook claude` (matcher `Bash`) | entry in `~/.claude/settings.json` `hooks.PreToolUse` |
 | `claude-code/hooks/<name>.py` | `~/.claude/hooks/<name>.py` |
 | `claude-code/skills/<name>/` (Claude Code only) | `~/.claude/skills/<name>/`, a real folder, never in `~/.agents/skills/` |
-| `claude-code/permissions.json` (opt-in: only when the manifest lists `allow` or `ask` lines for `~/.claude/settings.json`, or the user names it) | the rules missing from `permissions.allow` and `permissions.ask` in `~/.claude/settings.json`; never copied as a file |
+| `claude-code/permissions.json` (opt-in: only when the manifest lists `allow`, `ask` or `deny` lines for `~/.claude/settings.json`, or the user names it) | the rules missing from `permissions.allow`, `permissions.ask` and `permissions.deny` in `~/.claude/settings.json`; never copied as a file |
 | entry `python3 <CLAUDE_HOME>/hooks/rm-fora-do-temp.py` (matcher `Bash`; `rm_guard_jq` in `install.sh`), only with `python3` on the `PATH` | entry in `~/.claude/settings.json` `hooks.PreToolUse`; any entry that runs a file of that name counts as present |
 | `kiro/<path>` | `~/.kiro/<path>` |
 | `cursor/rules/<name>.mdc`, except the Cursor-only ones, and `claude-code/RTK.md` | `~/.kiro/steering/<name>.md`, `~/.kiro/steering/rtk.md`, built as `copy_kiro_files` in `install.sh` does (frontmatter replaced by `inclusion: always`) |

@@ -15,7 +15,7 @@ WITH_KIRO="${WITH_KIRO:-0}" # test-only env (check.sh); users pass --kiro
 DRY_RUN="${DRY_RUN:-0}"
 ASSUME_YES="${ASSUME_YES:-0}"
 PERSONAL="${PERSONAL:-}" # 1 installs the personal rules, 0 skips them, empty asks; test-only env, users pass --personal-rules
-CLAUDE_PERMS="${CLAUDE_PERMS:-}" # 1 adds Claude Code's read-only allow rules, 0 skips them, empty asks; test-only env, users pass --claude-permissions
+CLAUDE_PERMS="${CLAUDE_PERMS:-}" # 1 adds Claude Code's permission rules, 0 skips them, empty asks; test-only env, users pass --claude-permissions
 MODE=install
 LEGACY=0 # --legacy-uninstall: an uninstall without a manifest goes by content alone
 ONLY_TOOLS=""
@@ -26,7 +26,7 @@ WORK="${WORK:-}" # temp dir of this run; main creates it and removes it on exit;
 FAILED="" # remote steps that failed; the run goes on and exits non-zero at the end
 export PATH="$HOME/.local/bin:$PATH"
 # The install manifest, in AGENTS_HOME: one line "<kind> <path>" (kind: file, hook, line, link,
-# allow, ask; made for a hook config the stack created) per change the install made, so the
+# allow, ask, deny; made for a hook config the stack created) per change the install made, so the
 # uninstall undoes only those and keeps what was there before.
 # It is never removed: emptied by a full uninstall, it still tells a later run that nothing is left.
 MANIFEST=.ai-stack-manifest
@@ -99,9 +99,9 @@ Usage: ./install.sh [options]
   --personal-rules   Also install the owner's personal rules (abbreviaturas, pt-br,
                      horarios, shell-zsh, sudo-pkexec, model-budget) without asking.
   --claude-permissions
-                     Also add claude-code/permissions.json (read-only git and rtk
-                     commands) to permissions.allow in ~/.claude/settings.json without
-                     asking. Part of rules.
+                     Also add claude-code/permissions.json (allow read-only commands,
+                     ask before git push, deny --output and --pre) to permissions in
+                     ~/.claude/settings.json without asking. Part of rules.
   -y, --yes          Answer yes to every question (run the remote installers, overwrite
                      with .bak, add hooks, append @RTK.md to CLAUDE.md, apply the
                      uninstall). Without it each curl | bash and npx installer asks
@@ -644,18 +644,18 @@ rm_guard_jq() {
   RM_GUARD_REMOVE="${CLAUDE_RTK_HOOK_REMOVE//'"rtk hook claude"'/"$q"}"
 }
 
-# claude_permissions add|remove: the rules of claude-code/permissions.json (permissions.allow and
-# permissions.ask) in ~/.claude/settings.json. Opt-in, like the personal rules: an allow rule widens
-# what runs without a question, and the file is the user's. Only the rules it lacks are added, each
-# recorded in the manifest as "<allow|ask> <settings.json>#<allow|ask>:<rule>", so the uninstall takes
-# out those and keeps the user's.
+# claude_permissions add|remove: the rules of claude-code/permissions.json (permissions.allow,
+# permissions.ask and permissions.deny) in ~/.claude/settings.json. Opt-in, like the personal rules: an
+# allow rule widens what runs without a question, and the file is the user's. Only the rules it lacks
+# are added, each recorded in the manifest as "<list> <settings.json>#<list>:<rule>" (list: allow, ask
+# or deny), so the uninstall takes out those and keeps the user's.
 claude_permissions() {
   local file="$CLAUDE_HOME/settings.json" src rules tmp k n
   src="$(stack_root)/claude-code/permissions.json"
   [[ -e $src ]] || return 0
   if [[ $1 == remove ]]; then
     [[ -e $AGENTS_HOME/$MANIFEST ]] || return 0 # only the manifest says which rules the stack added
-    rules="$(F="$file#" awk '{ k = substr($0, 1, index($0, " ") - 1) } (k == "allow" || k == "ask") && index($0, k " " ENVIRON["F"] k ":") == 1 { print k "\t" substr($0, 2 * length(k) + length(ENVIRON["F"]) + 3) }' "$AGENTS_HOME/$MANIFEST" |
+    rules="$(F="$file#" awk '{ k = substr($0, 1, index($0, " ") - 1) } (k == "allow" || k == "ask" || k == "deny") && index($0, k " " ENVIRON["F"] k ":") == 1 { print k "\t" substr($0, 2 * length(k) + length(ENVIRON["F"]) + 3) }' "$AGENTS_HOME/$MANIFEST" |
       jq -Rsc 'split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: .[1:] | join("\t")}) | group_by(.key) | map({key: .[0].key, value: map(.value)}) | from_entries')"
     [[ $rules != "{}" && -e $file ]] || return 0
     json_object "$file"
@@ -688,7 +688,7 @@ claude_permissions() {
   if [[ -e $file ]]; then diff -u "$file" "$tmp" || true; else jq -c . "$tmp"; fi
   if [[ $DRY_RUN == 1 ]]; then
     if [[ $CLAUDE_PERMS == 1 ]]; then log "would add these permission rules to $file"; else log "would ask to add these permission rules to $file (--claude-permissions adds them without asking; --yes alone skips them)"; fi
-  elif [[ $CLAUDE_PERMS == 1 ]] || ask "Add these permission rules (read-only rtk commands; ask for --output) to $file (README, Claude Code permissions)?"; then
+  elif [[ $CLAUDE_PERMS == 1 ]] || ask "Add these permission rules (allow read-only commands, ask before git push, deny --output and --pre) to $file (README, Claude Code permissions)?"; then
     if [[ -e $file ]]; then backup "$file"; fi
     while IFS=$'\t' read -r k n; do record "$k" "$file#$k:$n"; done < <(jq -r 'to_entries[] | .key as $k | .value[] | "\($k)\t\(.)"' <<<"$rules")
     if [[ -e $file ]]; then write_into "$tmp" "$file"; else record made "$file#made" && mkdir -p "$(dirname "$file")" && cp "$tmp" "$file"; fi

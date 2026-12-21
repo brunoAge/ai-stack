@@ -1,21 +1,55 @@
 {
   "permissions": {
     "allow": [
-      "Bash(rtk git status *)",
-      "Bash(rtk git diff *)",
-      "Bash(rtk git log *)",
-      "Bash(rtk git show *)",
-      "Bash(rtk git rev-parse *)",
-      "Bash(rtk git remote)",
-      "Bash(rtk git remote -v)",
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff)",
+      "Bash(git diff *)",
+      "Bash(git log)",
+      "Bash(git log *)",
+      "Bash(git show)",
+      "Bash(git show *)",
+      "Bash(git rev-parse *)",
+      "Bash(git ls-files)",
+      "Bash(git ls-files *)",
+      "Bash(git blame *)",
+      "Bash(git branch)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch -a)",
+      "Bash(git branch -vv)",
+      "Bash(git remote)",
+      "Bash(git remote -v)",
+      "Bash(git remote get-url *)",
+      "Bash(cat *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(ls)",
+      "Bash(ls *)",
+      "Bash(wc *)",
+      "Bash(grep *)",
+      "Bash(rg *)",
+      "Bash(diff *)",
       "Bash(rtk gain)",
       "Bash(rtk gain --history)",
       "Bash(rtk --version)"
     ],
     "ask": [
+      "Bash(git push)",
+      "Bash(git push *)",
+      "Bash(rtk git push)",
+      "Bash(rtk git push *)"
+    ],
+    "deny": [
+      "Bash(git diff *--output*)",
+      "Bash(git log *--output*)",
+      "Bash(git show *--output*)",
       "Bash(rtk git diff *--output*)",
       "Bash(rtk git log *--output*)",
-      "Bash(rtk git show *--output*)"
+      "Bash(rtk git show *--output*)",
+      "Bash(grep *--pre*)",
+      "Bash(rg *--pre*)",
+      "Bash(rtk grep *--pre*)",
+      "Bash(rtk rg *--pre*)"
     ]
   }
 }

@@ -701,7 +701,7 @@ fi
   export CLAUDE_HOME="$SCRATCH/cp/claude" AGENTS_HOME="$SCRATCH/cp/agents"
   mkdir -p "$CLAUDE_HOME" "$AGENTS_HOME"
   : >"$AGENTS_HOME/$MANIFEST"
-  printf '{"model":"opus","permissions":{"allow":["Bash(npm test)","Bash(rtk gain)"],"ask":["Bash(git push *)"]}}\n' >"$CLAUDE_HOME/settings.json"
+  printf '{"model":"opus","permissions":{"allow":["Bash(npm test)","Bash(rtk gain)"],"ask":["Bash(git push *)"],"deny":["Bash(curl *)"]}}\n' >"$CLAUDE_HOME/settings.json"
   before="$(snapshot "$SCRATCH/cp")"
   [[ $(claude_permissions add 2>&1) == *"no terminal, answering no"* ]]
   [[ $(ASSUME_YES=1 claude_permissions add) == *"--yes does not include them"* ]]
@@ -710,10 +710,15 @@ fi
   CLAUDE_PERMS=1 claude_permissions add >/dev/null
   want="$(jq '.permissions.allow | length' "$REPO/claude-code/permissions.json")"
   asks="$(jq '.permissions.ask | length' "$REPO/claude-code/permissions.json")"
-  jq -e --argjson n "$want" --argjson a "$asks" '.model == "opus" and .permissions.ask[0] == "Bash(git push *)" and (.permissions.ask | length) == $a + 1 and .permissions.allow[0:2] == ["Bash(npm test)","Bash(rtk gain)"] and (.permissions.allow | length) == $n + 1' "$CLAUDE_HOME/settings.json" >/dev/null
-  [[ $(grep -c '^allow ' "$AGENTS_HOME/$MANIFEST") == $((want - 1)) && $(grep -c '^ask ' "$AGENTS_HOME/$MANIFEST") == "$asks" ]] && ! grep -qF 'allow:Bash(rtk gain)' "$AGENTS_HOME/$MANIFEST"
-  # Only rtk forms: the plain read-only git commands are Claude Code's built-in set, and a rule for them would only widen it (git log --output writes a file).
-  jq -e '[.permissions.allow[] | select(startswith("Bash(rtk ") | not)] == [] and (.permissions.allow | index("Bash(rtk *)")) == null' "$REPO/claude-code/permissions.json" >/dev/null
+  denies="$(jq '.permissions.deny | length' "$REPO/claude-code/permissions.json")"
+  # The rules the file already has (rtk gain, git push *) are not doubled, and the stack's go after the user's.
+  jq -e --argjson n "$want" --argjson a "$asks" --argjson d "$denies" '.model == "opus" and .permissions.ask[0] == "Bash(git push *)" and (.permissions.ask | length) == $a and .permissions.allow[0:2] == ["Bash(npm test)","Bash(rtk gain)"] and (.permissions.allow | length) == $n + 1 and .permissions.deny[0] == "Bash(curl *)" and (.permissions.deny | length) == $d + 1' "$CLAUDE_HOME/settings.json" >/dev/null
+  [[ $(grep -c '^allow ' "$AGENTS_HOME/$MANIFEST") == $((want - 1)) && $(grep -c '^ask ' "$AGENTS_HOME/$MANIFEST") == $((asks - 1)) && $(grep -c '^deny ' "$AGENTS_HOME/$MANIFEST") == "$denies" ]]
+  if grep -qF -e 'allow:Bash(rtk gain)' -e 'ask:Bash(git push *)' "$AGENTS_HOME/$MANIFEST"; then false; fi
+  # No Bash(rtk *): it would let rtk git push and rtk proxy <anything> run (rtk-ai/rtk#4649). No Bash(git remote *): it matches git remote add.
+  # Every ask and deny rule in both forms, plain and rtk: the RTK hook rewrites the command, and an ask rule in the plain form misses the rewrite (rtk-ai/rtk#4644).
+  jq -e '.permissions | (.allow | index("Bash(rtk *)") == null and index("Bash(git remote *)") == null) and
+    ((.ask + .deny) as $r | ([$r[] | select(startswith("Bash(rtk ") | not) | "Bash(rtk " + .[5:]] - $r) == [] and ([$r[] | select(startswith("Bash(rtk ")) | "Bash(" + .[9:]] - $r) == [])' "$REPO/claude-code/permissions.json" >/dev/null
   [[ $(CLAUDE_PERMS=1 claude_permissions add) == *"are present in"* ]]
   MODE=uninstall ASSUME_YES=1 claude_permissions remove >/dev/null
   [[ $(snapshot "$SCRATCH/cp") == "$before" ]]

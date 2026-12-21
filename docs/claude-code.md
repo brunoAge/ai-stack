@@ -11,14 +11,14 @@ Installers, flags and settings change between versions. Where this guide and the
 
 ## Settings
 
-Your file is `~/.claude/settings.json` ([settings](https://code.claude.com/docs/en/settings)); `install.sh` only adds its hook entries and, on request, the [allow rules](../README.md#claude-code-permissions). The model and effort keys the workflow rule assumes are in the README ([Claude Code notes](../README.md#claude-code)). Two more that this guide relies on:
+Your file is `~/.claude/settings.json` ([settings](https://code.claude.com/docs/en/settings)); `install.sh` only adds its hook entries and, on request, the [permission rules](../README.md#claude-code-permissions). The model and effort keys the workflow rule assumes are in the README ([Claude Code notes](../README.md#claude-code)). Two more that this guide relies on:
 
 | Key | Value | Why |
 |---|---|---|
 | `permissions.defaultMode` | `"default"` | Every session starts in manual mode ([Permission modes](#permission-modes)) |
 | `remoteControlAtStartup` | `true` | Every interactive session connects to [Remote Control](https://code.claude.com/docs/en/remote-control) at start, so you can follow it and answer from the phone or claude.ai/code without typing `/remote-control` ([setting](https://code.claude.com/docs/en/settings-reference#remotecontrolatstartup)) |
 
-An allow list is personal: add only the commands you run, and do not copy someone else's. File reads, `ls`, `grep` and the read-only forms of `git` already run without a prompt in your working directories ([read-only commands](https://code.claude.com/docs/en/permissions#read-only-commands)); the stack's rules only cover their `rtk` forms. Do not add `Bash(git log *)` and the like: the built-in set checks for flags that write (`git log --output=<file>`), and a rule of yours would allow them.
+An allow list is personal: add only the commands you run, and do not copy someone else's. Without RTK, file reads, `ls`, `grep` and the read-only forms of `git` already run without a prompt in your working directories ([read-only commands](https://code.claude.com/docs/en/permissions#read-only-commands)), with checks for flags that write (`git log --output=<file>`). With the RTK hook they become `rtk ...` commands, outside that set, so the stack's rules allow them in the plain form, which RTK reads, and deny the flags that write or run something in both forms ([why](../README.md#claude-code-permissions)). A `Bash(git log *)` of your own skips the built-in checks too: add it only with those deny rules. Do not add `Bash(rtk *)`: it allows `rtk git push` and `rtk proxy <any command>`. An ask rule for a command RTK rewrites goes in both forms (`Bash(git push *)` and `Bash(rtk git push *)`), since the plain form alone misses the rewrite ([rtk-ai/rtk#4644](https://github.com/rtk-ai/rtk/issues/4644)).
 
 ## Permission modes
 
