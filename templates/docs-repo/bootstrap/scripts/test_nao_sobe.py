@@ -377,7 +377,7 @@ class TestArvore(unittest.TestCase):
         self.assertEqual(out.getvalue(), "")
 
     def test_padroes_ida_e_volta_com_cerquilha(self):
-        """O que --padroes imprime, lido como arquivo de nomes (o secret do CI), acha o mesmo."""
+        """O que --padroes imprime, lido como arquivo de nomes, acha o mesmo."""
         um = self.lineage("um", ["#canal-acme", "Beta"])
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(ns.main(["--lineage", um, "--padroes"]), 0)

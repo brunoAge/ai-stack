@@ -23,8 +23,9 @@ o que um commit do meio pôs e outro tirou continua no histórico:
 Sem REV, HEAD; `-` lê os commits da entrada, um por linha (a linha de comando do Windows tem limite).
 `--ref NOME` (repita) confere também um nome de branch ou de tag, que o push publica.
 `--padroes` imprime os padrões de nomes (de `--lineage` e `--padroes-arquivo`) um por linha, sem
-repetir, para um secret de CI no mesmo formato do arquivo de nomes (o que começa com `#` sai como
-`\\#`, para não virar comentário); sai 2 se algum não se lê.
+repetir, no mesmo formato do arquivo de nomes (o que começa com `#` sai como `\\#`, para não virar
+comentário): para conferir a lista que a varredura vai usar, ou gravá-la num arquivo de nomes. Sai 2
+se algum não se lê: o pre-push do ai-stack o roda antes de varrer, para recusar o push sem a lista.
 
 Duas camadas. A de formato (FORMATOS, abaixo) fica no script: diz só o formato (ID do Slack, chave
 Jira, conta AWS, host interno, e-mail, IPv4 privado, chave e ID da AWS, token pelo prefixo do
