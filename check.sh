@@ -185,6 +185,12 @@ if HOME="$SCRATCH/home" bash "$REPO/install.sh" --only claude --yes </dev/null >
 grep -q 'not a valid JSON object' "$SCRATCH/out"
 if grep -qE 'Claude Code|RTK|skills' "$SCRATCH/out"; then false; fi
 [[ ! -e $SCRATCH/downloads ]]
+# Also without rtk: the rm guard and the permission rules write to it too, so --only claude,rules checks it before copying a rule.
+mkdir -p "$SCRATCH/cj/claude" && cp "$CLAUDE_HOME/settings.json" "$SCRATCH/cj/claude/"
+if CLAUDE_HOME="$SCRATCH/cj/claude" AGENTS_HOME="$SCRATCH/cj/agents" HOME="$SCRATCH/home" bash "$REPO/install.sh" --only claude,rules --yes </dev/null >"$SCRATCH/out" 2>&1; then false; fi
+grep -q 'not a valid JSON object' "$SCRATCH/out"
+[[ $(ls -A "$SCRATCH/cj/claude") == settings.json && ! -e $SCRATCH/cj/agents ]]
+rm -r "${SCRATCH:?}/cj"
 echo '{"model":"opus"}' >"$CLAUDE_HOME/settings.json"
 
 # Without rtk on the PATH no hook is added, and Kiro's hook file is not copied.
@@ -513,7 +519,7 @@ before="$(snapshot "$SCRATCH/ah")"
   bash "$SCRATCH/a/install.sh" "${only[@]}" </dev/null >"$SCRATCH/out" 2>&1
   grep -q "no terminal, answering no: Adopt these [0-9]* files and links" "$SCRATCH/out"
   # Nothing adopted; the one change is the rm guard entry, in a settings.json made new (no question, as for a missing hooks.json).
-  [[ $(cat "$m") == "hook $CLAUDE_HOME/settings.json#rm-guard" ]]
+  [[ $(cat "$m") == "made $CLAUDE_HOME/settings.json#made"$'\n'"hook $CLAUDE_HOME/settings.json#rm-guard" ]]
   rm "${m:?}" "$CLAUDE_HOME/settings.json"
   out="$(bash "$SCRATCH/a/install.sh" --dry-run "${only[@]}" </dev/null 2>&1)"
   grep -qx "      $CLAUDE_HOME/agents/executor.md" <<<"$out"
@@ -618,7 +624,7 @@ rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
 )
 rm -rf "${SCRATCH:?}/g" "${SCRATCH:?}/plain" "${SCRATCH:?}/alheio"
 # The rm guard: the hook's own asserts, its answer to real PreToolUse input, and its settings.json
-# entry, added once next to foreign hooks and undone in reverse order, so the homes come back as they were.
+# entry, added once next to foreign hooks and undone, so the homes come back as they were.
 if command -v python3 >/dev/null; then
   mkdir -p "$SCRATCH/ctmp"
   CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/claude-code/hooks/rm-fora-do-temp.py" --selftest >/dev/null
@@ -659,6 +665,17 @@ if command -v python3 >/dev/null; then
     MODE=uninstall
     rm_guard remove && remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"
     [[ ! -e $CLAUDE_HOME/settings.json && ! -e $CLAUDE_HOME/settings.json.bak ]]
+    # The same file made by the rm guard, and the RTK hook added on a later run: no .bak of the stack's own file, so the uninstall leaves nothing.
+    MODE=install
+    rm_guard add
+    [[ $(claude_hook) == *"the stack made $CLAUDE_HOME/settings.json, so no backup"* && ! -e $CLAUDE_HOME/settings.json.bak ]]
+    MODE=uninstall
+    rm_guard remove && remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"
+    [[ ! -e $CLAUDE_HOME/settings.json && ! -e $CLAUDE_HOME/settings.json.bak && ! -s $AGENTS_HOME/$MANIFEST ]]
+    # Without python3 on the PATH the entry is not added: it would fail on every shell command.
+    MODE=install
+    mkdir -p "$SCRATCH/rg/nopy" && ln -s "$(command -v jq)" "$SCRATCH/rg/nopy/jq"
+    [[ $(PATH="$SCRATCH/rg/nopy" rm_guard add 2>&1) == *"python3 is not on the PATH"* && ! -e $CLAUDE_HOME/settings.json ]]
     # An entry written by hand for the same file counts as present, and the uninstall keeps it.
     MODE=install
     printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"python3 ~/.claude/hooks/rm-fora-do-temp.py"}]}]}}\n' >"$CLAUDE_HOME/settings.json"
@@ -697,6 +714,14 @@ fi
   cmp -s <(jq -S . "$CLAUDE_HOME/settings.json") <(jq -S . "$REPO/claude-code/permissions.json")
   MODE=uninstall claude_permissions remove >/dev/null
   [[ ! -e $CLAUDE_HOME/settings.json && ! -s $AGENTS_HOME/$MANIFEST ]]
+  # Invalid JSON stops it with the file untouched; a symlinked settings.json gets the rules to add by hand, and nothing is written through it.
+  printf '{"model":' >"$CLAUDE_HOME/settings.json"
+  if (CLAUDE_PERMS=1 claude_permissions add) 2>"$SCRATCH/cp/err"; then false; fi
+  grep -q 'not a valid JSON object' "$SCRATCH/cp/err" && [[ $(cat "$CLAUDE_HOME/settings.json") == '{"model":' && ! -s $AGENTS_HOME/$MANIFEST ]]
+  echo '{"model":"opus"}' >"$SCRATCH/cp/real.json" && ln -sf "$SCRATCH/cp/real.json" "$CLAUDE_HOME/settings.json"
+  [[ $(CLAUDE_PERMS=1 claude_permissions add 2>&1) == *"add the permission rules yourself to $SCRATCH/cp/real.json"* ]]
+  [[ $(cat "$SCRATCH/cp/real.json") == '{"model":"opus"}' && -L $CLAUDE_HOME/settings.json && ! -s $AGENTS_HOME/$MANIFEST ]]
+  rm "$CLAUDE_HOME/settings.json"
   # permissions.json itself is never copied into ~/.claude/.
   copy_stack_files >/dev/null
   [[ ! -e $CLAUDE_HOME/permissions.json ]]

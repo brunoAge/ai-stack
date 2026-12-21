@@ -25,8 +25,9 @@ ASKED_DRY_RUN=0 # the user's --dry-run, apart from the dry-run plan a real unins
 WORK="${WORK:-}" # temp dir of this run; main creates it and removes it on exit; test-only env (check.sh, which sources the functions)
 FAILED="" # remote steps that failed; the run goes on and exits non-zero at the end
 export PATH="$HOME/.local/bin:$PATH"
-# The install manifest, in AGENTS_HOME: one line "<kind> <path>" (kind: file, hook, line, link) per
-# change the install made, so the uninstall undoes only those and keeps what was there before.
+# The install manifest, in AGENTS_HOME: one line "<kind> <path>" (kind: file, hook, line, link,
+# allow, ask; made for a hook config the stack created) per change the install made, so the
+# uninstall undoes only those and keeps what was there before.
 # It is never removed: emptied by a full uninstall, it still tells a later run that nothing is left.
 MANIFEST=.ai-stack-manifest
 COPIER_PIN=9.19.1 # copier makes and updates the docs repos; pinned so every machine merges updates the same way (docs/adr/0001)
@@ -338,8 +339,20 @@ linked() {
   fi
 }
 
-# backup file: keeps file as file.bak, unless a .bak is there already: the first one is the user's original.
-backup() { [[ -e $1.bak ]] || cp "$1" "$1.bak"; }
+# backup file: keeps file as file.bak, unless a .bak is there already: the first one is the user's
+# original. A file the stack created (made in the manifest) gets none: it holds only the stack's
+# entries, and a .bak of it would outlive the uninstall.
+backup() { [[ -e $1.bak ]] || made "$1" || cp "$1" "$1.bak"; }
+
+# made file: true when the manifest says the stack created file.
+made() { [[ -e $AGENTS_HOME/$MANIFEST ]] && ours "$1#made"; }
+
+# forget_made file: once the manifest lists no other change in file, drops its made line.
+forget_made() {
+  [[ -e $AGENTS_HOME/$MANIFEST ]] || return 0
+  F="$1" awk '{ p = substr($0, index($0, " ") + 1) } p == ENVIRON["F"] || (index(p, ENVIRON["F"] "#") == 1 && p != ENVIRON["F"] "#made") { n++ } END { exit n > 0 }' "$AGENTS_HOME/$MANIFEST" && forget "$1#made"
+  return 0
+}
 
 # record kind path: notes in the manifest a change the install made at path.
 record() {
@@ -572,6 +585,7 @@ add_hook() {
   if [[ ! -e $file ]]; then
     if [[ $DRY_RUN == 1 ]]; then log "would install $file: $(jq -nc "$merge")"; return 0; fi
     mkdir -p "$(dirname "$file")"
+    record made "$file#made"
     record hook "$key"
     jq -n "$merge" >"$file"
     log "installed $file"
@@ -580,12 +594,12 @@ add_hook() {
     jq "$merge" "$file" >"$tmp"
     diff -u "$file" "$tmp" || true
     if [[ $DRY_RUN == 1 ]]; then
-      log "would ask to add the $what to $file (diff above; old file kept as $file.bak, unless a .bak exists)"
+      log "would ask to add the $what to $file (diff above; old file kept as $file.bak, unless a .bak exists or the stack made the file)"
     elif ask "Add the $what to $file?"; then
       backup "$file"
       record hook "$key"
       write_into "$tmp" "$file"
-      log "added $what (backup: $file.bak)"
+      if [[ -e $file.bak ]]; then log "added $what (backup: $file.bak)"; else log "added $what (the stack made $file, so no backup)"; fi
     fi
     rm -f "$tmp"
   fi
@@ -593,13 +607,14 @@ add_hook() {
 
 # remove_hook file present remove merge [what key]: takes the entry out and keeps the rest. When that
 # gives back the .bak, the .bak returns; a file that held only the entry goes. An entry the
-# install did not add (rtk init -g, say) stays. what and key as in add_hook. The uninstall undoes
-# the changes to one file in the reverse order of the install, so the last one undone meets the .bak.
+# install did not add (rtk init -g, say) stays. what and key as in add_hook. The order of the
+# removals does not matter: the .bak is the file from before the stack's first change, and a file
+# the stack created has none, so whichever removal comes last meets the .bak or an empty file.
 remove_hook() {
   local file=$1 present=$2 remove=$3 merge=$4 what=${5:-RTK hook} key=${6:-$1} tmp
-  [[ -e $file ]] || { forget "$key"; return 0; }
+  [[ -e $file ]] || { forget "$key"; forget_made "$file"; return 0; }
   json_object "$file"
-  jq -e "$present" "$file" >/dev/null || { forget "$key"; return 0; }
+  jq -e "$present" "$file" >/dev/null || { forget "$key"; forget_made "$file"; return 0; }
   if linked "$file"; then hook_hint "$file" remove "$remove" "$what"; return 0; fi
   if ! ours "$key"; then log "kept the $what in $file: it was there before the stack"; return 0; fi
   tmp="$(mktemp "$WORK/hook.XXXXXX")"
@@ -614,6 +629,7 @@ remove_hook() {
   fi
   rm -f "$tmp"
   forget "$key"
+  forget_made "$file"
 }
 
 # rm_guard_jq: the merge, exact-match and remove expressions of the rm guard entry. The command runs
@@ -656,6 +672,7 @@ claude_permissions() {
     fi
     rm -f "$tmp"
     while IFS=$'\t' read -r k n; do forget "$file#$k:$n"; done < <(jq -r 'to_entries[] | .key as $k | .value[] | "\($k)\t\(.)"' <<<"$rules")
+    forget_made "$file"
     return 0
   fi
   if [[ -e $file ]]; then json_object "$file"; fi
@@ -674,7 +691,7 @@ claude_permissions() {
   elif [[ $CLAUDE_PERMS == 1 ]] || ask "Add these permission rules (read-only rtk commands; ask for --output) to $file (README, Claude Code permissions)?"; then
     if [[ -e $file ]]; then backup "$file"; fi
     while IFS=$'\t' read -r k n; do record "$k" "$file#$k:$n"; done < <(jq -r 'to_entries[] | .key as $k | .value[] | "\($k)\t\(.)"' <<<"$rules")
-    if [[ -e $file ]]; then write_into "$tmp" "$file"; else mkdir -p "$(dirname "$file")" && cp "$tmp" "$file"; fi
+    if [[ -e $file ]]; then write_into "$tmp" "$file"; else record made "$file#made" && mkdir -p "$(dirname "$file")" && cp "$tmp" "$file"; fi
     log "added $(jq '[.[] | length] | add' <<<"$rules") permission rules to $file"
   else
     log "kept $file without the permission rules"
@@ -901,7 +918,6 @@ uninstall_steps() {
   copy_kiro_files
   install_ponytail
   if want rtk cursor; then remove_hook "$CURSOR_HOME/hooks.json" "$RTK_HOOK_PRESENT" "$RTK_HOOK_REMOVE" "$RTK_HOOK_MERGE"; fi
-  # The reverse of the install's order, so the last change undone in settings.json meets its .bak.
   if want rules claude; then claude_permissions remove; fi
   if want rules claude; then rm_guard remove; fi
   if want rtk claude; then remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"; fi
