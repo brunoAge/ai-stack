@@ -17,18 +17,25 @@ Modo árvore, para um repo público (o ai-stack o roda no pre-push e no CI): con
 texto da árvore de cada commit, não só um diff, porque o que já está no repo público também vaza, e
 o que um commit do meio pôs e outro tirou continua no histórico:
 
-    python3 bootstrap/scripts/nao_sobe.py [--padroes-arquivo <arquivo>] --arvore [REV ...]
+    python3 bootstrap/scripts/nao_sobe.py [--lineage <LINEAGE.md> ...] [--padroes-arquivo <arquivo>] --arvore [REV ...]
     git rev-list <de>..<até> | python3 bootstrap/scripts/nao_sobe.py --arvore -
 
 Sem REV, HEAD; `-` lê os commits da entrada, um por linha (a linha de comando do Windows tem limite).
+`--padroes` imprime os padrões de nomes (de `--lineage` e `--padroes-arquivo`) um por linha, sem
+repetir, para um secret de CI no mesmo formato do arquivo de nomes; sai 2 se algum não se lê.
 
 Duas camadas. A de formato (FORMATOS, abaixo) fica no script: diz só o formato (ID do Slack, chave
 Jira, conta AWS, host interno, e-mail, IPv4 privado), não um nome. A de nomes (empresa, pessoas, hosts) fica
 fora do repo, num arquivo com uma expressão regular por linha (linha que começa com `#` é
-comentário), porque o próprio padrão é o nome que não pode vazar. Um achado que é inteiro um
+comentário), porque o próprio padrão é o nome que não pode vazar, e nos itens de `Never promote` de
+cada `--lineage` (repita para mais de um; todo item da lista, não só um bloco gerado). Item de
+`Never promote` é sempre expressão regular, nos dois modos, nunca termo literal: um contrato só, que
+o LINEAGE.md já declara. Com --arvore, um `--lineage` que falta, não se lê ou tem a lista vazia sai
+2, porque uma lista que some deixaria os nomes passarem calados. Um achado que é inteiro um
 exemplo conhecido (PERMITIDOS) passa; a linha que termina com `nao-sobe: ok` também, e a marca fica
 visível no diff de propósito, para quem revisa ver a exceção. A saída diz arquivo, linha e o nome
-do padrão; do arquivo de nomes, só `arquivo:linha` dele, nunca o padrão nem o texto que casou. O
+do padrão; do arquivo de nomes, só `arquivo:linha` dele (do LINEAGE.md, `<pasta>/LINEAGE.md:linha`),
+nunca o padrão nem o texto que casou. O
 caminho de um arquivo também é conferido (linha 0), e aí a saída o mostra: ele já está no repo.
 Arquivo binário não é lido (git grep -I), só o caminho dele.
 """
@@ -77,10 +84,10 @@ PERMITIDOS = [re.compile(p) for p in (
 MARCA = "nao-sobe: ok"
 
 
-def entradas(texto):
-    """Os itens da lista `Never promote`: o primeiro trecho entre crases de cada linha recuada abaixo do campo."""
+def entradas_com_linha(texto):
+    """(linha, item) da lista `Never promote`: o primeiro trecho entre crases de cada linha recuada abaixo do campo."""
     out, dentro = [], False
-    for linha in texto.splitlines():
+    for i, linha in enumerate(texto.splitlines(), 1):
         if CAMPO.match(linha):
             dentro = True
             continue
@@ -88,10 +95,15 @@ def entradas(texto):
             continue
         m = ITEM.match(linha)
         if m:
-            out.append(m.group(1))
+            out.append((i, m.group(1)))
         elif linha.strip() and not linha[0].isspace():
             break
     return out
+
+
+def entradas(texto):
+    """Os itens da lista `Never promote`."""
+    return [p for _, p in entradas_com_linha(texto)]
 
 
 def adicionadas(diff):
@@ -118,18 +130,42 @@ def achados(diff, padroes):
     return [(arq, n, p) for arq, n, texto in adicionadas(diff) for p, r in regs if r.search(texto)]
 
 
+def valida(nome, p):
+    try:
+        re.compile(p)
+    except re.error as e:
+        raise ValueError(f"{nome}: expressão regular inválida ({e.msg})") from None
+    return nome, p
+
+
 def padroes_do_arquivo(caminho):
-    """(nome, regex) de cada linha de um arquivo de nomes; o nome é `arquivo:linha`, nunca o padrão."""
+    """(nome, regex em texto) de cada linha de um arquivo de nomes; o nome é `arquivo:linha`, nunca o padrão."""
     base, out = os.path.basename(caminho), []
     with open(caminho, encoding="utf-8") as f:
         for i, linha in enumerate(f, 1):
             p = linha.strip()
-            if not p or p.startswith("#"):
-                continue
-            try:
-                out.append((f"{base}:{i}", re.compile(p)))
-            except re.error as e:
-                raise ValueError(f"{base}:{i}: expressão regular inválida ({e.msg})") from None
+            if p and not p.startswith("#"):
+                out.append(valida(f"{base}:{i}", p))
+    return out
+
+
+def padroes_do_lineage(caminho):
+    """(nome, regex em texto) de cada item de `Never promote`; o nome é `<pasta>/LINEAGE.md:linha`."""
+    nome = os.path.join(os.path.basename(os.path.dirname(os.path.abspath(caminho))), os.path.basename(caminho))
+    with open(caminho, encoding="utf-8") as f:
+        itens = entradas_com_linha(f.read())
+    if not itens:
+        raise ValueError(f"{nome}: lista `Never promote` vazia (é o LINEAGE.md certo?)")
+    return [valida(f"{nome}:{i}", p) for i, p in itens]
+
+
+def nomeados(a):
+    """Os padrões de nomes de --lineage e --padroes-arquivo; OSError ou ValueError se algum não se lê."""
+    out = []
+    for f in a.lineage or []:
+        out += padroes_do_lineage(f)
+    for f in a.padroes_arquivo:
+        out += padroes_do_arquivo(f)
     return out
 
 
@@ -173,9 +209,7 @@ def achados_arvore(linhas, padroes):
 def arvore(a):
     revs = sys.stdin.read().split() if a.arvore == ["-"] else a.arvore or ["HEAD"]
     try:
-        padroes = [(n, re.compile(p)) for n, p in FORMATOS]
-        for f in a.padroes_arquivo:
-            padroes += padroes_do_arquivo(f)
+        padroes = [(n, re.compile(p)) for n, p in FORMATOS + nomeados(a)]
         vistos, lista = set(), []
         for rev in revs:  # o mesmo achado em vários commits sai uma vez, com o primeiro commit
             for achado in achados_arvore(linhas_da_arvore(a.repo, rev), padroes):
@@ -192,36 +226,54 @@ def arvore(a):
     return 1 if lista else 0
 
 
+def imprime_padroes(a):
+    try:
+        lista = nomeados(a)
+    except (OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    print("\n".join(dict.fromkeys(p for _, p in lista)))
+    return 0
+
+
 def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("range", nargs="?", help="intervalo do git diff, como main..HEAD ou v1.0.0..HEAD")
-    a.add_argument("--lineage", default="LINEAGE.md", help="LINEAGE.md com a lista (padrão: o da pasta atual)")
+    a.add_argument("--lineage", action="append", metavar="LINEAGE.md",
+                   help="LINEAGE.md com a lista; repita para somar mais de um (padrão: o da pasta atual, só no modo diff)")
     a.add_argument("--repo", default=".", help="repo do diff (padrão: pasta atual)")
     a.add_argument("--arvore", nargs="*", metavar="REV",
                    help="confere a árvore inteira de cada REV (padrão: HEAD; `-` lê da entrada) com FORMATOS, em vez de um diff")
     a.add_argument("--padroes-arquivo", action="append", default=[], metavar="ARQUIVO",
                    help="com --arvore: arquivo de nomes, uma expressão regular por linha (repita para mais de um)")
+    a.add_argument("--padroes", action="store_true",
+                   help="imprime os padrões de nomes de --lineage e --padroes-arquivo, um por linha, e sai")
     p, a = a, a.parse_args(argv)
+    if a.padroes:
+        return imprime_padroes(a)
     if a.arvore is not None:
         if a.range:
             p.error("--arvore não leva intervalo")
         return arvore(a)
     if not a.range:
         p.error("falta o intervalo (main..HEAD) ou --arvore")
-    if not os.path.isfile(a.lineage):
-        print(f"Sem {a.lineage}: rode na raiz ou passe --lineage.", file=sys.stderr)
-        return 2
-    with open(a.lineage, encoding="utf-8") as f:
-        padroes = entradas(f.read())
-    if not padroes:
-        print(f"{a.lineage}: lista `Never promote` vazia; nada a conferir.", file=sys.stderr)
-        return 0
-    for p in padroes:
-        try:
-            re.compile(p)
-        except re.error as e:
-            print(f"{a.lineage}: item `{p}` não é expressão regular válida: {e}", file=sys.stderr)
+    padroes = []
+    for lin in a.lineage or ["LINEAGE.md"]:
+        if not os.path.isfile(lin):
+            print(f"Sem {lin}: rode na raiz ou passe --lineage.", file=sys.stderr)
             return 2
+        with open(lin, encoding="utf-8") as f:
+            itens = entradas(f.read())
+        for p in itens:
+            try:
+                re.compile(p)
+            except re.error as e:
+                print(f"{lin}: item `{p}` não é expressão regular válida: {e}", file=sys.stderr)
+                return 2
+        padroes += [p for p in itens if p not in padroes]
+    if not padroes:
+        print("Lista `Never promote` vazia; nada a conferir.", file=sys.stderr)
+        return 0
     r = subprocess.run(["git", "-C", a.repo, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-U0", a.range],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode:

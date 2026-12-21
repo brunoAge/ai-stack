@@ -61,6 +61,14 @@ class Test(unittest.TestCase):
         rc, out = self.roda("HEAD~1..HEAD")
         self.assertEqual((rc, out.splitlines()), (1, ["a.md:2: casa com `\\b\\d{12}\\b` (Never promote)"]))
 
+    def test_diff_com_dois_lineage(self):
+        outro = os.path.join(self.raiz, "OUTRO.md")
+        with open(outro, "w", encoding="utf-8") as f:
+            f.write("- **Never promote:**\n  - `Acme`\n")
+        self.commit("feito na Acme\n")
+        rc, out = self.roda("--lineage", outro, "HEAD~1..HEAD")
+        self.assertEqual((rc, out), (1, "a.md:2: casa com `Acme` (Never promote)\n"))
+
     def test_sem_lineage_e_range_ruim(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(ns.main(["--lineage", os.path.join(self.raiz, "nao.md"), "HEAD"]), 2)
@@ -145,6 +153,44 @@ class TestArvore(unittest.TestCase):
         self.assertIn(f"a.md:1: casa com {os.path.basename(f)}:3", out)
         self.assertNotIn("Acme", out)  # nem o texto nem o padrão
         self.assertEqual(self.arvore("limpo\n", "--padroes-arquivo", f)[0], 0)  # sem REV: HEAD
+
+    def lineage(self, pasta, itens):
+        d = os.path.join(self.raiz + "-" + pasta)
+        os.makedirs(d)
+        self.addCleanup(shutil.rmtree, d)
+        with open(os.path.join(d, "LINEAGE.md"), "w", encoding="utf-8") as f:
+            f.write("# L\n\n- **Never promote:**\n" + "".join(f"  - `{i}` — x\n" for i in itens) + "\nfim\n")
+        return os.path.join(d, "LINEAGE.md")
+
+    def test_lineage_repetido_soma_os_itens(self):
+        um, dois = self.lineage("um", [r"\bAcme\b", r"(?i)\bsquad\s+Zeta\b"]), self.lineage("dois", [r"\bAcme\b", r"Omega"])
+        rc, out = self.arvore("Acme\nda squad zeta\nOmega\nlimpo\n", "--lineage", um, "--lineage", dois)
+        self.assertEqual(rc, 1)
+        base = os.path.basename(self.raiz)
+        for esperado in (f"a.md:1: casa com {base}-um{os.sep}LINEAGE.md:4", f"a.md:1: casa com {base}-dois{os.sep}LINEAGE.md:4",
+                         f"a.md:2: casa com {base}-um{os.sep}LINEAGE.md:5", f"a.md:3: casa com {base}-dois{os.sep}LINEAGE.md:5"):
+            self.assertIn(esperado, out)
+        self.assertNotIn("Acme", out)
+        self.assertNotIn("Omega", out)
+
+    def test_lineage_que_falta_ou_vazio_sai_2(self):
+        vazio = self.lineage("vazio", [])
+        for args in (["--lineage", os.path.join(self.raiz, "nao.md")], ["--lineage", vazio]):
+            self.assertEqual(self.arvore("x\n", *args)[0], 2)
+        ruim = self.lineage("ruim", ["(Segredo"])
+        rc, out = self.arvore("x\n", "--lineage", ruim)
+        self.assertEqual(rc, 2)
+        self.assertNotIn("Segredo", out)
+
+    def test_padroes_imprime_a_lista_sem_repetir(self):
+        um, dois = self.lineage("um", [r"\bAcme\b", "Beta"]), self.lineage("dois", [r"\bAcme\b"])
+        f = self.nomes("# c\nGama\nBeta\n")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = ns.main(["--lineage", um, "--lineage", dois, "--padroes-arquivo", f, "--padroes"])
+        self.assertEqual((rc, out.getvalue()), (0, "\\bAcme\\b\nBeta\nGama\n"))
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(ns.main(["--lineage", um, "--lineage", os.path.join(self.raiz, "nao.md"), "--padroes"]), 2)
+        self.assertEqual(out.getvalue(), "")
 
     def test_caminho_do_arquivo_conta(self):
         f = self.nomes("Acme\n")
