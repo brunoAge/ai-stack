@@ -21,8 +21,14 @@ is empty (nothing uncommitted, no untracked file) and it is not locked (`git wor
 commits stay on its branch, so only uncommitted work could be lost. A dirty or locked worktree, or a
 folder that is not a worktree, asks.
 
+A command run through a wrapper is read as the command it runs: the shell keywords (`then`, `do`,
+`!`, `{`...), `sudo`, `doas`, `pkexec`, `env`, `command`, `builtin`, `exec`, `nohup`, `setsid`, `time`,
+`nice`, `ionice`, `timeout`, `stdbuf`, `noglob`, `xargs`, `busybox` and `rtk`, with their own options
+and option arguments (`sudo -u root rm`, `timeout 5 rm`, `xargs -I{} rm {}`) skipped. `xargs rm` is
+read as an rm without a target, so it asks.
+
 Not covered: an rm that another program starts (`find -exec rm`, a script) and other ways to delete
-(`find -delete`, `git clean`, `truncate`). `xargs rm` is read as an rm without a target, so it asks.
+(`find -delete`, `git clean`, `truncate`).
 
 Linux, macOS and WSL. Self-check: python3 rm-fora-do-temp.py --selftest
 """
@@ -49,7 +55,54 @@ SEP = re.compile(r"\|\||&&|[;|&\n()]")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 REDIR = re.compile(r"^\d*(?:>>?|<|>&|&>)")
-PREFIXES = {"do", "then", "else", "{", "!", "sudo", "pkexec", "env", "command", "builtin", "nohup", "time", "xargs", "rtk"}
+KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "{", "!"}
+# Wrapper: its options that take the next word as their argument. The wrappers Claude Code strips
+# before matching a rule (timeout, nice, stdbuf, noglob...; https://code.claude.com/docs/en/permissions)
+# plus the ones that run a command as another user or in place of the shell.
+WRAPPERS = {
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U", "-T", "--user", "--group", "--host", "--prompt",
+             "--close-from", "--chdir", "--role", "--type", "--other-user", "--command-timeout"},
+    "doas": {"-u", "-C"},
+    "pkexec": {"--user"},
+    "env": {"-u", "-C", "-S", "--unset", "--chdir", "--split-string"},
+    "command": set(), "builtin": set(), "nohup": set(), "setsid": set(), "noglob": set(), "busybox": set(), "rtk": set(),
+    "exec": {"-a"},
+    "time": {"-f", "-o", "--format", "--output"},
+    "nice": {"-n", "--adjustment"},
+    "ionice": {"-c", "-n", "-p", "-P", "-u", "--class", "--classdata"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "stdbuf": {"-i", "-o", "-e", "--input", "--output", "--error"},
+    "xargs": {"-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s", "--arg-file", "--delimiter", "--eof", "--replace",
+              "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"},
+}
+POSITIONAL = {"timeout": 1}  # timeout DURATION COMMAND
+
+
+def strip_wrappers(words: list) -> list:
+    """The words of the command a wrapper or keyword runs: `sudo -u root rm x` gives `rm x`."""
+    while words:
+        name = os.path.basename(words[0])
+        if words[0] in KEYWORDS or "=" in words[0].split("/")[0]:
+            words = words[1:]
+            continue
+        if name not in WRAPPERS:
+            return words
+        i, takes, left = 1, WRAPPERS[name], POSITIONAL.get(name, 0)
+        while i < len(words):
+            w = words[i]
+            if w == "--":
+                i += 1
+                break
+            if w.startswith("-") and len(w) > 1:
+                i += 2 if w in takes else 1
+            elif "=" in w and name == "env":  # env VAR=value
+                i += 1
+            elif left:
+                left, i = left - 1, i + 1
+            else:
+                break
+        words = words[i:]
+    return words
 
 
 def clean_worktree(path: str) -> bool:
@@ -112,8 +165,7 @@ def targets_outside(command: str, cwd: str) -> list:
                 else:
                     env[name] = value
             continue
-        while words and (words[0] in PREFIXES or "=" in words[0].split("/")[0]):
-            words = words[1:]
+        words = strip_wrappers(words)
         if not words or os.path.basename(words[0]) != "rm":
             continue
         args, skip = [], False
@@ -185,6 +237,14 @@ def _selftest() -> None:
     assert targets_outside('for f in a b; do rm "$f"; done', c) == ["$f"]
     assert targets_outside(f'D={t}a/../../../etc; rm -rf "$D"', c) == [f"{t}a/../../../etc"]
     assert targets_outside("echo rm", c) == []
+    for wrapped in ("find . | xargs -0 rm", "xargs -r rm -f", "xargs -I{} rm {}", "env -i rm /etc/x"):
+        assert targets_outside(wrapped, c) != [], wrapped
+    for wrapped in ("sudo -u root rm -rf /etc/x", "nice rm /etc/x", "nice -n 5 rm /etc/x", "timeout 5 rm /etc/x",
+                    "timeout -s KILL 5 rm /etc/x", "exec rm /etc/x", "doas rm /etc/x", "doas -u root rm /etc/x",
+                    "busybox rm /etc/x", "stdbuf -oL rm /etc/x", "noglob rm /etc/x", "sudo -- rm /etc/x",
+                    "env A=1 -u B rm /etc/x", "if rm /etc/x; then :; fi", "sudo nice -n 1 rm /etc/x"):
+        assert targets_outside(wrapped, c) == ["/etc/x"], wrapped
+    assert targets_outside(f"timeout 5 rm {t}a", c) == [] and targets_outside("sudo -l", c) == []
     for quoted in (r"\rm -rf /etc/x", '"rm" -rf /etc/x', "'rm' -rf /etc/x", "r''m -rf /etc/x"):
         assert targets_outside(quoted, c) == ["/etc/x"], quoted
     import tempfile

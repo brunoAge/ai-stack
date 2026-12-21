@@ -627,7 +627,7 @@ if command -v python3 >/dev/null; then
     CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/claude-code/hooks/rm-fora-do-temp.py"; }
   [[ -z $(pre "rm -rf $t/s/x") && -z $(pre "S=$t/s; rm -rf \"\$S/x\"") && -z $(pre "git rm x") ]]
   for c in "rm -rf /etc/x" 'rm -rf "$(pwd)/x"' "rm \`pwd\`" "rm -rf $t" 'for f in a; do rm "$f"; done' \
-    '\rm -rf /etc/x' '"rm" -rf /etc/x' "'rm' -rf /etc/x"; do
+    '\rm -rf /etc/x' '"rm" -rf /etc/x' "'rm' -rf /etc/x" 'sudo -u root rm -rf /etc/x' 'timeout 5 rm /etc/x' 'find . | xargs -0 rm'; do
     pre "$c" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
   done
   (
