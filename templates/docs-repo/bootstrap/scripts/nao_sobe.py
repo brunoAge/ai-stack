@@ -211,13 +211,13 @@ def adicionadas(diff):
 
 def achados(diff, padroes):
     """(arquivo, linha, padrão) de cada linha adicionada que casa com um padrão."""
-    regs = [(p, re.compile(p)) for p in padroes]
+    regs = [(p, re.compile(normal(p))) for p in padroes]  # o padrão na forma do texto, ou em NFD nunca casaria
     return [(arq, n, p) for arq, n, texto in adicionadas(diff) for p, r in regs if r.search(normal(texto))]
 
 
 def valida(nome, p):
     try:
-        re.compile(p)
+        re.compile(normal(p))
     except re.error as e:
         raise ValueError(f"{nome}: expressão regular inválida ({e.msg})") from None
     return nome, p
@@ -396,7 +396,7 @@ def achados_arvore(linhas, padroes, quem=None):
 def arvore(a):
     revs = sys.stdin.read().split() if a.arvore == ["-"] else a.arvore or ["HEAD"]
     try:
-        padroes = [(n, re.compile(p)) for n, p in FORMATOS + nomeados(a)]
+        padroes = [(n, re.compile(normal(p))) for n, p in FORMATOS + nomeados(a)]  # na forma do texto, como no diff
         excecoes = excecoes_do_arquivo(a.excecoes) if a.excecoes else ()
         vistos, lista, cache = set(), [], {}
         for rev in revs:  # o mesmo achado em vários commits sai uma vez, com o primeiro commit

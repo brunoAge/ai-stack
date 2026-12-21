@@ -149,6 +149,14 @@ class Test(unittest.TestCase):
         git(self.raiz, "commit", "-qam", "l1")
         self.assertEqual(self.roda("--lineage", outro, "HEAD~1..HEAD")[0], 1)
 
+    def test_diff_com_padrao_em_nfd(self):
+        outro = os.path.join(self.raiz, "..", os.path.basename(self.raiz) + "-L.md")
+        self.addCleanup(os.remove, outro)
+        with open(outro, "w", encoding="utf-8") as f:
+            f.write("- **Never promote:**\n  - `Jose\u0301`\n")
+        self.commit("feito por Jos\u00e9\n")
+        self.assertEqual(self.roda("--lineage", outro, "HEAD~1..HEAD")[0], 1)
+
     def test_cabecalho_que_nao_se_le_sai_2(self):
         with self.assertRaises(ValueError):
             list(ns.adicionadas("diff --git x/a y/a\n--- x/a\n+++ y/a\n@@ -0,0 +1 @@\n+Acme\n"))
@@ -287,6 +295,10 @@ class TestArvore(unittest.TestCase):
         for caso, texto in (("acento decomposto", "Se\u0302nior"), ("largura zero", "A\u200bc\u00adme"), ("largura cheia", "\uff21cme")):
             with self.subTest(caso):
                 self.assertEqual(self.arvore(f"feito na {texto}\n", "--padroes-arquivo", f)[0], 1)
+
+    def test_padrao_em_nfd(self):
+        f = self.nomes("Jose\u0301\n")  # o acento decomposto, como o macOS grava
+        self.assertEqual(self.arvore("feito por Jos\u00e9\n", "--padroes-arquivo", f)[0], 1)
 
     def test_arquivo_de_nomes(self):
         f = self.nomes("# nomes que não sobem\n\nAcme\\s?Corp\n")
