@@ -19,7 +19,7 @@ Why each item at the root exists:
 | Item | Why it is here |
 |---|---|
 | `cursor/` | Cursor's rules, hooks and the skills every tool shares; the shared rules live once, here, so the three tools cannot drift ([Rule formats](#rule-formats)) |
-| `claude-code/` | What only Claude Code reads: its `CLAUDE.md`, `RTK.md`, its own workflow rule and the five subagents |
+| `claude-code/` | What only Claude Code reads: its `CLAUDE.md`, `RTK.md`, its own rules (workflow, rm guard), the five subagents and the rm guard hook |
 | `kiro/` | What only Kiro reads: agents, the RTK hook, permissions, its workflow steering file |
 | `templates/docs-repo/` | The docs template, the source copier renders into Template repos and Docs repos ([Docs repos](#docs-repos), and its own [`TEMPLATE-SOURCE.md`](templates/docs-repo/TEMPLATE-SOURCE.md)) |
 | `copier.yml` | Makes this repo a copier template: the questions at birth and what each kind of repo leaves out |
@@ -59,9 +59,11 @@ Everything the install can touch, before you run it. `--only` limits it to some 
 | `~/.local/bin/copier` | [copier](https://copier.readthedocs.io) 9.19.1 for the [docs repos](#docs-repos), after a yes: `uv tool install copier==9.19.1` (or `pipx install`); a different version only gets a warning | `cli` |
 | `~/.cursor/rules/` | `workflow-preferences.mdc`, `ponytail.mdc`, and the personal rules if chosen; offers to rename an old `model-slots.mdc` to `.bak` | `rules` |
 | `~/.cursor/hooks.json` | Adds one `preToolUse` entry (`rtk hook cursor`); the rest of the file stays | `rtk` |
-| `~/.claude/rules/`, `~/.claude/agents/` | `workflow-preferences.md`, `ponytail.md`, personal rules if chosen; the five subagents | `rules` |
+| `~/.claude/rules/`, `~/.claude/agents/` | `workflow-preferences.md`, `rm-temp.md`, `ponytail.md`, personal rules if chosen; the five subagents | `rules` |
+| `~/.claude/hooks/rm-fora-do-temp.py` | The [rm guard](#rm-guard) hook | `rules` |
 | `~/.claude/CLAUDE.md`, `~/.claude/RTK.md` | A missing `CLAUDE.md` is created with one line, `@RTK.md`. An existing one is never replaced: if it lacks that line, the install asks and appends it, the rest stays. The uninstall takes out only that line | `rtk` |
 | `~/.claude/settings.json` | Adds one `PreToolUse` entry (`rtk hook claude`); the rest of the file stays | `rtk` |
+| `~/.claude/settings.json` | Adds one `PreToolUse` entry that runs the rm guard (`python3 <CLAUDE_HOME>/hooks/rm-fora-do-temp.py`), only when `python3` is on the `PATH`; an entry that already runs a file of that name counts as present. The rest of the file stays | `rules` |
 | `~/.agents/skills/` | `update-stack/`, `troglodita/`; Matt's skills through the skills CLI (which also writes `~/.agents/.skill-lock.json` and uses npm's cache) | `skills` |
 | `~/.claude/skills/` | One symlink per skill in `~/.agents/skills/` (Claude Code reads only this folder); an existing entry is never replaced | `skills` |
 | `~/.kiro/` (only with Kiro) | `agents/` (five agents), `hooks/rtk.json`, `settings/permissions.yaml`, `steering/*.md` (rules, Ponytail, `rtk.md`) | `rules`, `rtk` |
@@ -84,7 +86,7 @@ It undoes only what the install recorded in `~/.agents/.ai-stack-manifest` (unde
 - A file identical to the repo's copy, or to an older committed version of it, is removed, or replaced by its `<file>.bak` when there is one (a `.bak` that is itself an older copy of the stack goes too). A file you changed since is kept and listed as `kept`.
 - `~/.claude/CLAUDE.md`: only the `@RTK.md` line comes out, the rest stays. The file itself goes only when it is exactly the stack's one-liner (or gets its `.bak` back, left by an older version of the stack that replaced it).
 - A symlink is kept, and listed as `kept`; a symlinked hook config gets the `jq` command that removes the hook by hand.
-- The RTK hook entries come out of `~/.cursor/hooks.json` and `~/.claude/settings.json`, the rest of each file stays. When the hook was the only change, the `.bak` comes back; a file that held only the hook is removed.
+- The RTK hook entries come out of `~/.cursor/hooks.json` and `~/.claude/settings.json`, and the rm guard entry out of `~/.claude/settings.json`; the rest of each file stays. The changes to one file are undone in the reverse order of the install, so when the stack's entries were the only change, the `.bak` comes back; a file that held only the stack's entries is removed. With two entries in `settings.json`, the dry run plans each removal against the file as it is now, so it says "remove" where the real run ends by restoring the `.bak`.
 - Links in `~/.claude/skills/` to the repo's skills, and links to `~/.agents/skills/` whose skill is gone, are removed. Real folders are never touched.
 - Folders left empty are removed, never `~/.cursor`, `~/.claude`, `~/.kiro` or `~/.agents` themselves.
 - Ponytail: if a copy is on disk, the real run fetches the pinned file to compare (the dry run does not).
@@ -97,7 +99,7 @@ It stays: the CLIs and RTK (each has its own uninstall in its docs), Matt's skil
 | Option | Effect |
 |---|---|
 | `-n`, `--dry-run` | Prints every step, with diffs, without writing or downloading. Ponytail is only named, not fetched |
-| `--only LIST` | Comma-separated parts. Tools: `cursor`, `claude`, `kiro`. Pieces: `cli` (the agent CLIs and copier), `rtk` (RTK, its hooks, `RTK.md`, the `@RTK.md` line in `CLAUDE.md`, Kiro's `rtk.md`), `skills` (Matt's skills, `update-stack`, `troglodita`, the Claude Code links), `rules` (rules, steering, agents, Ponytail, Kiro permissions). A tool alone gets all pieces, a piece alone goes to all tools, both together give only those pieces for those tools: `--only claude,rules` installs only Claude Code's rules and agents. `kiro` implies `--kiro` |
+| `--only LIST` | Comma-separated parts. Tools: `cursor`, `claude`, `kiro`. Pieces: `cli` (the agent CLIs and copier), `rtk` (RTK, its hooks, `RTK.md`, the `@RTK.md` line in `CLAUDE.md`, Kiro's `rtk.md`), `skills` (Matt's skills, `update-stack`, `troglodita`, the Claude Code links), `rules` (rules, steering, agents, Ponytail, Kiro permissions, Claude Code's rm guard). A tool alone gets all pieces, a piece alone goes to all tools, both together give only those pieces for those tools: `--only claude,rules` installs only Claude Code's rules and agents. `kiro` implies `--kiro` |
 | `--kiro` | Also installs Kiro CLI when missing and configures it. Without it, Kiro is configured only if `kiro-cli` is on the `PATH` |
 | `--personal-rules` | Installs the [personal rules](#personal-and-core-rules) without asking |
 | `-y`, `--yes` | Answers yes to every question: run the remote installers, overwrite (keeping `.bak`), add a hook to an existing file, append `@RTK.md` to an existing `CLAUDE.md`, apply the uninstall. It does not include the personal rules. `ASSUME_YES=1` does the same |
@@ -120,13 +122,14 @@ Self-check (syntax, shellcheck warnings if installed, and the install and uninst
 | `workflow-preferences` (core) | Which model runs the main session and each subagent role, and the Git conventions. In Cursor the roles exist only in this rule: Cursor CLI reads declared agents (`.cursor/agents/`) at project level only | [Cursor](cursor/rules/workflow-preferences.mdc), [Claude Code](claude-code/rules/workflow-preferences.md), [Kiro](kiro/steering/workflow-preferences.md) |
 | [Claude Code subagents](claude-code/agents/) | `executor` (Haiku), `researcher` and `reviewer` (Sonnet; read-only by instruction: they have a shell to run read commands), `implementer` (Opus), `especialista` (Fable, second opinion before a high-stakes decision) ([sub-agents](https://code.claude.com/docs/en/sub-agents)) | `claude-code/agents/` |
 | [Kiro custom agents](kiro/agents/) | The same five roles, with Kiro model ids ([custom agents](https://kiro.dev/docs/custom-agents/)) | `kiro/agents/` |
+| [rm guard](#rm-guard) (core, Claude Code only) | A Claude Code hook and a rule: an `rm` outside Claude Code's temp folder asks the user, in every permission mode | [`claude-code/hooks/`](claude-code/hooks/rm-fora-do-temp.py), [`claude-code/rules/rm-temp.md`](claude-code/rules/rm-temp.md) |
 | [Kiro permissions](kiro/settings/permissions.yaml) | Allows the rtk forms of read-only git commands and starting the five sub-agents without a prompt ([permissions](https://kiro.dev/docs/permissions/)) | `kiro/settings/` |
 | [`update-stack`](cursor/skills/update-stack/SKILL.md) | `/update-stack`: syncs this repo and Ponytail into `~/.cursor/`, `~/.claude/`, `~/.kiro/` and `~/.agents/`, diff first, and checks for newer pins (see [Update](#update)) | `cursor/skills/` |
 | [`new-docs-repo`](cursor/skills/new-docs-repo/SKILL.md), [`update-docs-repo`](cursor/skills/update-docs-repo/SKILL.md), [`release-template`](cursor/skills/release-template/SKILL.md) | Create a docs repo or Template repo, bring it up to its parent repo's latest tag (or list what is inherited, with `status`), and release a template version. See [Docs repos](#docs-repos) | `cursor/skills/` |
 | [`troglodita`](cursor/skills/troglodita/SKILL.md) | Compressed pt-BR replies (telegraphic diagnoses, imperative actions) while the mode is on; text that leaves the chat only when asked. The personal rule `pt-br` turns it on for chat replies. A personal version of [leninejunior/troglodita](https://github.com/leninejunior/troglodita) | `cursor/skills/` |
 | Personal rules | See below | `cursor/rules/` |
 
-Not here on purpose: permissions, MCP (Model Context Protocol) servers and other personal settings (`~/.cursor/cli-config.json`, `~/.claude/settings.json` beyond the RTK hook, `~/.claude.json`, `~/.kiro/settings/mcp.json` and `cli.json`). Each machine keeps its own. The one exception is Kiro's `permissions.yaml`: without it, every rtk-rewritten command and every sub-agent launch prompts.
+Not here on purpose: permissions, MCP (Model Context Protocol) servers and other personal settings (`~/.cursor/cli-config.json`, `~/.claude/settings.json` beyond the RTK hook and the rm guard, `~/.claude.json`, `~/.kiro/settings/mcp.json` and `cli.json`). Each machine keeps its own. The one exception is Kiro's `permissions.yaml`: without it, every rtk-rewritten command and every sub-agent launch prompts.
 
 ### Personal and core rules
 
@@ -178,6 +181,16 @@ The model slugs in the workflow preferences and agent files are my choices for m
   }
   ```
 - The Claude Code rule assumes the main session runs Opus: `"model": "opus"` in `~/.claude/settings.json`, or `/model opus`. The script does not set it.
+
+### rm guard
+
+Rules are context, not enforcement, and in auto mode a background classifier, not you, approves most shell commands ([permission modes](https://code.claude.com/docs/en/permission-modes)). The rm guard puts one deletion rule where a hook enforces it: [`rm-fora-do-temp.py`](claude-code/hooks/rm-fora-do-temp.py), a `PreToolUse` hook on `Bash`, answers `ask` to any `rm` whose targets it cannot all see inside Claude Code's temp folder, and the rule [`rm-temp.md`](claude-code/rules/rm-temp.md) tells the agent how to write an `rm` the hook can read. The hook never approves anything: an `rm` inside the folder goes through Claude Code's usual permission check.
+
+- **The folder** is the one Claude Code itself uses for scratchpads: `$CLAUDE_CODE_TMPDIR/claude-<uid>/` when that variable is set, else `<os.tmpdir()>/claude-<uid>/` on Linux and WSL (`$TMPDIR`, else `/tmp`) and `/tmp/claude-<uid>/` on macOS ([`CLAUDE_CODE_TMPDIR`](https://code.claude.com/docs/en/env-vars)). Why that folder: it is per user, and Claude Code puts the scratchpads of the session and of each subagent there.
+- **A clean Claude Code worktree** (`<repo>/.claude/worktrees/<name>`, nothing uncommitted, not locked) also passes: its commits stay on its branch, so only uncommitted work could be lost.
+- **It reads the text of the command**, before it runs: a target that is a command substitution, a loop variable or a variable from an earlier call asks. An `rm` that another program starts (`find -exec rm`, a script) and other ways to delete (`find -delete`, `git clean`) are not covered; it is a guard against the common case, not a sandbox ([sandboxing](https://code.claude.com/docs/en/sandboxing) is).
+- Needs `python3` 3.9 or later; Linux, macOS and WSL. Self-check: `python3 claude-code/hooks/rm-fora-do-temp.py --selftest` (also run by `./check.sh`).
+- Claude Code only: Cursor and Kiro have hooks too, but the temp folder is Claude Code's.
 
 ### Kiro
 

@@ -1,5 +1,5 @@
 # Claude Code's project config for working on this repo on one machine (paths, permissions,
 # worktrees). Nothing in it is part of the stack, and nothing in it is tracked.
 .claude/
-# Bytecode of the tests in .githooks/, written by every run.
+# Python bytecode: a run of a hook or script writes it next to the source, with this machine's paths inside.
 __pycache__/

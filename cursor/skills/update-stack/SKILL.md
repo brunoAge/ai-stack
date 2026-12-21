@@ -43,6 +43,8 @@ Build the report and stop. Write nothing in this step.
 | `claude-code/rules/<name>.md`, `claude-code/agents/<name>.md` | `~/.claude/rules/<name>.md`, `~/.claude/agents/<name>.md` |
 | `claude-code/CLAUDE.md`, `claude-code/RTK.md` | `~/.claude/CLAUDE.md` (only its `@RTK.md` line: never replace the file), `~/.claude/RTK.md` |
 | entry `rtk hook claude` (matcher `Bash`) | entry in `~/.claude/settings.json` `hooks.PreToolUse` |
+| `claude-code/hooks/<name>.py` | `~/.claude/hooks/<name>.py` |
+| entry `python3 <CLAUDE_HOME>/hooks/rm-fora-do-temp.py` (matcher `Bash`; `rm_guard_jq` in `install.sh`), only with `python3` on the `PATH` | entry in `~/.claude/settings.json` `hooks.PreToolUse`; any entry that runs a file of that name counts as present |
 | `kiro/<path>` | `~/.kiro/<path>` |
 | `cursor/rules/<name>.mdc`, except the Cursor-only ones, and `claude-code/RTK.md` | `~/.kiro/steering/<name>.md`, `~/.kiro/steering/rtk.md`, built as `copy_kiro_files` in `install.sh` does (frontmatter replaced by `inclusion: always`) |
 
@@ -68,7 +70,7 @@ After the ok, in this order, with the bytes already fetched:
 2. **Matt**, only the names in the diff. `<SKILLS_CLI>` and `<MATT_SKILLS>` are the values in `install.sh` (bumped, if confirmed). Remove one only when the user asks (`npx --yes <SKILLS_CLI> remove <names> -g -y`). Update the changed ones and add the new ones with `npx --yes <SKILLS_CLI> add <MATT_SKILLS> -g -a cursor -y -s <name>`, repeating `-s`: a skill installed at a commit stays on it under `skills update`, so the add at the pinned commit is the update.
 3. **Repo** files. Single file: keep the old one as `<file>.bak` unless a `.bak` already exists or the old one is an older committed version of the repo file that the manifest lists, or any older committed version when there is no manifest (`ours` and `past_version` in `install.sh`: a stack copy, not the user's) (the first `.bak` is the user's original; if the target also differs from that `.bak`, say before the ok that its current version will not be kept), then copy over the target; a target that is a symlink is left alone and reported. `~/.claude/CLAUDE.md`: create it with `@RTK.md` when missing, append that line when absent, never replace it. Directory: the target becomes that copy. Hooks: add the entry with `jq`, keeping the rest of `~/.cursor/hooks.json` or `~/.claude/settings.json` (same `.bak` rule; a hook config that is a symlink is left alone and reported with the `jq` command). Rename `model-slots.mdc` if it was in the ok.
 4. **Claude Code links**: `ln -s ~/.agents/skills/<name> ~/.claude/skills/<name>` for each new link, including skills step 2 or 3 just added, and `rm` each broken link in the ok. Never remove a real folder in `~/.claude/skills/`, only a link.
-5. **Manifest**: if `~/.agents/.ai-stack-manifest` exists, append one line `<kind> <path>` for each path written that it does not list yet (`file` for a file, `hook` for a hook entry, `line` for the `@RTK.md` line, `link` for a skill link), so `install.sh --uninstall` removes it later.
+5. **Manifest**: if `~/.agents/.ai-stack-manifest` exists, append one line `<kind> <path>` for each path written that it does not list yet (`file` for a file, `hook` for a hook entry, `line` for the `@RTK.md` line, `link` for a skill link; the rm guard entry is `hook <settings.json path>#rm-guard`), so `install.sh --uninstall` removes it later.
 
 Stop at the first failing command and say what already reached disk. Delete the temp dir. Do not commit or push.
 

@@ -317,14 +317,19 @@ before="$(snapshot "$SCRATCH")"
   copy_kiro_files
   cursor_hook
   claude_hook
+  rm_guard add
   link_claude_skills
 ) </dev/null >/dev/null 2>&1
 [[ -e $CLAUDE_HOME/rules/horarios.md.bak && -L $CLAUDE_HOME/skills/update-stack ]]
+jq -e "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null && jq -e "$RM_GUARD_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null
 [[ $(cat "$CLAUDE_HOME/CLAUDE.md") == $'mine\n@RTK.md' && $(cat "$SCRATCH/dotfiles/pt-br.md") == dot ]]
 echo changed >>"$CLAUDE_HOME/agents/reviewer.md"
 out="$(bash "$REPO/install.sh" --uninstall --dry-run </dev/null 2>&1)"
 grep -q "would restore $CLAUDE_HOME/rules/horarios.md from" <<<"$out"
-grep -q "would restore $CLAUDE_HOME/settings.json from" <<<"$out"
+# Two entries in settings.json: the dry run plans each removal on the file as it is now; the real run
+# undoes the rm guard first, so the RTK hook's removal meets the .bak and restores it (bytes checked below).
+grep -q "would remove the rm guard hook from $CLAUDE_HOME/settings.json" <<<"$out"
+grep -q "would remove the RTK hook from $CLAUDE_HOME/settings.json" <<<"$out"
 grep -q "kept $CLAUDE_HOME/agents/reviewer.md" <<<"$out"
 grep -q "kept $CLAUDE_HOME/rules/shell-zsh.md: it is a symlink" <<<"$out"
 grep -q "would remove the line @RTK.md from $CLAUDE_HOME/CLAUDE.md" <<<"$out"
@@ -489,11 +494,13 @@ before="$(snapshot "$SCRATCH/ah")"
   m="$AGENTS_HOME/$MANIFEST"
   only=(--personal-rules --only 'claude,kiro,rules,skills')
   bash "$SCRATCH/a/install.sh" --yes "${only[@]}" </dev/null >/dev/null 2>&1
-  rm "${m:?}" # the older version kept none
+  rm "${m:?}" "$CLAUDE_HOME/settings.json" # the older version kept no manifest and added no rm guard entry
   echo v2 >>"$SCRATCH/a/claude-code/agents/executor.md" && git -C "$SCRATCH/a" -c user.name=t -c user.email=t@t commit -qam v2
   bash "$SCRATCH/a/install.sh" "${only[@]}" </dev/null >"$SCRATCH/out" 2>&1
   grep -q "no terminal, answering no: Adopt these [0-9]* files and links" "$SCRATCH/out"
-  [[ -e $m && ! -s $m ]] && rm "${m:?}"
+  # Nothing adopted; the one change is the rm guard entry, in a settings.json made new (no question, as for a missing hooks.json).
+  [[ $(cat "$m") == "hook $CLAUDE_HOME/settings.json#rm-guard" ]]
+  rm "${m:?}" "$CLAUDE_HOME/settings.json"
   out="$(bash "$SCRATCH/a/install.sh" --dry-run "${only[@]}" </dev/null 2>&1)"
   grep -qx "      $CLAUDE_HOME/agents/executor.md" <<<"$out"
   grep -qx "      $CLAUDE_HOME/skills/update-stack" <<<"$out"
@@ -596,5 +603,46 @@ rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
   [[ -z $(git config --get core.hooksPath) ]]
 )
 rm -rf "${SCRATCH:?}/g" "${SCRATCH:?}/plain" "${SCRATCH:?}/alheio"
+# The rm guard: the hook's own asserts, its answer to real PreToolUse input, and its settings.json
+# entry, added once next to foreign hooks and undone in reverse order, so the homes come back as they were.
+if command -v python3 >/dev/null; then
+  mkdir -p "$SCRATCH/ctmp"
+  CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/claude-code/hooks/rm-fora-do-temp.py" --selftest >/dev/null
+  t="$SCRATCH/ctmp/claude-$(id -u)"
+  pre() { jq -nc --arg c "$1" '{hook_event_name: "PreToolUse", tool_name: "Bash", cwd: "/", tool_input: {command: $c}}' |
+    CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/claude-code/hooks/rm-fora-do-temp.py"; }
+  [[ -z $(pre "rm -rf $t/s/x") && -z $(pre "S=$t/s; rm -rf \"\$S/x\"") && -z $(pre "git rm x") ]]
+  for c in "rm -rf /etc/x" 'rm -rf "$(pwd)/x"' "rm \`pwd\`" "rm -rf $t" 'for f in a; do rm "$f"; done'; do
+    pre "$c" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
+  done
+  (
+    export CLAUDE_HOME="$SCRATCH/rg/claude" AGENTS_HOME="$SCRATCH/rg/agents" ASSUME_YES=1
+    mkdir -p "$CLAUDE_HOME/hooks" "$AGENTS_HOME"
+    : >"$AGENTS_HOME/$MANIFEST"
+    printf '{"model":"opus","hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]}]}}\n' >"$CLAUDE_HOME/settings.json"
+    cp "$REPO/claude-code/$RM_GUARD" "$CLAUDE_HOME/$RM_GUARD"
+    before="$(snapshot "$SCRATCH/rg")"
+    claude_hook && rm_guard add && rm_guard add
+    jq -e '.model == "opus" and .hooks.PreToolUse[0].hooks[0].command == "mine" and (.hooks.PreToolUse | length) == 3' "$CLAUDE_HOME/settings.json"
+    [[ $(jq -r '.hooks.PreToolUse[2].hooks[0].command' "$CLAUDE_HOME/settings.json") == "python3 $CLAUDE_HOME/$RM_GUARD" ]]
+    MODE=uninstall
+    rm_guard remove && remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"
+    [[ $(snapshot "$SCRATCH/rg") == "$before" ]]
+    # A missing settings.json: both entries create it, and the uninstall leaves no file and no .bak.
+    MODE=install
+    mv "$CLAUDE_HOME/settings.json" "$SCRATCH/rg/kept.json"
+    claude_hook && rm_guard add
+    MODE=uninstall
+    rm_guard remove && remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"
+    [[ ! -e $CLAUDE_HOME/settings.json && ! -e $CLAUDE_HOME/settings.json.bak ]]
+    # An entry written by hand for the same file counts as present, and the uninstall keeps it.
+    MODE=install
+    printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"python3 ~/.claude/hooks/rm-fora-do-temp.py"}]}]}}\n' >"$CLAUDE_HOME/settings.json"
+    [[ $(rm_guard add) == *"rm guard hook present in"* && ! -e $CLAUDE_HOME/settings.json.bak ]]
+    MODE=uninstall rm_guard remove
+    jq -e "$RM_GUARD_PRESENT" "$CLAUDE_HOME/settings.json"
+  ) </dev/null >/dev/null
+  rm -r "${SCRATCH:?}/rg" "${SCRATCH:?}/ctmp"
+fi
 
 echo "check.sh: OK"

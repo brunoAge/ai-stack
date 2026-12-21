@@ -62,6 +62,11 @@ RTK_HOOK_REMOVE='.hooks.preToolUse |= map(select(.command != "rtk hook cursor"))
 CLAUDE_RTK_HOOK_PRESENT='.hooks.PreToolUse[]?.hooks[]? | select(.command == "rtk hook claude")'
 CLAUDE_RTK_HOOK_MERGE='.hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude"}]}])'
 CLAUDE_RTK_HOOK_REMOVE='.hooks.PreToolUse |= map(if (.hooks | type) == "array" then (.hooks |= map(select(.command != "rtk hook claude")) | select(.hooks != [])) else . end) | if .hooks.PreToolUse == [] then del(.hooks.PreToolUse) else . end | if .hooks == {} then del(.hooks) else . end'
+# The rm guard (claude-code/hooks/rm-fora-do-temp.py): a Claude Code hook that asks before an rm outside
+# Claude Code's temp folder. Any entry that runs a file of that name counts as present, so an install
+# by hand is not doubled; rm_guard_jq builds the rest, since the command names the file by its path.
+RM_GUARD=hooks/rm-fora-do-temp.py
+RM_GUARD_PRESENT='.hooks.PreToolUse[]?.hooks[]? | select((.command // "") | test("rm-fora-do-temp\\.py"))'
 
 log() { printf '==> %s\n' "$*"; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
@@ -82,7 +87,8 @@ Usage: ./install.sh [options]
                      Pieces: cli (the agent CLIs and copier), rtk (RTK, its hooks, RTK.md,
                      the @RTK.md line in CLAUDE.md, Kiro's rtk.md),
                      skills (Matt Pocock's skills, update-stack, troglodita, Claude links),
-                     rules (rules, steering, agents, Ponytail, Kiro permissions).
+                     rules (rules, steering, agents, Ponytail, Kiro permissions,
+                     Claude Code's rm guard hook).
                      A tool alone gets all pieces; a piece alone goes to all tools;
                      both: only that piece for those tools. kiro implies --kiro.
   --kiro             Also install and configure Kiro CLI (configured anyway if
@@ -288,7 +294,7 @@ rtk_hook_ok() {
 # check_json: before any step installs anything, stops the run on a hook config that is not a JSON object.
 check_json() {
   if want rtk cursor && [[ -e $CURSOR_HOME/hooks.json ]]; then json_object "$CURSOR_HOME/hooks.json"; fi
-  if want rtk claude && [[ -e $CLAUDE_HOME/settings.json ]]; then json_object "$CLAUDE_HOME/settings.json"; fi
+  if want claude && { want rtk || want rules; } && [[ -e $CLAUDE_HOME/settings.json ]]; then json_object "$CLAUDE_HOME/settings.json"; fi
 }
 
 # json_object file: stops the run, before any temp file or write, when file is not a JSON object.
@@ -535,28 +541,30 @@ install_rtk() {
   fi
 }
 
-# hook_hint file add|remove expr: a hook config that is a symlink is not written through (the
+# hook_hint file add|remove expr [what]: a hook config that is a symlink is not written through (the
 # uninstall's mv would replace the link); this prints the command to run on the file it points to.
 hook_hint() {
   local target
   target="$(readlink -f "$1")"
-  warn "$2 the RTK hook yourself: jq '$3' '$target' >'$target.new' && mv '$target.new' '$target'"
+  warn "$2 the ${4:-RTK hook} yourself: jq '$3' '$target' >'$target.new' && mv '$target.new' '$target'"
 }
 
-# add_hook file present merge: adds one hook entry to a JSON config and keeps everything
+# add_hook file present merge [what key]: adds one hook entry to a JSON config and keeps everything
 # else in it. Done with jq instead of `rtk init -g`, so the change shows as a diff and asks first.
+# what names the hook in messages (default: the RTK hook, which also needs rtk on the PATH); key is
+# its manifest path (default: file), so two hooks in one file are undone one by one.
 add_hook() {
-  local file=$1 present=$2 merge=$3 tmp
+  local file=$1 present=$2 merge=$3 what=${4:-RTK hook} key=${5:-$1} tmp
   if [[ -e $file ]]; then
     json_object "$file"
-    if jq -e "$present" "$file" >/dev/null; then log "RTK hook present in $file"; return 0; fi
+    if jq -e "$present" "$file" >/dev/null; then log "$what present in $file"; return 0; fi
   fi
-  if linked "$file"; then hook_hint "$file" add "$merge"; return 0; fi
-  rtk_hook_ok "$file" || return 0
+  if linked "$file"; then hook_hint "$file" add "$merge" "$what"; return 0; fi
+  if [[ $what == "RTK hook" ]]; then rtk_hook_ok "$file" || return 0; fi
   if [[ ! -e $file ]]; then
     if [[ $DRY_RUN == 1 ]]; then log "would install $file: $(jq -nc "$merge")"; return 0; fi
     mkdir -p "$(dirname "$file")"
-    record hook "$file"
+    record hook "$key"
     jq -n "$merge" >"$file"
     log "installed $file"
   else
@@ -564,39 +572,67 @@ add_hook() {
     jq "$merge" "$file" >"$tmp"
     diff -u "$file" "$tmp" || true
     if [[ $DRY_RUN == 1 ]]; then
-      log "would ask to add the RTK hook to $file (diff above; old file kept as $file.bak, unless a .bak exists)"
-    elif ask "Add the RTK hook to $file?"; then
+      log "would ask to add the $what to $file (diff above; old file kept as $file.bak, unless a .bak exists)"
+    elif ask "Add the $what to $file?"; then
       backup "$file"
-      record hook "$file"
+      record hook "$key"
       write_into "$tmp" "$file"
-      log "added RTK hook (backup: $file.bak)"
+      log "added $what (backup: $file.bak)"
     fi
     rm -f "$tmp"
   fi
 }
 
-# remove_hook file present remove merge: takes the rtk entry out and keeps the rest. When that
+# remove_hook file present remove merge [what key]: takes the entry out and keeps the rest. When that
 # gives back the .bak, the .bak returns; a file that held only the entry goes. An entry the
-# install did not add (rtk init -g, say) stays.
+# install did not add (rtk init -g, say) stays. what and key as in add_hook. The uninstall undoes
+# the changes to one file in the reverse order of the install, so the last one undone meets the .bak.
 remove_hook() {
-  local file=$1 present=$2 remove=$3 merge=$4 tmp
-  [[ -e $file ]] || { forget "$file"; return 0; }
+  local file=$1 present=$2 remove=$3 merge=$4 what=${5:-RTK hook} key=${6:-$1} tmp
+  [[ -e $file ]] || { forget "$key"; return 0; }
   json_object "$file"
-  jq -e "$present" "$file" >/dev/null || { forget "$file"; return 0; }
-  if linked "$file"; then hook_hint "$file" remove "$remove"; return 0; fi
-  if ! ours "$file"; then log "kept the RTK hook in $file: it was there before the stack"; return 0; fi
+  jq -e "$present" "$file" >/dev/null || { forget "$key"; return 0; }
+  if linked "$file"; then hook_hint "$file" remove "$remove" "$what"; return 0; fi
+  if ! ours "$key"; then log "kept the $what in $file: it was there before the stack"; return 0; fi
   tmp="$(mktemp "$WORK/hook.XXXXXX")"
   jq "$remove" "$file" >"$tmp"
   if [[ -e $file.bak && $(jq -S . "$tmp") == "$(jq -S . "$file.bak" 2>/dev/null)" ]]; then
-    act "restore $file from $file.bak (the RTK hook was the only change)" mv "$file.bak" "$file"
+    act "restore $file from $file.bak (the $what was the only change)" mv "$file.bak" "$file"
   elif [[ $(jq -S . "$file") == "$(jq -nS "$merge")" ]]; then
-    act "remove $file (it only held the RTK hook)" rm_and_prune "$file"
+    act "remove $file (it only held the $what)" rm_and_prune "$file"
   else
     diff -u "$file" "$tmp" || true
-    act "remove the RTK hook from $file (diff above)" write_into "$tmp" "$file"
+    act "remove the $what from $file (diff above)" write_into "$tmp" "$file"
   fi
   rm -f "$tmp"
-  forget "$file"
+  forget "$key"
+}
+
+# rm_guard_jq: the merge, exact-match and remove expressions of the rm guard entry. The command runs
+# the installed file by its absolute path (CLAUDE_HOME need not be ~/.claude), quoted for the shell
+# the hook runs in and embedded in jq as a JSON string.
+rm_guard_jq() {
+  local cmd q
+  printf -v cmd 'python3 %q' "$CLAUDE_HOME/$RM_GUARD"
+  q="$(jq -n --arg c "$cmd" '$c')"
+  RM_GUARD_MERGE="${CLAUDE_RTK_HOOK_MERGE//'"rtk hook claude"'/"$q"}"
+  RM_GUARD_EXACT="${CLAUDE_RTK_HOOK_PRESENT//'"rtk hook claude"'/"$q"}"
+  RM_GUARD_REMOVE="${CLAUDE_RTK_HOOK_REMOVE//'"rtk hook claude"'/"$q"}"
+}
+
+# rm_guard add|remove: the rm guard entry in ~/.claude/settings.json, added after its file is in
+# place. It runs python3, so without python3 on the PATH it is not added (it would fail on every
+# shell command).
+rm_guard() {
+  local file="$CLAUDE_HOME/settings.json"
+  rm_guard_jq
+  if [[ $1 == remove ]]; then
+    remove_hook "$file" "$RM_GUARD_EXACT" "$RM_GUARD_REMOVE" "$RM_GUARD_MERGE" "rm guard hook" "$file#rm-guard"
+  elif ! command -v python3 >/dev/null; then
+    warn "python3 is not on the PATH: rm guard hook not added to $file. Install Python 3.9 or later, then re-run."
+  elif [[ -e $CLAUDE_HOME/$RM_GUARD || $DRY_RUN == 1 ]]; then
+    add_hook "$file" "$RM_GUARD_PRESENT" "$RM_GUARD_MERGE" "rm guard hook" "$file#rm-guard"
+  fi
 }
 
 install_matt_skills() {
@@ -635,11 +671,11 @@ copy_stack_files() {
     while IFS= read -r -d '' src; do
       rel="${src#"$stack/claude-code/"}"
       case $rel in
-        rules/* | agents/*) want rules || continue ;;
+        rules/* | agents/* | hooks/*) want rules || continue ;;
         *) want rtk || continue ;; # CLAUDE.md and RTK.md
       esac
       if [[ $rel == CLAUDE.md ]]; then claude_md "$src" "$CLAUDE_HOME/$rel"; else copy_file "$src" "$CLAUDE_HOME/$rel"; fi
-    done < <(find "$stack/claude-code" -type f \( -name '*.md' -o -name '*.json' \) -print0)
+    done < <(find "$stack/claude-code" -type f \( -name '*.md' -o -name '*.json' -o -name '*.py' \) -print0)
   fi
 }
 
@@ -793,6 +829,8 @@ uninstall_steps() {
   copy_kiro_files
   install_ponytail
   if want rtk cursor; then remove_hook "$CURSOR_HOME/hooks.json" "$RTK_HOOK_PRESENT" "$RTK_HOOK_REMOVE" "$RTK_HOOK_MERGE"; fi
+  # The reverse of the install's order, so the last change undone in settings.json meets its .bak.
+  if want rules claude; then rm_guard remove; fi
   if want rtk claude; then remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"; fi
 }
 
@@ -971,6 +1009,7 @@ install_stack() {
   if want cli; then install_copier; fi
   if want rules; then decide_personal; fi
   copy_stack_files
+  if want rules claude; then rm_guard add; fi
   copy_kiro_files
   install_ponytail
   if want skills claude; then link_claude_skills; fi
