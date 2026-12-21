@@ -107,7 +107,7 @@ It stays: the CLIs and RTK (each has its own uninstall in its docs), Matt's skil
 
 `CLAUDE_HOME` (default `$CLAUDE_CONFIG_DIR`, else `~/.claude`), `KIRO_HOME` (Kiro's own variable, default `~/.kiro`; [settings](https://kiro.dev/docs/reference/settings/)), `CURSOR_HOME` and `AGENTS_HOME` point the script at other folders. `DRY_RUN=1` is `--dry-run`.
 
-Self-check (syntax, shellcheck if installed, and the install and uninstall logic against temp dirs, with `curl`, `npx`, `uv` and `pipx` stubbed out): `./check.sh`.
+Self-check (syntax, shellcheck warnings if installed, and the install and uninstall logic against temp dirs, with `curl`, `npx`, `uv` and `pipx` stubbed out): `./check.sh`. The workflow [`.github/workflows/tests.yml`](.github/workflows/tests.yml) runs it on every branch push and pull request, with `python3 -m unittest discover -s templates/docs-repo/bootstrap/scripts` and `python3 -m unittest discover -s .githooks` (the pre-push hook, with a fake `HOME` and a fake `gh`), so the tests do not depend on one machine.
 
 ## What's in it
 

@@ -354,7 +354,8 @@ source_of() {
 ours() {
   local m="$AGENTS_HOME/$MANIFEST"
   [[ -e $m ]] || return 0
-  cut -d' ' -f2- "$m" | grep -qxF "$1"
+  # Not a pipe: grep -q stops at the first match, and with pipefail cut's SIGPIPE would fail the test.
+  grep -qxF "$1" < <(cut -d' ' -f2- "$m")
 }
 
 # forget path: a real uninstall drops path from the manifest once it is done with it. The emptied

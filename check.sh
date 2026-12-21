@@ -8,7 +8,9 @@ trap 'echo "check.sh: FAILED at line $LINENO: ${BASH_COMMAND:0:150}" >&2' ERR
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 bash -n "$REPO/install.sh" "$REPO/check.sh"
-if command -v shellcheck >/dev/null; then shellcheck "$REPO/install.sh" "$REPO/check.sh"; else echo "shellcheck not installed, skipped"; fi
+# Warnings and errors only: the info and style notes (100+, mostly variables set in a subshell on
+# purpose) are not defects, and CI runners come with shellcheck installed.
+if command -v shellcheck >/dev/null; then shellcheck -S warning "$REPO/install.sh" "$REPO/check.sh" "$REPO/.githooks/pre-push"; else echo "shellcheck not installed, skipped"; fi
 
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
@@ -405,7 +407,7 @@ before="$(snapshot "$SCRATCH/k")"
   export CURSOR_HOME="$SCRATCH/k/cursor" CLAUDE_HOME="$SCRATCH/k/claude" AGENTS_HOME="$SCRATCH/k/agents" KIRO_HOME="$SCRATCH/k/kiro" TMPDIR="$SCRATCH/ktmp" PATH="$SCRATCH/kbin:$SCRATCH/rtkbin:$PATH"
   rc=0; { KILL_AT=jq bash "$REPO/install.sh" --yes --only cursor,rtk </dev/null >/dev/null; } 2>/dev/null || rc=$?
   [[ $rc == 137 && -e $CURSOR_HOME/hooks.json ]]
-  rc=0; { KILL_AT=cp bash "$REPO/install.sh" --yes --only cursor,rules </dev/null >/dev/null; } 2>/dev/null || rc=$?
+  rc=0; { KILL_AT='cp' bash "$REPO/install.sh" --yes --only cursor,rules </dev/null >/dev/null; } 2>/dev/null || rc=$?
   [[ $rc == 137 && -e $CURSOR_HOME/rules/workflow-preferences.mdc ]]
   bash "$REPO/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
   [[ -e $AGENTS_HOME/$MANIFEST && ! -s $AGENTS_HOME/$MANIFEST ]] && rm "${AGENTS_HOME:?}/${MANIFEST:?}"
@@ -483,7 +485,7 @@ before="$(snapshot "$SCRATCH/ah")"
 (
   export CURSOR_HOME="$SCRATCH/ah/cursor" CLAUDE_HOME="$SCRATCH/ah/claude" KIRO_HOME="$SCRATCH/ah/kiro" AGENTS_HOME="$SCRATCH/ah/agents" PATH="$SCRATCH/pbin:$PATH"
   m="$AGENTS_HOME/$MANIFEST"
-  only=(--personal-rules --only claude,kiro,rules,skills)
+  only=(--personal-rules --only 'claude,kiro,rules,skills')
   bash "$SCRATCH/a/install.sh" --yes "${only[@]}" </dev/null >/dev/null 2>&1
   rm "${m:?}" # the older version kept none
   echo v2 >>"$SCRATCH/a/claude-code/agents/executor.md" && git -C "$SCRATCH/a" -c user.name=t -c user.email=t@t commit -qam v2

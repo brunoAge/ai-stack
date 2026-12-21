@@ -1,0 +1,26 @@
+# The repo's own tests on every branch push and pull request, so a change that breaks a script or
+# install.sh is caught without depending on one machine: the unit tests of the template's scripts,
+# the pre-push hook's test (fake HOME and fake gh, nothing leaves the runner) and check.sh, the
+# self-check of install.sh (stubs instead of downloads). No secret and read-only permissions, since
+# none of it writes anywhere; the leak scan is the other workflow, nao-sobe.yml.
+name: tests
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # Pinned by commit, not tag, since a tag can be moved: v7.0.1, as in nao-sobe.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Template scripts
+        run: python3 -m unittest discover -s templates/docs-repo/bootstrap/scripts
+      - name: pre-push hook
+        run: python3 -m unittest discover -s .githooks
+      - name: install.sh self-check
+        run: bash check.sh
