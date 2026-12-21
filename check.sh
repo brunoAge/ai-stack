@@ -115,6 +115,19 @@ cmp -s "$REPO/cursor/rules/pt-br.mdc" "$CLAUDE_HOME/rules/pt-br.md"
 cmp -s "$REPO/claude-code/rules/workflow-preferences.md" "$CLAUDE_HOME/rules/workflow-preferences.md"
 cmp -s "$REPO/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
 cmp -s "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md"
+# A Claude Code only skill is a real folder in ~/.claude/skills/, never in ~/.agents/skills/ (Cursor and Kiro read it).
+cmp -s "$REPO/claude-code/skills/sessoes/SKILL.md" "$CLAUDE_HOME/skills/sessoes/SKILL.md"
+[[ ! -L $CLAUDE_HOME/skills/sessoes && ! -e $AGENTS_HOME/skills/sessoes && ! -e $CURSOR_HOME/skills/sessoes ]]
+# A link of that name (a shared skill, from a repo with its own) is not written through.
+(
+  CLAUDE_HOME="$SCRATCH/sl/claude" AGENTS_HOME="$SCRATCH/sl/agents" ONLY_TOOLS=" claude" ONLY_PIECES=" skills"
+  mkdir -p "$CLAUDE_HOME/skills" "$AGENTS_HOME/skills/sessoes"
+  echo shared >"$AGENTS_HOME/skills/sessoes/SKILL.md"
+  ln -s "$AGENTS_HOME/skills/sessoes" "$CLAUDE_HOME/skills/sessoes"
+  [[ $(ASSUME_YES=1 copy_stack_files 2>&1) == *"skipped $CLAUDE_HOME/skills/sessoes/SKILL.md"* ]]
+  [[ $(cat "$AGENTS_HOME/skills/sessoes/SKILL.md") == shared ]]
+) </dev/null
+rm -r "${SCRATCH:?}/sl"
 jq -e "$RTK_HOOK_PRESENT" "$CURSOR_HOME/hooks.json" >/dev/null
 jq -e "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null
 [[ $(readlink "$CLAUDE_HOME/skills/update-stack") == "$AGENTS_HOME/skills/update-stack" ]]

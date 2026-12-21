@@ -87,7 +87,8 @@ Usage: ./install.sh [options]
   --only LIST        Only these parts, comma-separated. Tools: cursor, claude, kiro.
                      Pieces: cli (the agent CLIs and copier), rtk (RTK, its hooks, RTK.md,
                      the @RTK.md line in CLAUDE.md, Kiro's rtk.md),
-                     skills (Matt Pocock's skills, update-stack, troglodita, Claude links),
+                     skills (Matt Pocock's skills, update-stack, troglodita, Claude links,
+                     Claude Code's sessoes),
                      rules (rules, steering, agents, Ponytail, Kiro permissions,
                      Claude Code's rm guard hook).
                      A tool alone gets all pieces; a piece alone goes to all tools;
@@ -731,6 +732,15 @@ copy_stack_files() {
       case $rel in
         permissions.json) continue ;; # merged into settings.json by claude_permissions, not copied
         rules/* | agents/* | hooks/*) want rules || continue ;;
+        # Claude Code only (claude --bg, SendMessage): copied into ~/.claude/skills/, not ~/.agents/skills/, which Cursor and Kiro read.
+        skills/*)
+          want skills || continue
+          name="${rel#skills/}" && name="${name%%/*}"
+          # A link there is a shared skill of the same name (~/.agents/skills/): writing through it would change that one.
+          if [[ -L $CLAUDE_HOME/skills/$name ]]; then
+            if [[ $MODE == install ]]; then warn "skipped $CLAUDE_HOME/$rel: $CLAUDE_HOME/skills/$name is a link to $(readlink "$CLAUDE_HOME/skills/$name"); remove the link to get Claude Code's own $name"; fi
+            continue
+          fi ;;
         *) want rtk || continue ;; # CLAUDE.md and RTK.md
       esac
       if [[ $rel == CLAUDE.md ]]; then claude_md "$src" "$CLAUDE_HOME/$rel"; else copy_file "$src" "$CLAUDE_HOME/$rel"; fi
