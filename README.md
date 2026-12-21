@@ -285,6 +285,8 @@ Each generated repo has a `LINEAGE.md` (its parent repo, kind, Document language
 | Promote | A pull request in the parent repo, made generic and checked first with `nao_sobe.py --lineage <repo>/LINEAGE.md main..HEAD`, run in the parent repo's clone: `python3 bootstrap/scripts/nao_sobe.py` in a Template repo, `python3 templates/docs-repo/bootstrap/scripts/nao_sobe.py` in ai-stack. Into ai-stack it is still a pull request here, but its content is the generic idea rewritten by the owner, not a copied diff: ai-stack is public, and what fits one team rarely fits everyone |
 | Release | `/release-template` in a Template repo or here: tests, the rename check (`sem_migracao.py`: a renamed or removed file needs a `_migrations` entry), in a Template repo the Org layer check (`obrigatorias.py`: no `required` piece in `_exclude`), [`CHANGELOG.md`](CHANGELOG.md), then the `vX.Y.Z` tag |
 
+Release pace: after v2.0.1, no new version of ai-stack is released until the tree has a second Docs repo or someone reports a test on Windows with WSL; changes pile up on `main`. Why: each release costs every repo below a Template update with its merge, and with one Docs repo and no Windows report a new release only reshapes what nothing has tested yet.
+
 Checks of the template: `python3 -m unittest discover -s templates/docs-repo/bootstrap/scripts`. Later work: [`TODO.md`](TODO.md).
 
 ## Windows (PowerShell)
