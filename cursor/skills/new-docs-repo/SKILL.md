@@ -48,4 +48,4 @@ Done when the listed files are in and committed. Siblings never update each othe
 
 ## Close
 
-Report the path, the parent repo and tag, the pieces left out, the commits, and the next steps: `bash install.sh` in the new repo to install its stack on this machine, and a remote when the user wants one.
+Report the path, the parent repo and tag, the pieces left out, the commits, and the next steps: `bash install.sh` in the new repo to install its stack on this machine (on a machine that never chose its tools, it asks which ones; with no terminal it needs `--tools`), and a remote when the user wants one.

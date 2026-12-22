@@ -17,8 +17,12 @@ The set of pieces the repo says a machine has.
 _Avoid_: user rules, and skills the repo does not define
 
 **Tool**:
-An agent the stack configures: Cursor CLI, Claude Code or Kiro CLI (with `--kiro`, or when `kiro-cli` is already on the `PATH`). Each has its own folder in the repo (`cursor/`, `claude-code/`, `kiro/`).
+An agent the stack can configure: Cursor CLI, Claude Code or Kiro CLI. Each is optional and has its own folder in the repo (`cursor/`, `claude-code/`, `kiro/`) and its own block in `install.sh`.
 _Avoid_: IDE, client
+
+**Chosen tool**:
+A tool the person said this machine uses, at the first install's question or with `--tools`. The manifest remembers it in its `tools` line, and the stack configures only chosen tools; a CLI on the `PATH` does not choose one.
+_Avoid_: detected tool, default tool
 
 **Shared rule**:
 A rule in `cursor/rules/` that every tool loads from the same file; Claude Code gets it renamed to `.md`, Kiro as a steering file with `inclusion: always` instead of the Cursor frontmatter.
@@ -49,7 +53,7 @@ Always-on text a tool adds to every session: Cursor `.mdc` files in `~/.cursor/r
 Kiro's rule: a `.md` file in `~/.kiro/steering/` whose frontmatter `inclusion: always` makes it load in every session.
 
 **Skill**:
-An on-demand procedure in a folder with a `SKILL.md`, loaded only when invoked (`/name`) or when its description matches the task. Lives in `~/.agents/skills/`, linked into `~/.claude/skills/`.
+An on-demand procedure in a folder with a `SKILL.md`, loaded only when invoked (`/name`) or when its description matches the task. The install copies it into the skills folder of each chosen tool (`~/.cursor/skills/`, `~/.claude/skills/`, `~/.kiro/skills/`), never into `~/.agents/skills/`, which several tools read.
 _Avoid_: rule, for something that loads only on demand
 
 **Frontmatter**:

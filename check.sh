@@ -37,7 +37,18 @@ source "$REPO/install.sh"
 have_rtk() { return 0; } # the hooks are tested without needing RTK on this machine
 cursor_hook() { add_hook "$CURSOR_HOME/hooks.json" "$RTK_HOOK_PRESENT" "$RTK_HOOK_MERGE"; }
 claude_hook() { add_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_MERGE"; }
+copy_kiro_files() { ONLY_TOOLS=" kiro" copy_stack_files; }
 PERSONAL=1
+CHOSEN="cursor claude" # the sourced functions skip choose_tools, which sets it in a real run
+
+# fake_npx dir: an npx in dir that does what the skills CLI does with -g -a claude-code --copy: two
+# skills as real folders in $HOME/.claude/skills/, and its lock file under XDG_STATE_HOME when that is
+# set. It notes its arguments and its HOME in npx.log.
+fake_npx() {
+  mkdir -p "$1"
+  printf '#!/bin/sh\necho "$*" >>"%s/npx.log"\necho "HOME=$HOME" >>"%s/npx.log"\n[ -z "${XDG_STATE_HOME:-}" ] || mkdir -p "$XDG_STATE_HOME/skills"\nfor s in setup-matt-pocock-skills tdd; do mkdir -p "$HOME/.claude/skills/$s" && echo "$s" >"$HOME/.claude/skills/$s/SKILL.md"; done\n' "$SCRATCH" "$SCRATCH" >"$1/npx"
+  chmod +x "$1/npx"
+}
 
 # snapshot dir: every path, link target and file checksum under dir.
 snapshot() {
@@ -63,13 +74,21 @@ for name in $PERSONAL_RULES; do
 done
 for flag in $(usage | grep -oE -- '(^| )--?[a-z][a-z-]*' | sort -u); do grep -qF -- "\`$flag\`" "$REPO/README.md"; done
 
-# --only and options: tools and pieces are split, kiro implies --kiro, typos stop the run.
+# --only and options: tools and pieces are split, a tool named in --only, --tools or --kiro is asked
+# for, a tool the machine did not choose is never wanted, typos stop the run.
 (
   set_only claude,rules,kiro
-  [[ $ONLY_TOOLS == " claude kiro" && $ONLY_PIECES == " rules" && $WITH_KIRO == 1 ]]
-  want rules claude && want rules && ! want cli && ! want cursor && ! want rtk claude
+  [[ $ONLY_TOOLS == " claude kiro" && $ONLY_PIECES == " rules" && $ASKED == " claude kiro" ]]
+  want rules claude && want rules && ! want cli && ! want cursor && ! want rtk claude && ! want kiro
 )
+(parse_args --tools cursor,claude --kiro --tools=kiro && [[ $ASKED == " cursor claude kiro kiro" && -z $ONLY_TOOLS ]])
 if (set_only clude) 2>/dev/null; then false; fi
+if (set_tools clude) 2>/dev/null; then false; fi
+if (set_tools rules) 2>/dev/null; then false; fi
+if (parse_args --tools) 2>/dev/null; then false; fi
+# Every tool has its facts, and --help lists the tools from TOOLS.
+for t in $TOOLS; do [[ -n $(tool_fact "$t" T_HOME) && -d $REPO/$(tool_fact "$t" T_DIR) && -n $(tool_fact "$t" T_BIN) && -n $(tool_fact "$t" T_SKILLS) ]]; done
+[[ $(usage) == *"comma-separated: ${TOOLS// /, }."* ]]
 if (parse_args --bogus) 2>/dev/null; then false; fi
 (parse_args --dry-run --yes --personal-rules --uninstall --only=cursor && [[ $DRY_RUN$ASSUME_YES$PERSONAL$MODE$ONLY_TOOLS == "111uninstall cursor" ]])
 (parse_args --legacy-uninstall && [[ $MODE$LEGACY == uninstall1 ]])
@@ -98,30 +117,32 @@ rm -r "${SCRATCH:?}/s"
 
 # Dry run of the whole install against empty homes: no write, no download.
 before="$(snapshot "$SCRATCH")"
-out="$(bash "$REPO/install.sh" --dry-run --kiro </dev/null 2>&1)"
+out="$(bash "$REPO/install.sh" --dry-run --tools "${TOOLS// /,}" </dev/null 2>&1)"
 [[ $(snapshot "$SCRATCH") == "$before" && ! -e $SCRATCH/downloads ]]
 grep -q "would install $CLAUDE_HOME/rules/workflow-preferences.md" <<<"$out"
 grep -q "would install $KIRO_HOME/steering/pt-br.md" <<<"$out"
-grep -q "would link $CLAUDE_HOME/skills/update-stack" <<<"$out"
+for t in $TOOLS; do grep -q "would install $(tool_fact "$t" T_SKILLS)/update-stack/SKILL.md" <<<"$out"; done
 grep -q "would fetch $PONYTAIL_URL" <<<"$out"
 # --only rules: no CLI, RTK or skills step.
 # core.hooksPath forced empty, as in a fresh clone, so the result does not depend on this clone's config.
-out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0='' bash "$REPO/install.sh" --dry-run --only rules </dev/null 2>&1)"
-if grep -qE 'would run|would link|agents/skills' <<<"$out"; then false; fi
+out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0='' bash "$REPO/install.sh" --dry-run --tools cursor --only rules </dev/null 2>&1)"
+if grep -qE 'would run|/skills/' <<<"$out"; then false; fi
 grep -q "would install $CURSOR_HOME/rules/workflow-preferences.mdc" <<<"$out"
 
-# Fresh home: files, hooks and skill links get installed.
+# Fresh home: files and hooks get installed, and each tool gets its own copy of the shared skills.
 copy_stack_files >/dev/null
 cursor_hook >/dev/null
 claude_hook >/dev/null
-link_claude_skills >/dev/null
 cmp -s "$REPO/cursor/rules/workflow-preferences.mdc" "$CURSOR_HOME/rules/workflow-preferences.mdc"
-cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$AGENTS_HOME/skills/update-stack/SKILL.md"
+cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$CURSOR_HOME/skills/update-stack/SKILL.md"
+cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$CLAUDE_HOME/skills/update-stack/SKILL.md"
+# Never the folder several tools read by themselves: a tool the machine did not choose would load them.
+[[ ! -e $AGENTS_HOME/skills && ! -L $CLAUDE_HOME/skills/update-stack ]]
 cmp -s "$REPO/cursor/rules/pt-br.mdc" "$CLAUDE_HOME/rules/pt-br.md"
 cmp -s "$REPO/claude-code/rules/workflow-preferences.md" "$CLAUDE_HOME/rules/workflow-preferences.md"
 cmp -s "$REPO/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
 cmp -s "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md"
-# A Claude Code only skill is a real folder in ~/.claude/skills/, never in ~/.agents/skills/ (Cursor and Kiro read it).
+# A Claude Code only skill goes to ~/.claude/skills/ alone.
 cmp -s "$REPO/claude-code/skills/sessoes/SKILL.md" "$CLAUDE_HOME/skills/sessoes/SKILL.md"
 cmp -s "$REPO/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
 cmp -s "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
@@ -134,17 +155,19 @@ grep -qF '!`python3 ~/.claude/'"$AWAY"' --switch $ARGUMENTS`' "$REPO/claude-code
   mkdir -p "$CLAUDE_HOME/skills" "$AGENTS_HOME/skills/sessoes"
   echo shared >"$AGENTS_HOME/skills/sessoes/SKILL.md"
   ln -s "$AGENTS_HOME/skills/sessoes" "$CLAUDE_HOME/skills/sessoes"
-  [[ $(ASSUME_YES=1 copy_stack_files 2>&1) == *"skipped $CLAUDE_HOME/skills/sessoes/SKILL.md"* ]]
+  [[ $(ASSUME_YES=1 copy_stack_files 2>&1) == *"skipped the skill sessoes of Claude Code: $CLAUDE_HOME/skills/sessoes is a link"* ]]
   [[ $(cat "$AGENTS_HOME/skills/sessoes/SKILL.md") == shared ]]
 ) </dev/null
 rm -r "${SCRATCH:?}/sl"
 jq -e "$RTK_HOOK_PRESENT" "$CURSOR_HOME/hooks.json" >/dev/null
 jq -e "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null
-[[ $(readlink "$CLAUDE_HOME/skills/update-stack") == "$AGENTS_HOME/skills/update-stack" ]]
 
-# Kiro: kiro/ is copied as is; shared rules and RTK.md become steering with `inclusion: always`.
-WITH_KIRO=1
+# Kiro, not chosen so far, got nothing. Chosen: kiro/ is copied as is; shared rules and RTK.md become
+# steering with `inclusion: always`.
+[[ -z $(ls -A "$KIRO_HOME") ]]
+CHOSEN="cursor claude kiro"
 copy_kiro_files >/dev/null
+cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$KIRO_HOME/skills/update-stack/SKILL.md"
 cmp -s "$REPO/kiro/agents/executor.md" "$KIRO_HOME/agents/executor.md"
 cmp -s "$REPO/kiro/hooks/rtk.json" "$KIRO_HOME/hooks/rtk.json"
 cmp -s "$REPO/kiro/settings/permissions.yaml" "$KIRO_HOME/settings/permissions.yaml"
@@ -230,11 +253,6 @@ echo '{"model":"opus"}' >"$CLAUDE_HOME/settings.json"
   decide_personal >/dev/null
   [[ $PERSONAL == 0 ]]
 )
-
-# A real folder in ~/.claude/skills/ is never replaced by a link, nor gets one inside it (ln -s into a folder).
-mkdir -p "$AGENTS_HOME/skills/mine" "$CLAUDE_HOME/skills/mine"
-link_claude_skills >/dev/null
-[[ -d $CLAUDE_HOME/skills/mine && ! -L $CLAUDE_HOME/skills/mine && -z $(find "$CLAUDE_HOME/skills/mine" -type l) ]]
 
 # model-slots.mdc is not renamed without a yes.
 touch "$CURSOR_HOME/rules/model-slots.mdc"
@@ -341,17 +359,15 @@ ln -s "$SCRATCH/dotfiles/shell-zsh.md" "$CLAUDE_HOME/rules/shell-zsh.md"
 printf '{"model":"opus"}\n' >"$CLAUDE_HOME/settings.json"
 before="$(snapshot "$SCRATCH")"
 (
-  ASSUME_YES=1 WITH_KIRO=1
+  ASSUME_YES=1
   copy_stack_files
-  copy_kiro_files
   cursor_hook
   claude_hook
   rm_guard add
   away_mode add
   CLAUDE_PERMS=1 claude_permissions add
-  link_claude_skills
 ) </dev/null >/dev/null 2>&1
-[[ -e $CLAUDE_HOME/rules/horarios.md.bak && -L $CLAUDE_HOME/skills/update-stack ]]
+[[ -e $CLAUDE_HOME/rules/horarios.md.bak && -e $CLAUDE_HOME/skills/update-stack/SKILL.md && -e $KIRO_HOME/skills/update-stack/SKILL.md ]]
 jq -e "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null && jq -e "$RM_GUARD_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null
 jq -e "$AWAY_PRE_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null && jq -e "$AWAY_ASK_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null
 [[ $(cat "$CLAUDE_HOME/CLAUDE.md") == $'mine\n@RTK.md' && $(cat "$SCRATCH/dotfiles/pt-br.md") == dot ]]
@@ -418,17 +434,17 @@ before="$(snapshot "$SCRATCH/r")"
 )
 rm -r "${SCRATCH:?}/r"
 
-# A link to a skill that is gone, not in the manifest, stays; one the install made to a skill that
-# stays (Matt's) is kept and still listed, and the uninstall says so.
+# The links an older version made in ~/.claude/skills/ to ~/.agents/skills/: one to a skill that is
+# gone, not in the manifest, stays; one the install made to a skill that stays (Matt's) is kept and
+# still listed, and the uninstall says so.
 (
   CURSOR_HOME="$SCRATCH/k/cursor" CLAUDE_HOME="$SCRATCH/k/claude" KIRO_HOME="$SCRATCH/k/kiro" AGENTS_HOME="$SCRATCH/k/agents"
   mkdir -p "$CLAUDE_HOME/skills" "$AGENTS_HOME/skills/matt"
   : >"$AGENTS_HOME/$MANIFEST"
   ln -s "$AGENTS_HOME/skills/update-stack" "$CLAUDE_HOME/skills/update-stack"
-  link_claude_skills >/dev/null
+  ln -s "$AGENTS_HOME/skills/matt" "$CLAUDE_HOME/skills/matt" && record link "$CLAUDE_HOME/skills/matt"
   copy_file "$REPO/cursor/rules/workflow-preferences.mdc" "$CURSOR_HOME/rules/workflow-preferences.mdc" >/dev/null
   out="$(MODE=uninstall ASSUME_YES=1 uninstall 2>&1)"
-  grep -q "kept $CLAUDE_HOME/skills/update-stack: it was there before the stack" <<<"$out"
   grep -q "kept $AGENTS_HOME/$MANIFEST: it still lists" <<<"$out"
   [[ -L $CLAUDE_HOME/skills/update-stack && -L $CLAUDE_HOME/skills/matt && ! -e $CURSOR_HOME/rules ]]
   [[ $(cat "$AGENTS_HOME/$MANIFEST") == "link $CLAUDE_HOME/skills/matt" ]]
@@ -488,7 +504,7 @@ rm -r "$SCRATCH/f1" "$SCRATCH/downloads"
 mkdir -p "$SCRATCH/v" && cp -a "$REPO/cursor" "$REPO/claude-code" "$REPO/kiro" "$REPO/install.sh" "$SCRATCH/v/"
 git -C "$SCRATCH/v" init -q && git -C "$SCRATCH/v" add -A && git -C "$SCRATCH/v" -c user.name=t -c user.email=t@t commit -qm v1
 (
-  REPO="$SCRATCH/v" ASSUME_YES=1 WITH_KIRO=1 ONLY_PIECES=" rules" ONLY_TOOLS=" claude kiro" CLAUDE_HOME="$SCRATCH/u/claude" CURSOR_HOME="$SCRATCH/u/cursor" KIRO_HOME="$SCRATCH/u/kiro" AGENTS_HOME="$SCRATCH/u/agents"
+  REPO="$SCRATCH/v" ASSUME_YES=1 ONLY_PIECES=" rules" ONLY_TOOLS=" claude kiro" CLAUDE_HOME="$SCRATCH/u/claude" CURSOR_HOME="$SCRATCH/u/cursor" KIRO_HOME="$SCRATCH/u/kiro" AGENTS_HOME="$SCRATCH/u/agents"
   mkdir -p "$CLAUDE_HOME/agents" "$CURSOR_HOME" "$KIRO_HOME" "$AGENTS_HOME"
   echo original >"$CLAUDE_HOME/agents/reviewer.md"
   copy_stack_files && copy_kiro_files
@@ -518,7 +534,8 @@ git -C "$SCRATCH/v" init -q && git -C "$SCRATCH/v" add -A && git -C "$SCRATCH/v"
 # terminal answers no; --yes adopts, and the uninstall then leaves nothing of the stack.
 mkdir -p "$SCRATCH/a" && cp -a "$REPO/cursor" "$REPO/claude-code" "$REPO/kiro" "$REPO/install.sh" "$SCRATCH/a/"
 git -C "$SCRATCH/a" init -q && git -C "$SCRATCH/a" add -A && git -C "$SCRATCH/a" -c user.name=t -c user.email=t@t commit -qm v1
-mkdir -p "$SCRATCH/ah/claude/rules" "$SCRATCH/ah/cursor/skills/setup-matt-pocock-skills" "$SCRATCH/ah/agents" "$SCRATCH/ah/kiro"
+# Matt's skills are there: Kiro finds them in ~/.agents/skills/, Claude Code in its own folder.
+mkdir -p "$SCRATCH/ah/claude/rules" "$SCRATCH/ah/claude/skills/setup-matt-pocock-skills" "$SCRATCH/ah/agents/skills/setup-matt-pocock-skills" "$SCRATCH/ah/cursor" "$SCRATCH/ah/kiro"
 echo mine >"$SCRATCH/ah/claude/rules/mine.md"
 before="$(snapshot "$SCRATCH/ah")"
 (
@@ -532,17 +549,17 @@ before="$(snapshot "$SCRATCH/ah")"
   grep -q "no terminal, answering no: Adopt these [0-9]* files and links" "$SCRATCH/out"
   # Nothing adopted; the one change is the rm guard entry, in a settings.json made new (no question, as for a missing hooks.json).
   # The from lines only name the repo of the identical files.
-  [[ $(grep -v '^from ' "$m") == "made $CLAUDE_HOME/settings.json#made"$'\n'"hook $CLAUDE_HOME/settings.json#rm-guard" ]]
+  [[ $(grep -v '^from ' "$m") == "tools claude kiro"$'\n'"made $CLAUDE_HOME/settings.json#made"$'\n'"hook $CLAUDE_HOME/settings.json#rm-guard" ]]
   rm "${m:?}" "$CLAUDE_HOME/settings.json"
   out="$(bash "$SCRATCH/a/install.sh" --dry-run "${only[@]}" </dev/null 2>&1)"
   grep -qx "      $CLAUDE_HOME/agents/executor.md" <<<"$out"
-  grep -qx "      $CLAUDE_HOME/skills/update-stack" <<<"$out"
+  grep -qx "      $CLAUDE_HOME/skills/update-stack/SKILL.md" <<<"$out"
   grep -q "would ask: Adopt these" <<<"$out"
   grep -q "Ponytail is on disk: the real run fetches" <<<"$out"
   [[ ! -e $m ]]
   bash "$SCRATCH/a/install.sh" --yes "${only[@]}" </dev/null >/dev/null 2>&1
   grep -qxF "file $CLAUDE_HOME/agents/executor.md" "$m"
-  grep -qxF "link $CLAUDE_HOME/skills/update-stack" "$m"
+  grep -qxF "file $KIRO_HOME/skills/update-stack/SKILL.md" "$m"
   grep -qxF "file $KIRO_HOME/steering/ponytail.md" "$m"
   [[ ! -e $CLAUDE_HOME/agents/executor.md.bak ]]
   cmp -s "$SCRATCH/a/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
@@ -612,14 +629,14 @@ echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
   out="$(bash "$REPO/install.sh" --dry-run --only claude,rules </dev/null 2>&1)"
   grep -q "no repo recorded on this machine yet, and $REPO" <<<"$out"
 )
-# A __pycache__ in the checkout does not make the installed skill differ, so its Claude Code link goes with it.
+# A __pycache__ in the checkout is not copied with the skill.
 (
   export CURSOR_HOME="$SCRATCH/gh2/cursor" CLAUDE_HOME="$SCRATCH/gh2/claude" KIRO_HOME="$SCRATCH/gh2/kiro" AGENTS_HOME="$SCRATCH/gh2/agents" PATH="$SCRATCH/gbin:$PATH"
-  mkdir -p "$SCRATCH/gbin" && printf '#!/bin/sh\nexit 0\n' >"$SCRATCH/gbin/npx" && chmod +x "$SCRATCH/gbin/npx"
+  fake_npx "$SCRATCH/gbin"
   bash "$SCRATCH/g/install.sh" --yes --only claude,skills </dev/null >/dev/null 2>&1
-  [[ -L $CLAUDE_HOME/skills/update-stack && ! -e $AGENTS_HOME/skills/update-stack/__pycache__ ]]
+  [[ -e $CLAUDE_HOME/skills/update-stack/SKILL.md && ! -e $CLAUDE_HOME/skills/update-stack/__pycache__ ]]
   bash "$SCRATCH/g/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
-  [[ ! -L $CLAUDE_HOME/skills/update-stack && ! -e $AGENTS_HOME/skills/update-stack ]]
+  [[ ! -e $CLAUDE_HOME/skills/update-stack && ! -e $AGENTS_HOME/skills ]]
 )
 rm -r "${SCRATCH:?}/gh2" "${SCRATCH:?}/gbin"
 rm -r "${SCRATCH:?}/g" "${SCRATCH:?}/gh"
@@ -628,10 +645,10 @@ rm -r "${SCRATCH:?}/g" "${SCRATCH:?}/gh"
 # a Claude Code agent and a Kiro agent, answered yes, no, yes.
 (
   export CURSOR_HOME="$SCRATCH/t/cursor" CLAUDE_HOME="$SCRATCH/t/claude" KIRO_HOME="$SCRATCH/t/kiro" AGENTS_HOME="$SCRATCH/t/agents" PATH="$SCRATCH/pbin:$PATH"
-  mkdir -p "$CURSOR_HOME/skills/setup-matt-pocock-skills" "$CLAUDE_HOME"
+  mkdir -p "$AGENTS_HOME/skills/setup-matt-pocock-skills" "$CLAUDE_HOME/skills/setup-matt-pocock-skills"
   run=(bash "$REPO/install.sh" --personal-rules --claude-permissions --only 'claude,kiro,rules,skills')
   "${run[@]}" --yes </dev/null >/dev/null 2>&1
-  files=("$AGENTS_HOME/skills/update-stack/SKILL.md" "$CLAUDE_HOME/agents/executor.md" "$KIRO_HOME/agents/executor.md")
+  files=("$CLAUDE_HOME/skills/update-stack/SKILL.md" "$CLAUDE_HOME/agents/executor.md" "$KIRO_HOME/agents/executor.md")
   for f in "${files[@]}"; do echo mine >>"$f"; done
   out="$(printf 'y\nn\ny\n' | python3 -c 'import pty, sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)' "${run[@]}" 2>&1)"
   if grep -q 'no terminal' <<<"$out"; then false; fi
@@ -652,8 +669,8 @@ printf '# pieces\nrequired cursor/rules/horarios.mdc\nrequired cursor/skills/org
   export CURSOR_HOME="$SCRATCH/oh/cursor" CLAUDE_HOME="$SCRATCH/oh/claude" KIRO_HOME="$SCRATCH/oh/kiro" AGENTS_HOME="$SCRATCH/oh/agents" PATH="$SCRATCH/pbin:$PATH"
   out="$(bash "$SCRATCH/o/install.sh" --dry-run --only claude,rules,skills </dev/null 2>&1)"
   grep -q "would install $CLAUDE_HOME/rules/horarios.md" <<<"$out"
-  grep -q "would install $AGENTS_HOME/skills/org-skill/SKILL.md" <<<"$out"
-  grep -q "would install $AGENTS_HOME/skills/org-opt/SKILL.md" <<<"$out"
+  grep -q "would install $CLAUDE_HOME/skills/org-skill/SKILL.md" <<<"$out"
+  grep -q "would install $CLAUDE_HOME/skills/org-opt/SKILL.md" <<<"$out"
   if grep -qi 'personal rules' <<<"$out"; then false; fi
   grep -q "the Org layer piece cursor/skills/gone is required but missing" <<<"$out"
   grep -qF "required: cursor/rules/horarios.mdc cursor/skills/org-skill; optional: cursor/skills/org-opt; left out when this repo was born: cursor/skills/left-out" <<<"$out"
@@ -695,7 +712,7 @@ rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
   hooks_path "$WORK" # not a git repo: nothing, and no error
   # The real script, run from another repo with .githooks/: a full install names its own repo, never this one;
   # --only names none (core.hooksPath forced empty, as in a fresh clone).
-  out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0='' bash "$REPO/install.sh" --dry-run </dev/null 2>&1 || true)"
+  out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0='' bash "$REPO/install.sh" --dry-run --tools claude </dev/null 2>&1 || true)"
   grep -q "would run: git -C .* config core.hooksPath .githooks" <<<"$out"
   if grep -qF "$SCRATCH/alheio config core.hooksPath" <<<"$out"; then false; fi
   [[ -z $(git config --get core.hooksPath || true) ]]
@@ -744,7 +761,7 @@ rm -rf "${SCRATCH:?}/g" "${SCRATCH:?}/plain" "${SCRATCH:?}/alheio"
   # A .git that takes no config: a warning, and the install goes on.
   git -C "$SCRATCH/c2" config --unset core.hooksPath
   : >"$SCRATCH/c2/.git/config.lock"
-  out="$(bash "$SCRATCH/c2/install.sh" --yes </dev/null 2>&1 || true)"
+  out="$(bash "$SCRATCH/c2/install.sh" --yes --tools claude </dev/null 2>&1 || true)" # --tools: the two uninstalls left no tool chosen
   grep -q 'not turned on' <<<"$out"
   grep -q "^at $SCRATCH/c2"$'\t' "$m"
   bash "$SCRATCH/c2/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
@@ -886,5 +903,493 @@ fi
   [[ ! -e $CLAUDE_HOME/permissions.json ]]
 ) </dev/null
 rm -r "${SCRATCH:?}/cp" "${SCRATCH:?}/cp.json"
+
+# Optional tools. Each case runs the real script from a copy of the repo without .git (so no git
+# hooks to turn on), against a home where the person already has their own config of every tool,
+# their own skills in ~/.agents/skills/ and every agent CLI on the PATH. Stubs: npx notes its
+# arguments, curl serves the fake Ponytail (pbin), copier answers with the pinned version.
+mkdir -p "$SCRATCH/x" "$SCRATCH/xbin"
+cp "$REPO/install.sh" "$SCRATCH/x/"
+for t in $TOOLS; do
+  cp -a "$REPO/$(tool_fact "$t" T_DIR)" "$SCRATCH/x/"
+  printf '#!/bin/sh\nexit 0\n' >"$SCRATCH/xbin/$(tool_fact "$t" T_BIN)"
+done
+printf '#!/bin/sh\nexit 0\n' >"$SCRATCH/xbin/fake-cli"
+# BSD find prints dir//file for a path that ends in "/", and the manifest would then never match: this one refuses such a path.
+printf '#!/bin/sh\nfor a; do case $a in -*) break ;; */) echo "find: $a ends in /" >&2; exit 64 ;; esac; done\nexec %s "$@"\n' "$(command -v find)" >"$SCRATCH/xbin/find"
+printf '#!/bin/sh\necho "copier %s"\n' "$COPIER_PIN" >"$SCRATCH/xbin/copier"
+fake_npx "$SCRATCH/xbin"
+chmod +x "$SCRATCH"/xbin/*
+XPATH="$SCRATCH/xbin:$SCRATCH/pbin:$SCRATCH/rtkbin:$PATH"
+# xhome dir: points the homes at dir and gives each tool, and ~/.agents/skills/, files of the person's own.
+# Every tool: its home is dir/<name>, through its <NAME>_HOME variable, with a skill of the person's.
+xhome() {
+  local t
+  export AGENTS_HOME="$1/agents"
+  for t in $TOOLS; do
+    export "$(tr '[:lower:]' '[:upper:]' <<<"$t")_HOME=$1/$t"
+    mkdir -p "$1/$t/skills/mine" && echo mine >"$1/$t/skills/mine/SKILL.md"
+    [[ $(tool_fact "$t" T_HOME) == "$1/$t" ]]
+  done
+  mkdir -p "$CURSOR_HOME/rules" "$CLAUDE_HOME/rules" "$KIRO_HOME/steering" "$KIRO_HOME/agents" "$KIRO_HOME/settings" "$AGENTS_HOME/skills/mine"
+  echo mine | tee "$CURSOR_HOME/rules/mine.mdc" "$CLAUDE_HOME/rules/mine.md" \
+    "$KIRO_HOME/steering/mine.md" "$KIRO_HOME/agents/executor.md" "$KIRO_HOME/settings/permissions.yaml" "$AGENTS_HOME/skills/mine/SKILL.md" >/dev/null
+  echo '{"version":1,"hooks":{"stop":[{"command":"mine"}]}}' >"$CURSOR_HOME/hooks.json"
+  echo '{"model":"opus"}' >"$CLAUDE_HOME/settings.json"
+}
+# oldhome dir "tools": xhome, plus what a version of the stack from before the tools were chosen left
+# there for those tools: a manifest with no tools line, the shared skills once in ~/.agents/skills/ with a
+# link each in ~/.claude/skills/, and Matt's skills the same way.
+oldhome() {
+  xhome "$1"
+  export PATH="$XPATH"
+  (
+    REPO="${XREPO:-$SCRATCH/x}" CHOSEN="$2" ASSUME_YES=1 ONLY_PIECES=" rules rtk"
+    : >"$AGENTS_HOME/$MANIFEST"
+    copy_stack_files && for_tools tool_do settings add && install_ponytail
+    while IFS= read -r -d '' src; do copy_file "$src" "$AGENTS_HOME/skills/${src#"$REPO/cursor/skills/"}"; done < <(find "$REPO/cursor/skills" -type f -print0)
+    mkdir "$AGENTS_HOME/skills/setup-matt-pocock-skills"
+    for name in update-stack troglodita setup-matt-pocock-skills; do ln -s "$AGENTS_HOME/skills/$name" "$CLAUDE_HOME/skills/$name" && record link "$CLAUDE_HOME/skills/$name"; done
+  ) </dev/null >/dev/null 2>&1
+  if grep -q '^tools ' "$AGENTS_HOME/$MANIFEST"; then false; fi
+}
+# rest_of tool: the other tools, as the "left alone" list names them.
+rest_of() { local r=" $TOOLS "; r="${r/ $1 / }"; r="${r# }"; r="${r% }"; printf '%s\n' "${r// /, }"; }
+# others tool: a snapshot of what every tool but the given one loads: its home, and ~/.agents/skills/,
+# which Cursor and Kiro read by themselves.
+others() {
+  local o
+  for o in $TOOLS; do if [[ $o != "$1" ]]; then snapshot "$(tool_fact "$o" T_HOME)"; fi; done
+  snapshot "$AGENTS_HOME/skills"
+}
+# loads tool: the names of the skills the tool can load, from its own folder and, for one that reads
+# it, from ~/.agents/skills/.
+loads() {
+  local dirs d f
+  dirs="$(tool_fact "$1" T_SKILLS)"
+  if [[ -n $(tool_fact "$1" T_SHARED) ]]; then dirs+=$'\n'"$AGENTS_HOME/skills"; fi
+  while IFS= read -r d; do
+    for f in "$d"/*/SKILL.md; do [[ ! -f $f ]] || basename "$(dirname "$f")"; done
+  done <<<"$dirs" | sort -u
+}
+# plan out: the changes a run lists and its warnings, spelled the same for a dry run and a real one.
+plan() { sed -nE -e 's/^==> (would |done: )?(install|remove)(ed)? /\2 /p' -e '/^WARN: (stdin|no terminal)/d' -e '/^WARN/p' <<<"$1" | sort; }
+
+# [one] One tool chosen, each in turn: what the other tools load stays byte for byte, the manifest and the
+# output name no other tool beyond the one line that lists them as left alone, and the choice is
+# remembered: a second run, with --yes and no flag, keeps to it.
+for t in $TOOLS; do
+  (
+    xhome "$SCRATCH/x1-$t"
+    export PATH="$XPATH"
+    rm -f "$SCRATCH/npx.log"
+    before="$(others "$t")"
+    out="$(XDG_STATE_HOME="$SCRATCH/xdg-$t" bash "$SCRATCH/x/install.sh" --yes --personal-rules --tools "$t" </dev/null 2>&1)"
+    [[ $(others "$t") == "$before" && ! -e $SCRATCH/xdg-$t ]]
+    home="$(tool_fact "$t" T_HOME)"
+    cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$(tool_fact "$t" T_SKILLS)/update-stack/SKILL.md"
+    [[ -n $(find "$home" -name 'ponytail.md*') && -n $(find "$home" -name 'pt-br.md*') && $(cat "$(tool_fact "$t" T_SKILLS)/mine/SKILL.md") == mine ]]
+    grep -qx "tools $t" "$AGENTS_HOME/$MANIFEST"
+    if grep -q '//' "$AGENTS_HOME/$MANIFEST"; then false; fi
+    grep -q "^==> tools of this machine: $t (left alone: " <<<"$out"
+    for o in $TOOLS; do
+      [[ $o != "$t" ]] || continue
+      if grep -qF "$(tool_fact "$o" T_HOME)/" "$AGENTS_HOME/$MANIFEST"; then false; fi
+      # The script's own lines only: a diff it shows quotes the file, and Kiro's files mention Claude Code.
+      if grep -qF -e "$(tool_fact "$o" T_NAME)" -e "$(tool_fact "$o" T_HOME)" < <(grep -E '^(==>|WARN:|ERROR:|      )' <<<"$out"); then false; fi
+    done
+    # Matt's skills, whichever the tool: the skills CLI fetches them into a temporary HOME, not the
+    # person's, and the chosen tool alone gets a copy; a skill of that name already there stays.
+    [[ $(cat "$SCRATCH/npx.log") == "--yes $SKILLS_CLI add $MATT_SKILLS -g -a claude-code --copy -y"$'\n'"HOME="* && $(cat "$SCRATCH/npx.log") != *"HOME=$HOME"* ]]
+    [[ $(cat "$(tool_fact "$t" T_SKILLS)/tdd/SKILL.md") == tdd && ! -e $HOME/.claude && ! -e $HOME/.agents ]]
+    rm -r "$(tool_fact "$t" T_SKILLS)/setup-matt-pocock-skills" && echo mine >"$(tool_fact "$t" T_SKILLS)/tdd/SKILL.md"
+    bash "$SCRATCH/x/install.sh" --yes --only skills </dev/null >/dev/null 2>&1
+    [[ $(cat "$(tool_fact "$t" T_SKILLS)/tdd/SKILL.md") == mine && -e $(tool_fact "$t" T_SKILLS)/setup-matt-pocock-skills/SKILL.md ]]
+    rm "$SCRATCH/npx.log"
+    out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
+    [[ $(others "$t") == "$before" ]]
+    grep -q "^==> tools of this machine: $t (left alone: " <<<"$out"
+    grep -qx "tools $t" "$AGENTS_HOME/$MANIFEST"
+    [[ ! -e $SCRATCH/npx.log ]]
+  )
+done
+
+# [old] A machine installed by an older version (oldhome), with Kiro left out: the update asks nothing
+# and stops nowhere. The tools the manifest has files of stay chosen (not Kiro for having kiro-cli on
+# the PATH), and one warning says how to move the old skills. The move itself is [move].
+(
+  xhome "$SCRATCH/x5"
+  kiro0="$(snapshot "$KIRO_HOME")"
+  oldhome "$SCRATCH/x5" "cursor claude"
+  rm -f "$SCRATCH/npx.log"
+  out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
+  [[ $(grep -c '^WARN' <<<"$out") == 1 && ! -e $SCRATCH/npx.log && $(snapshot "$KIRO_HOME") == "$kiro0" ]]
+  grep -q "^WARN: an older version of the stack put its skills in $AGENTS_HOME/skills/. .*: ./install.sh --uninstall --only skills (see it first with --dry-run), then ./install.sh\. A tool that this run says it skips" <<<"$out"
+  if grep -qE '^ERROR|no terminal|loads the skill' <<<"$out"; then false; fi
+  grep -qx "tools cursor claude" "$AGENTS_HOME/$MANIFEST"
+  grep -q "^==> tools of this machine: cursor, claude (left alone: kiro" <<<"$out"
+)
+
+# [stop] No terminal, no --tools and nothing remembered: the run stops, exit 1, before any write, with or
+# without --yes or --dry-run, and says how to choose. At a terminal the first install asks, and takes
+# the answer: the CLIs on the PATH are only a hint.
+(
+  xhome "$SCRATCH/x2"
+  export PATH="$XPATH"
+  before="$(snapshot "$SCRATCH/x2")"
+  for flags in "" --yes --dry-run "--yes --only rules" --personal-rules; do
+    rc=0
+    # shellcheck disable=SC2086 # flags is a list of options
+    out="$(bash "$SCRATCH/x/install.sh" $flags </dev/null 2>&1)" || rc=$?
+    [[ $rc == 1 && $out == "ERROR: no tool chosen for this machine yet"*"--tools"*"On the PATH: $TOOLS (a hint, not a choice)"* ]]
+    [[ $(snapshot "$SCRATCH/x2") == "$before" ]]
+  done
+  before="$(others claude)"
+  # More answers than questions: a run that asked more than it should would wait at the terminal for ever.
+  out="$({ echo claude && printf 'n\n%.0s' {1..99}; } | python3 -c 'import pty, sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)' bash "$SCRATCH/x/install.sh" --only rules 2>&1)"
+  grep -q "Which tools does this machine use? One or more of: $TOOLS, separated" <<<"$out"
+  grep -qx "tools claude" "$AGENTS_HOME/$MANIFEST"
+  [[ $(others claude) == "$before" && -e $CLAUDE_HOME/rules/workflow-preferences.md ]]
+  # A name that is no tool stops it too.
+  rm "${AGENTS_HOME:?}/${MANIFEST:?}"
+  if out="$({ echo vim && printf 'n\n%.0s' {1..99}; } | python3 -c 'import pty, sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)' bash "$SCRATCH/x/install.sh" --only rules 2>&1)"; then false; fi
+  grep -q "unknown tool 'vim'" <<<"$out"
+  [[ ! -e $AGENTS_HOME/$MANIFEST ]]
+)
+
+# [drop] One tool, then two, then one again. Dropping a tool (--uninstall --only <tool>) removes only what
+# the install recorded for it: the person's own files come back as they were, a stack file they
+# changed stays, the other tool is not touched, and the next update leaves the dropped tool alone.
+(
+  xhome "$SCRATCH/x3"
+  export PATH="$XPATH"
+  cp "$REPO/kiro/agents/researcher.md" "$KIRO_HOME/agents/" # theirs before the stack, though identical to the stack's: not recorded, so it stays
+  kiro0="$(snapshot "$KIRO_HOME")"
+  bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null >/dev/null 2>&1
+  [[ $(snapshot "$KIRO_HOME") == "$kiro0" ]]
+  bash "$SCRATCH/x/install.sh" --yes --tools kiro </dev/null >/dev/null 2>&1
+  grep -qx "tools claude kiro" "$AGENTS_HOME/$MANIFEST"
+  cmp -s "$REPO/kiro/agents/executor.md" "$KIRO_HOME/agents/executor.md"
+  [[ $(cat "$KIRO_HOME/agents/executor.md.bak") == mine && -e $KIRO_HOME/skills/update-stack/SKILL.md ]]
+  echo changed >>"$KIRO_HOME/agents/reviewer.md"
+  claude1="$(snapshot "$CLAUDE_HOME")"
+  # A dry run of it forgets nothing.
+  bash "$SCRATCH/x/install.sh" --uninstall --dry-run --only kiro </dev/null >/dev/null 2>&1
+  grep -qx "tools claude kiro" "$AGENTS_HOME/$MANIFEST"
+  bash "$SCRATCH/x/install.sh" --uninstall --yes --only kiro </dev/null >/dev/null 2>&1
+  grep -qx "tools claude" "$AGENTS_HOME/$MANIFEST"
+  if grep -qF "$KIRO_HOME/" "$AGENTS_HOME/$MANIFEST"; then false; fi
+  [[ $(snapshot "$CLAUDE_HOME") == "$claude1" && $(tail -1 "$KIRO_HOME/agents/reviewer.md") == changed ]]
+  # Matt's skills stay, as the CLIs do: nothing records them, since only a new fetch could tell a copy the person changed.
+  rm -r "$KIRO_HOME/agents/reviewer.md" "$KIRO_HOME/skills/setup-matt-pocock-skills" "$KIRO_HOME/skills/tdd"
+  [[ $(snapshot "$KIRO_HOME") == "$kiro0" ]]
+  out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
+  grep -q "^==> tools of this machine: claude (left alone: $(rest_of claude);" <<<"$out"
+  [[ $(snapshot "$KIRO_HOME") == "$kiro0" && $(snapshot "$CLAUDE_HOME") == "$claude1" ]]
+  # Dropping one piece of a tool does not drop the tool; dropping the last tool leaves none chosen.
+  bash "$SCRATCH/x/install.sh" --uninstall --yes --only claude,skills </dev/null >/dev/null 2>&1
+  grep -qx "tools claude" "$AGENTS_HOME/$MANIFEST"
+  bash "$SCRATCH/x/install.sh" --uninstall --yes --only claude </dev/null >/dev/null 2>&1
+  [[ ! -s $AGENTS_HOME/$MANIFEST ]]
+  if bash "$SCRATCH/x/install.sh" --yes </dev/null >/dev/null 2>&1; then false; fi
+)
+
+# [flags] --uninstall with --tools or --kiro stops before any change, and names the command that drops a
+# tool: taken as it reads, it would undo every tool.
+(
+  xhome "$SCRATCH/x6"
+  export PATH="$XPATH"
+  bash "$SCRATCH/x/install.sh" --yes --tools claude,kiro </dev/null >/dev/null 2>&1
+  before="$(snapshot "$SCRATCH/x6")"
+  for flags in "--uninstall --yes --tools kiro" "--kiro --uninstall --yes" "--uninstall --dry-run --tools=kiro"; do
+    rc=0
+    # shellcheck disable=SC2086 # flags is a list of options
+    out="$(bash "$SCRATCH/x/install.sh" $flags </dev/null 2>&1)" || rc=$?
+    [[ $rc == 1 && $out == "ERROR: "*"--uninstall --only kiro" && $(snapshot "$SCRATCH/x6") == "$before" ]]
+  done
+)
+
+# [unchosen] A tool that was never chosen is not read, by the install or by the uninstall: a broken
+# hooks.json of Cursor stops neither, and no line names Cursor or Kiro.
+(
+  xhome "$SCRATCH/x7"
+  export PATH="$XPATH"
+  echo '{' >"$CURSOR_HOME/hooks.json"
+  cp "$REPO/kiro/agents/researcher.md" "$KIRO_HOME/agents/"
+  before="$(others claude)"
+  bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null >/dev/null 2>&1
+  out="$(bash "$SCRATCH/x/install.sh" --uninstall --yes </dev/null 2>&1)"
+  if grep -qF -e "$CURSOR_HOME" -e "$KIRO_HOME" <<<"$out"; then false; fi
+  [[ $(others claude) == "$before" && ! -s $AGENTS_HOME/$MANIFEST && ! -e $CLAUDE_HOME/agents ]]
+)
+
+# [links] A folder of a chosen tool that is a symlink into another tool's home, or into ~/.agents, is
+# not written through: the other tool, chosen or not, would get the files. One warning per folder. A
+# link to anywhere else (a dotfiles repo) is followed, and a link in place of one skill is left alone.
+for into in kiro agents dot; do
+  (
+    xhome "$SCRATCH/x8"
+    export PATH="$XPATH"
+    mkdir -p "$SCRATCH/x8/dot/skills/update-stack" "$SCRATCH/x8/dot/rules"
+    case $into in
+      kiro) skills="$KIRO_HOME/skills" rules="$KIRO_HOME/steering" ;;
+      agents) skills="$AGENTS_HOME/skills" rules="$AGENTS_HOME" ;;
+      dot) skills="$SCRATCH/x8/dot/skills" rules="$SCRATCH/x8/dot/rules" ;;
+    esac
+    rm -r "$CLAUDE_HOME/skills" "$CLAUDE_HOME/rules"
+    ln -s "$skills" "$CLAUDE_HOME/skills" && ln -s "$rules" "$CLAUDE_HOME/rules"
+    before="$(others claude)"
+    rm -f "$SCRATCH/npx.log"
+    out="$(bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null 2>&1)"
+    if [[ $into == dot ]]; then
+      cmp -s "$REPO/cursor/skills/troglodita/SKILL.md" "$SCRATCH/x8/dot/skills/troglodita/SKILL.md" && [[ -e $SCRATCH/x8/dot/rules/workflow-preferences.md && -e $SCRATCH/x8/dot/skills/tdd/SKILL.md ]]
+      if grep -q 'it leads into' <<<"$out"; then false; fi
+    else
+      [[ $(grep -c "^WARN: skipped $CLAUDE_HOME/skills for Claude Code: it leads into" <<<"$out") == 1 && $(grep -c "^WARN: skipped $CLAUDE_HOME/rules for Claude Code" <<<"$out") == 1 ]]
+      if grep -qF -e "$CLAUDE_HOME/skills/" -e "$CLAUDE_HOME/rules/" "$AGENTS_HOME/$MANIFEST"; then false; fi
+      # Matt's skills could not land there either, so the CLI is not run for them, in any run.
+      [[ -e $CLAUDE_HOME/agents/executor.md && ! -e $SCRATCH/npx.log ]]
+    fi
+    [[ $(others claude) == "$before" ]]
+  )
+  rm -r "${SCRATCH:?}/x8"
+done
+(
+  xhome "$SCRATCH/x8"
+  export PATH="$XPATH"
+  mkdir -p "$SCRATCH/x8/dot/update-stack" && echo theirs >"$SCRATCH/x8/dot/update-stack/SKILL.md" && ln -s "$SCRATCH/x8/dot/update-stack" "$CLAUDE_HOME/skills/update-stack"
+  out="$(bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null 2>&1)"
+  [[ $(cat "$SCRATCH/x8/dot/update-stack/SKILL.md") == theirs && $(find "$SCRATCH/x8/dot" -type f | wc -l) == 1 ]]
+  [[ $(grep -c "^WARN: skipped the skill update-stack of Claude Code" <<<"$out") == 1 ]]
+  # The whole home of a tool as a link into another tool's: nothing of that tool is installed.
+  rm -r "$KIRO_HOME" && ln -s "$CURSOR_HOME" "$KIRO_HOME"
+  before="$(snapshot "$CURSOR_HOME")"
+  out="$(bash "$SCRATCH/x/install.sh" --yes --tools kiro </dev/null 2>&1)"
+  [[ $(snapshot "$CURSOR_HOME") == "$before" && $(grep -c "^WARN: skipped $KIRO_HOME for Kiro CLI" <<<"$out") == 1 ]]
+  # A hook config that is a link into a folder that does not exist: the hint, not a failed readlink -f.
+  rm "$CLAUDE_HOME/settings.json" && ln -s "$SCRATCH/x8/none/dir/settings.json" "$CLAUDE_HOME/settings.json"
+  out="$(bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null 2>&1)"
+  grep -q "^WARN: add the RTK hook yourself: .*$SCRATCH/x8/none/dir/settings.json" <<<"$out"
+  # ~/.agents as a link to nowhere: the manifest has no place, so the dry run stops as the real run does.
+  rm -r "$AGENTS_HOME" && ln -s "$SCRATCH/x8/nowhere" "$AGENTS_HOME"
+  before="$(snapshot "$SCRATCH/x8")"
+  for flags in --dry-run --yes; do
+    if out="$(bash "$SCRATCH/x/install.sh" "$flags" --tools claude </dev/null 2>&1)"; then false; fi
+    grep -q "^ERROR: $AGENTS_HOME is a link to $SCRATCH/x8/nowhere, which does not exist: nothing changed" <<<"$out"
+    [[ $(snapshot "$SCRATCH/x8") == "$before" ]]
+  done
+)
+
+# [upgrade] The update of an older machine (oldhome), one row per layout or way of running it. The
+# install moves nothing by itself, so in every row: (a) each skill a chosen tool could load, it still
+# can; (b) ~/.agents/skills/, the old links and the home of a tool not chosen are the same, byte for
+# byte and link for link; (c) the dry run lists what the real run then does, and the same warnings;
+# (d) the second run changes nothing.
+for row in plain cursor-link claude-link claude-kiro dangling home-link no-kiro no-claude only-claude no-terminal; do
+  (
+    tools="cursor claude" flags="" yes=--yes XREPO="$SCRATCH/x"
+    case $row in
+      plain | no-kiro | no-claude) tools="cursor claude kiro" ;;
+      home-link) tools=claude ;;
+      only-claude) flags="--only claude" ;;
+      no-terminal) yes="" ;;
+    esac
+    WORK="$SCRATCH/u-$row.work" && mkdir "$WORK" # the rows run side by side
+    # The repo lost a tool's folder (a copier answer) after the machine was installed from it.
+    case $row in no-*) XREPO="$SCRATCH/u-$row.repo" && cp -a "$SCRATCH/x" "$XREPO" ;; esac
+    oldhome "$SCRATCH/u-$row" "$tools"
+    case $row in
+      cursor-link) rm -r "$CURSOR_HOME/skills" && ln -s "$AGENTS_HOME/skills" "$CURSOR_HOME/skills" ;;
+      claude-link) rm -r "$CLAUDE_HOME/skills" && ln -s "$AGENTS_HOME/skills" "$CLAUDE_HOME/skills" ;;
+      # Claude Code's folder is Kiro's, and Kiro is not chosen.
+      claude-kiro) rm -r "$CLAUDE_HOME/skills/mine" && mv "$CLAUDE_HOME"/skills/* "$KIRO_HOME/skills/" && rmdir "$CLAUDE_HOME/skills" && ln -s "$KIRO_HOME/skills" "$CLAUDE_HOME/skills" ;;
+      dangling) rm -r "$CLAUDE_HOME/rules" && ln -s "$SCRATCH/u-$row/nowhere" "$CLAUDE_HOME/rules" ;;
+      # The home of a tool not chosen is a link to the chosen one's: the chosen one is still installed.
+      home-link) rm -r "$CURSOR_HOME" && ln -s "$CLAUDE_HOME" "$CURSOR_HOME" ;;
+      no-kiro) rm -r "$XREPO/kiro" ;;
+      no-claude) rm -r "$XREPO/claude-code" ;;
+    esac
+    # kept: ~/.agents/skills/, the links in each tool's skills folder, and the tools outside the row
+    # (a home that is a link is its target, not its content).
+    kept() {
+      local t h
+      snapshot "$AGENTS_HOME/skills"
+      for t in $TOOLS; do
+        h="$(tool_fact "$t" T_HOME)"
+        if [[ " $tools " == *" $t "* ]]; then
+          find "$h/skills" -maxdepth 1 -type l -exec sh -c 'for l; do printf "%s -> %s\n" "$l" "$(readlink "$l")"; done' _ {} + | sort
+        elif [[ -L $h ]]; then readlink "$h"; else snapshot "$h"; fi
+      done
+    }
+    for t in $tools; do loads "$t" >"$SCRATCH/u-$row.$t"; done
+    [[ -s $SCRATCH/u-$row.claude ]]
+    before="$(kept)" && all="$(snapshot "$SCRATCH/u-$row")"
+    # shellcheck disable=SC2086 # flags and yes are word lists, empty in most rows
+    dry="$(bash "$XREPO/install.sh" --dry-run $flags </dev/null 2>&1)"
+    [[ $(snapshot "$SCRATCH/u-$row") == "$all" ]]
+    # shellcheck disable=SC2086
+    real="$(bash "$XREPO/install.sh" $yes $flags </dev/null 2>&1)"
+    for t in $tools; do [[ -z $(loads "$t" | comm -13 - "$SCRATCH/u-$row.$t") ]]; done # (a)
+    [[ $(kept) == "$before" ]]                                                      # (b)
+    diff <(plan "$dry") <(plan "$real")                                             # (c)
+    [[ $(grep -c '^WARN: an older version of the stack put its skills' <<<"$real") == 1 ]]
+    if grep -q 'skipped the skill' <<<"$real"; then false; fi
+    if [[ $row == home-link ]] && grep -q "^WARN: skipped $CLAUDE_HOME for" <<<"$real"; then false; fi
+    all="$(snapshot "$SCRATCH/u-$row")"
+    # shellcheck disable=SC2086
+    bash "$XREPO/install.sh" $yes $flags </dev/null >/dev/null 2>&1
+    [[ $(snapshot "$SCRATCH/u-$row") == "$all" ]] # (d)
+  ) &
+done
+for pid in $(jobs -p); do wait "$pid"; done
+# [move] The two commands the warning names. The uninstall of the skills takes the old copies file by
+# file and the old links, leaves a file the person changed, Matt's skills and the choice of tools; the
+# install then gives each chosen tool its own copy, and says nothing more about old skills.
+(
+  oldhome "$SCRATCH/x9" "cursor claude kiro"
+  echo mine >>"$AGENTS_HOME/skills/troglodita/SKILL.md"
+  bash "$SCRATCH/x/install.sh" --uninstall --only skills --yes </dev/null >/dev/null 2>&1
+  [[ ! -e $AGENTS_HOME/skills/update-stack && $(tail -1 "$AGENTS_HOME/skills/troglodita/SKILL.md") == mine && -e $AGENTS_HOME/skills/mine/SKILL.md ]]
+  [[ ! -L $CLAUDE_HOME/skills/update-stack && ! -L $CLAUDE_HOME/skills/troglodita && -L $CLAUDE_HOME/skills/setup-matt-pocock-skills && -d $AGENTS_HOME/skills/setup-matt-pocock-skills ]]
+  if grep -qF "$AGENTS_HOME/skills/" "$AGENTS_HOME/$MANIFEST"; then false; fi
+  out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
+  if grep -q '^WARN' <<<"$out"; then false; fi
+  grep -qx "tools cursor claude kiro" "$AGENTS_HOME/$MANIFEST"
+  for t in cursor claude kiro; do cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$(tool_fact "$t" T_SKILLS)/update-stack/SKILL.md"; done
+  # The skill the person changed is theirs: the tools that read it there get no second copy, and are told.
+  cmp -s "$REPO/cursor/skills/troglodita/SKILL.md" "$CLAUDE_HOME/skills/troglodita/SKILL.md"
+  [[ ! -e $CURSOR_HOME/skills/troglodita && ! -e $KIRO_HOME/skills/troglodita ]]
+  grep -q "^==> Kiro CLI loads the skill troglodita from $AGENTS_HOME/skills/troglodita (yours: delete it to get the stack's copy), so no second copy" <<<"$out"
+)
+# The person deleted ~/.agents/skills/ by hand: each link left broken is named, not skipped in silence.
+(
+  oldhome "$SCRATCH/x16" "claude"
+  export PATH="$XPATH"
+  rm -r "${AGENTS_HOME:?}/skills"
+  out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
+  grep -q "^WARN: skipped the skill update-stack of Claude Code: .* remove the link" <<<"$out"
+  grep -q "^WARN: skipped $CLAUDE_HOME/skills/setup-matt-pocock-skills: it is a broken link" <<<"$out"
+)
+# [adopt] Older still, from before the manifest: the first run offers to adopt what is on disk, the old
+# copies and links included, so the uninstall can take them.
+(
+  oldhome "$SCRATCH/x11" "cursor claude"
+  rm "${AGENTS_HOME:?}/${MANIFEST:?}"
+  before="$(snapshot "$AGENTS_HOME/skills")"
+  out="$(bash "$SCRATCH/x/install.sh" --dry-run --tools cursor,claude </dev/null 2>&1)"
+  grep -q "would ask: Adopt these" <<<"$out"
+  bash "$SCRATCH/x/install.sh" --yes --tools cursor,claude </dev/null >/dev/null 2>&1
+  [[ $(snapshot "$AGENTS_HOME/skills") == "$before" && -L $CLAUDE_HOME/skills/update-stack ]]
+  grep -qxF "file $AGENTS_HOME/skills/update-stack/SKILL.md" "$AGENTS_HOME/$MANIFEST" && grep -qxF "link $CLAUDE_HOME/skills/update-stack" "$AGENTS_HOME/$MANIFEST"
+)
+
+# [matt] Matt's skills are present for a tool when a folder that tool loads has them. A set an older
+# version left in ~/.agents/skills/ serves Cursor and Kiro, which read that folder; Claude Code does
+# not, so it gets its own copy.
+(
+  xhome "$SCRATCH/x12"
+  export PATH="$XPATH"
+  mkdir "$AGENTS_HOME/skills/setup-matt-pocock-skills"
+  rm -f "$SCRATCH/npx.log"
+  out="$(bash "$SCRATCH/x/install.sh" --yes --tools cursor </dev/null 2>&1)"
+  [[ ! -e $SCRATCH/npx.log && ! -e $CURSOR_HOME/skills/tdd ]]
+  grep -q "^==> Matt Pocock skills present" <<<"$out"
+  bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null >/dev/null 2>&1
+  [[ -e $CLAUDE_HOME/skills/tdd/SKILL.md && ! -e $CURSOR_HOME/skills/tdd && ! -e $AGENTS_HOME/skills/tdd ]]
+  rm -r "$CLAUDE_HOME/skills/setup-matt-pocock-skills"
+  out="$(bash "$SCRATCH/x/install.sh" --dry-run </dev/null 2>&1)"
+  grep -q "would run (after a yes): HOME=<a temporary folder> npx --yes $SKILLS_CLI add $MATT_SKILLS -g -a claude-code --copy -y, and then copy the skills it fetched into: $CLAUDE_HOME/skills (" <<<"$out"
+  # A skill of the person's with the name of one of Matt's stays theirs when the set comes again.
+  echo mine >"$CLAUDE_HOME/skills/tdd/SKILL.md"
+  bash "$SCRATCH/x/install.sh" --yes </dev/null >/dev/null 2>&1
+  [[ $(cat "$CLAUDE_HOME/skills/tdd/SKILL.md") == mine && $(ls -A "$CLAUDE_HOME/skills/tdd") == SKILL.md && -e $CLAUDE_HOME/skills/setup-matt-pocock-skills/SKILL.md ]]
+  rm -r "$CLAUDE_HOME/skills/setup-matt-pocock-skills"
+  # A copy cut short (a cp that leaves half of tdd and fails, once) leaves no skill that a later run
+  # would take for a whole one: the next run fetches and copies again.
+  rm -r "$CLAUDE_HOME/skills/tdd" && mkdir "$SCRATCH/x12/bin"
+  printf '#!/bin/sh\nfor a; do last=$a; done\ncase "$*" in *tdd*) [ -e "%s/x12/cut" ] || { : >"%s/x12/cut"; mkdir -p "$last"; exit 1; } ;; esac\nexec %s "$@"\n' "$SCRATCH" "$SCRATCH" "$(command -v cp)" >"$SCRATCH/x12/bin/cp"
+  chmod +x "$SCRATCH/x12/bin/cp"
+  if PATH="$SCRATCH/x12/bin:$PATH" bash "$SCRATCH/x/install.sh" --yes </dev/null >/dev/null 2>&1; then false; fi
+  [[ -e $SCRATCH/x12/cut && ! -e $CLAUDE_HOME/skills/tdd && ! -e $CLAUDE_HOME/skills/setup-matt-pocock-skills ]]
+  bash "$SCRATCH/x/install.sh" --yes </dev/null >/dev/null 2>&1
+  [[ $(cat "$CLAUDE_HOME/skills/tdd/SKILL.md") == tdd && -e $CLAUDE_HOME/skills/setup-matt-pocock-skills/SKILL.md && -z $(find "$CLAUDE_HOME/skills" -name '.stack-tmp-*') ]]
+)
+
+# [repo] A repo born without a tool's folder does not make the machine forget that tool: the run is
+# limited to what the repo has, and the choice stays.
+(
+  xhome "$SCRATCH/x13"
+  export PATH="$XPATH"
+  bash "$SCRATCH/x/install.sh" --yes --tools claude,kiro </dev/null >/dev/null 2>&1
+  mkdir "$SCRATCH/z" && cp -a "$SCRATCH/x/install.sh" "$SCRATCH/x/cursor" "$SCRATCH/x/claude-code" "$SCRATCH/z/"
+  kiro1="$(snapshot "$KIRO_HOME")"
+  out="$(bash "$SCRATCH/z/install.sh" --yes --switch-repo </dev/null 2>&1)"
+  grep -q "^WARN: this repo has no kiro/" <<<"$out"
+  grep -qx "tools claude kiro" "$AGENTS_HOME/$MANIFEST"
+  [[ $(snapshot "$KIRO_HOME") == "$kiro1" ]]
+  # Nor does an uninstall from it: Kiro's files are still there, so Kiro is still chosen.
+  bash "$SCRATCH/z/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
+  grep -qx "tools kiro" "$AGENTS_HOME/$MANIFEST"
+  [[ $(snapshot "$KIRO_HOME") == "$kiro1" && ! -e $CLAUDE_HOME/agents ]]
+)
+rm -r "${SCRATCH:?}/z"
+
+# [last] On a machine not updated yet, the old copies in ~/.agents/skills/ are of no single tool: they
+# stay while a tool is left, and go with the last one, or with a full uninstall.
+(
+  oldhome "$SCRATCH/x14" "cursor claude"
+  bash "$SCRATCH/x/install.sh" --uninstall --yes --only claude </dev/null >/dev/null 2>&1
+  [[ -e $AGENTS_HOME/skills/update-stack/SKILL.md && ! -e $CLAUDE_HOME/skills/update-stack && -L $CLAUDE_HOME/skills/setup-matt-pocock-skills ]]
+  grep -qx "tools cursor" "$AGENTS_HOME/$MANIFEST"
+  bash "$SCRATCH/x/install.sh" --uninstall --yes --only cursor </dev/null >/dev/null 2>&1
+  [[ ! -e $AGENTS_HOME/skills/update-stack && ! -e $AGENTS_HOME/skills/troglodita && -e $AGENTS_HOME/skills/mine/SKILL.md ]]
+  [[ $(cat "$AGENTS_HOME/$MANIFEST") == "link $CLAUDE_HOME/skills/setup-matt-pocock-skills" ]]
+  # A link that outlived the uninstall does not make its tool chosen again.
+  if out="$(bash "$SCRATCH/x/install.sh" --dry-run </dev/null 2>&1)"; then false; fi
+  grep -q "no tool chosen for this machine yet" <<<"$out"
+)
+(
+  oldhome "$SCRATCH/x15" "cursor claude kiro"
+  bash "$SCRATCH/x/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
+  [[ ! -e $AGENTS_HOME/skills/update-stack && ! -e $CLAUDE_HOME/skills/update-stack && -e $AGENTS_HOME/skills/mine/SKILL.md ]]
+)
+
+# [fourth] A fourth tool, added as the README says (Add a tool): its folder, its name in TOOLS and its block.
+# It installs and uninstalls like the others, --help lists it, and a machine that did not choose it
+# gets nothing of it beyond the one line that names it.
+[[ $(tail -n 1 "$REPO/install.sh") == 'if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi' ]]
+cp -a "$SCRATCH/x" "$SCRATCH/y" && mkdir "$SCRATCH/y/fake" && echo own >"$SCRATCH/y/fake/own.md"
+{
+  sed '$d' "$REPO/install.sh"
+  cat <<'EOF'
+TOOLS+=" fake"
+fake_tool() {
+  T_HOME=${FAKE_HOME:-$HOME/.fake} T_DIR=fake T_NAME="Fake CLI" T_BIN=fake-cli
+  T_URL=https://example.invalid/install T_DOC=https://example.invalid/docs
+  T_SKILLS=$T_HOME/skills T_SHARED=""
+}
+fake_rule() { copy_file "$1" "$T_HOME/rules/$2.md"; }
+fake_files() { if want rules; then copy_file "$(stack_root)/fake/own.md" "$T_HOME/own.md"; fi; }
+EOF
+  tail -n 1 "$REPO/install.sh"
+} >"$SCRATCH/y/install.sh"
+(
+  xhome "$SCRATCH/x4"
+  export FAKE_HOME="$SCRATCH/x4/fake" PATH="$XPATH"
+  [[ $(bash "$SCRATCH/y/install.sh" --help) == *"comma-separated: ${TOOLS// /, }, fake."* ]]
+  before="$(snapshot "$SCRATCH/x4")"
+  bash "$SCRATCH/y/install.sh" --yes --personal-rules --tools fake </dev/null >/dev/null 2>&1
+  cmp -s "$SCRATCH/y/fake/own.md" "$FAKE_HOME/own.md" && cmp -s "$REPO/cursor/rules/pt-br.mdc" "$FAKE_HOME/rules/pt-br.md"
+  cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$FAKE_HOME/skills/update-stack/SKILL.md"
+  [[ -e $FAKE_HOME/rules/ponytail.md && ! -e $FAKE_HOME/rules/workflow-preferences.md ]]
+  grep -qx "tools fake" "$AGENTS_HOME/$MANIFEST"
+  bash "$SCRATCH/y/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
+  [[ ! -s $AGENTS_HOME/$MANIFEST ]] && rm "${AGENTS_HOME:?}/${MANIFEST:?}" && rm -r "$FAKE_HOME/skills/setup-matt-pocock-skills" "$FAKE_HOME/skills/tdd" && rmdir "$FAKE_HOME/skills" "$FAKE_HOME"
+  [[ $(snapshot "$SCRATCH/x4") == "$before" ]]
+  out="$(bash "$SCRATCH/y/install.sh" --yes --tools claude </dev/null 2>&1)"
+  grep -q "^==> tools of this machine: claude (left alone: $(rest_of claude), fake; " <<<"$out"
+  [[ ! -e $FAKE_HOME && $(grep -ci fake <<<"$out") == 1 ]]
+)
+rm -r "${SCRATCH:?}"/x "${SCRATCH:?}"/x[1-9]* "${SCRATCH:?}/y" "${SCRATCH:?}/xbin"
 
 echo "check.sh: OK"

@@ -6,7 +6,7 @@ O ai-stack é duas coisas: um instalador da minha stack de IA para programar e a
 
 Premissa deste repo e de todo repo que nasce dele: muita gente usa estes repos para aprender e estudar, então cada decisão e convenção diz por que existe, com a fonte quando houver, e cada repo explica a própria estrutura. O raciocínio longo fica nos [ADRs](docs/adr/). Por que existe cada pasta e arquivo da raiz deste repo: [Repo layout](README.md#repo-layout), no README.
 
-O `./install.sh` põe rules, subagentes, skills e um hook do RTK (Rust Token Killer) em `~/.cursor/`, `~/.claude/` e, com Kiro, `~/.kiro/` (as skills em `~/.agents/skills/`), e instala as CLIs dos agentes que faltam: Cursor CLI, Claude Code e, com `--kiro`, Kiro CLI (sem a flag, o Kiro só é configurado se o `kiro-cli` já estiver no PATH).
+O `./install.sh` põe rules, subagentes, skills e um hook do RTK (Rust Token Killer) na pasta de cada ferramenta que você escolher (`~/.cursor/`, `~/.claude/`, `~/.kiro/`), e instala a CLI da ferramenta escolhida que faltar: Cursor CLI, Claude Code e Kiro CLI. As três são opcionais, e a que você não escolheu fica exatamente como está ([Escolha as ferramentas](#escolha-as-ferramentas)).
 
 As rules pessoais (`abbreviaturas`, `pt-br`, `horarios`, `shell-zsh`, `sudo-pkexec`, `model-budget`; a lista é `PERSONAL_RULES` no `install.sh`) são hábitos meus e só entram com `--personal-rules` ou com um sim à pergunta do install.
 
@@ -17,8 +17,27 @@ As rules pessoais (`abbreviaturas`, `pt-br`, `horarios`, `shell-zsh`, `sudo-pkex
 ```bash
 git clone https://github.com/brunoAge/ai-stack.git && cd ai-stack
 ./install.sh --dry-run     # o plano; não grava nem baixa nada
-./install.sh               # pergunta antes de cada sobrescrita, de cada instalador remoto e das rules pessoais
+./install.sh               # pergunta quais ferramentas e, depois, antes de cada sobrescrita, de cada instalador remoto e das rules pessoais
 ```
+
+### Escolha as ferramentas
+
+Cursor CLI, Claude Code e Kiro CLI são opcionais, e nenhuma é o padrão. A máquina diz quais usa, e a stack configura só essas: a ferramenta que ficou de fora não recebe arquivo, hook, permissão, steering, instalador de CLI nem pergunta. A escolha é da máquina, não do repo, porque um repo de time serve gente que usa ferramentas diferentes ([decisão](docs/adr/0003-tools-chosen-per-machine.md)).
+
+```bash
+./install.sh --tools claude           # diz as ferramentas (sem terminal, como no shell de um agente, é o único jeito)
+./install.sh                          # as próximas rodadas, o --yes e o /update-stack seguem as lembradas
+./install.sh --tools kiro             # acrescenta uma depois
+./install.sh --uninstall --only kiro  # tira uma: sai o que o install anotou dela, e a escolha junto
+```
+
+- O manifesto lembra a escolha na linha `tools <nomes>`. CLI no `PATH` aparece na pergunta como dica e nunca escolhe. Sem terminal, sem `--tools` e sem escolha lembrada, o script para com erro antes de gravar qualquer coisa.
+- Máquina instalada por versão antiga não responde nada: valem as ferramentas de que o manifesto tem arquivos. Se o Kiro só foi configurado ali porque o `kiro-cli` estava no `PATH`, `./install.sh --uninstall --only kiro` o tira.
+- As skills vão para a pasta de cada ferramenta escolhida (`~/.cursor/skills/`, `~/.claude/skills/`, `~/.kiro/skills/`), uma cópia em cada; as do Matt vão do mesmo jeito.
+- Versões antigas punham as skills em `~/.agents/skills/`, que o Cursor e o Kiro leem sozinhos. O install deixa essas cópias como estão, e avisa que não são mais atualizadas. Para mudá-las de lugar: `./install.sh --uninstall --only skills` (antes, com `--dry-run`) e depois `./install.sh`.
+- Pasta de uma ferramenta que é link para dentro de outra ferramenta, de `~/.agents` ou de uma pasta que não existe é pulada, com um aviso.
+- Um limite: o Cursor lê `~/.claude/` sozinho. Um Cursor seu, que você não escolheu, pode rodar os hooks e carregar as skills e os subagentes que o Claude Code recebeu. Os hooks se desligam em Settings, Agents, Third-Party Imports; a CLI do Cursor não tem essa opção ([fontes](docs/adr/0003-tools-chosen-per-machine.md#consequences)).
+- Como acrescentar uma ferramenta nova: [Add a tool](README.md#add-a-tool), no README em inglês.
 
 **Um repo por máquina.** O `install.sh` daqui é para a máquina que segue o ai-stack direto. Se o seu time ou a sua empresa tem um repo nascido dele, rode o `install.sh` de lá: ele instala esta stack mais as peças dos repos do meio, e instalar daqui trocaria os arquivos do time pelos genéricos. A primeira instalação daqui avisa. Depois dela, o manifesto sabe que repo a máquina segue, e o install de outro repo lista o que trocaria e pergunta; o `--yes` para ali, porque é o modo do agente, e o repo pode ser engano dele. Para mudar a máquina de repo de propósito, `--switch-repo`; vale também para o mesmo repo num caminho novo, porque o manifesto conhece o repo pelo caminho.
 
@@ -26,19 +45,19 @@ Precisa de `bash`, `curl`, `jq` e Node.js (`npx`) para as [skills do Matt Pocock
 
 ## Rodado por agente
 
-O shell do agente não tem terminal no stdin, então toda pergunta recebe não, e o script avisa. Rode `./install.sh --dry-run`, mostre a saída ao usuário e só com o ok dele rode `./install.sh --yes`. O `--yes` deixa as rules pessoais de fora: pergunte ao usuário e só ponha `--personal-rules` depois do sim. O `--yes` nunca troca o `~/.claude/CLAUDE.md`; só acrescenta a linha `@RTK.md`.
+O shell do agente não tem terminal no stdin, então toda pergunta recebe não, e o script avisa. Em máquina sem ferramenta escolhida, o script para e avisa: pergunte ao usuário quais ele usa e passe `--tools`; nunca escolha por ele. Rode `./install.sh --dry-run`, mostre a saída ao usuário e só com o ok dele rode `./install.sh --yes`. O `--yes` deixa as rules pessoais de fora: pergunte ao usuário e só ponha `--personal-rules` depois do sim. O `--yes` nunca troca o `~/.claude/CLAUDE.md`; só acrescenta a linha `@RTK.md`.
 
 ## O que muda no seu HOME
 
 | Caminho | Mudança |
 |---|---|
-| `~/.local/bin/` | As CLIs que faltam (`agent`, `claude`, `kiro-cli`, `rtk`), pelos instaladores oficiais, cada um depois de um sim |
+| `~/.local/bin/` | As CLIs que faltam das ferramentas escolhidas e o RTK (`agent`, `claude`, `kiro-cli`, `rtk`), pelos instaladores oficiais, cada um depois de um sim |
 | `~/.cursor/rules/`, `~/.cursor/hooks.json` | `workflow-preferences.mdc`, `ponytail.mdc`, as pessoais se escolhidas; uma entrada `rtk hook cursor` no `hooks.json`, o resto fica |
 | `~/.claude/rules/`, `~/.claude/agents/`, `~/.claude/hooks/` | `workflow-preferences.md`, `rm-temp.md`, `ponytail.md`, as pessoais se escolhidas; os cinco subagentes; os hooks `rm-fora-do-temp.py` (a guarda do `rm`) e `away_mode.py` (o modo ausente, que só age depois de `/away-mode on`) |
 | `~/.claude/CLAUDE.md`, `RTK.md`, `settings.json` | O `CLAUDE.md` só é criado ou ganha a linha `@RTK.md`; no `settings.json`, uma entrada `rtk hook claude`, uma da guarda do `rm` e duas do modo ausente (`PreToolUse` e `PermissionRequest`; todas com `python3` no `PATH`) e, só se pedidas (`--claude-permissions` ou sim à pergunta), as regras de `claude-code/permissions.json` (libera leitura, pergunta antes do `git push`, nas duas formas, e barra `--output` e `--pre`); o resto fica |
-| `~/.agents/skills/`, `~/.claude/skills/` | `update-stack/`, `troglodita/`, as skills dos repos de docs (`new-docs-repo/`, `update-docs-repo/`, `release-template/`) e as do Matt; um link por skill em `~/.claude/skills/`, sem trocar o que já existe; e `sessoes/` e `away-mode/`, só do Claude Code, copiadas direto em `~/.claude/skills/` |
-| `~/.kiro/` (só com Kiro) | `agents/`, `hooks/rtk.json`, `settings/permissions.yaml`, `steering/*.md` |
-| `~/.agents/.ai-stack-manifest` | O manifesto: uma linha por mudança que o install fez (arquivo, hook, linha `@RTK.md`, link), para o uninstall desfazer só essas. Nada o apaga: o uninstall completo o deixa vazio, e depois de `--only` ele segue com o resto |
+| `~/.cursor/skills/`, `~/.claude/skills/`, `~/.kiro/skills/` | Na pasta de cada ferramenta escolhida, uma cópia de `update-stack/`, `troglodita/` e das skills dos repos de docs (`new-docs-repo/`, `update-docs-repo/`, `release-template/`), e as do Matt; em `~/.claude/skills/`, também `sessoes/` e `away-mode/`, só do Claude Code. Em `~/.agents/skills/` nada novo entra, e o que uma versão antiga da stack pôs lá fica até você mudar de lugar |
+| `~/.kiro/` | `agents/`, `hooks/rtk.json`, `settings/permissions.yaml`, `steering/*.md` |
+| `~/.agents/.ai-stack-manifest` | O manifesto: uma linha por mudança que o install fez (arquivo, hook, linha `@RTK.md`, link), para o uninstall desfazer só essas, e a linha `tools`, com as ferramentas escolhidas. Nada o apaga: o uninstall completo o deixa vazio, e depois de `--only` ele segue com o resto |
 | `<arquivo>.bak` | O seu original, guardado na primeira sobrescrita; cópia antiga que a própria stack gravou (no manifesto e no histórico git do repo) não vira `.bak` |
 
 Arquivo que falta é criado, igual fica, diferente mostra o diff e só é sobrescrito depois do sim. Symlink é pulado com aviso.
@@ -50,7 +69,7 @@ Arquivo que falta é criado, igual fica, diferente mostra o diff e só é sobres
 ./install.sh --uninstall             # o plano de novo e uma pergunta
 ```
 
-Sai só o que o install anotou no manifesto: o que já estava lá antes (um `RTK.md`, hook e `@RTK.md` do `rtk init -g`, por exemplo) fica. Do que está no manifesto, sai o arquivo igual ao do repo ou a uma versão antiga dele no histórico git (volta o `.bak`, se for o seu original); arquivo que você mudou e symlink ficam. O manifesto fica no fim, vazio depois do uninstall completo, então um segundo `--uninstall` não tira nada que já estava lá. Sem manifesto (install de versão antiga, sem install novo depois), o `--uninstall` não muda nada; o `--legacy-uninstall` vai só pela comparação de conteúdo, e o plano avisa que um arquivo seu igual ao do repo também sai.
+`--uninstall --only <ferramenta>` tira uma ferramenta só e a esquece; o uninstall completo esquece todas. Sai só o que o install anotou no manifesto: o que já estava lá antes (um `RTK.md`, hook e `@RTK.md` do `rtk init -g`, por exemplo) fica. Do que está no manifesto, sai o arquivo igual ao do repo ou a uma versão antiga dele no histórico git (volta o `.bak`, se for o seu original); arquivo que você mudou e symlink ficam. O manifesto fica no fim, vazio depois do uninstall completo, então um segundo `--uninstall` não tira nada que já estava lá. Sem manifesto (install de versão antiga, sem install novo depois), o `--uninstall` não muda nada; o `--legacy-uninstall` vai só pela comparação de conteúdo, e o plano avisa que um arquivo seu igual ao do repo também sai.
 
 Upgrade de versão sem manifesto: o primeiro install lista os arquivos e links da stack já iguais ao repo (ou a uma versão antiga dele) e pergunta uma vez se os adota, para o uninstall poder tirá-los; responda não se algum já era seu antes da stack. Sem terminal, não; com `--yes`, sim. `CLAUDE.md`, `RTK.md`, o `rtk.md` e o `hooks/rtk.json` do Kiro e as entradas de hook nunca são adotados (o `rtk init -g` também os grava): esses, tire à mão. Do `CLAUDE.md` sai só a linha `@RTK.md`; dos hooks, só a entrada do RTK. Ficam as CLIs, o RTK e as skills do Matt. Rode de um checkout git: sem `.git`, arquivo de versão antiga fica.
 

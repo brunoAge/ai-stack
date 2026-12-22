@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installs the personal Cursor CLI and Claude Code stack, plus Kiro CLI when `kiro-cli` is
-# present or `--kiro` is passed. Runs from ai-stack (tool folders at its root) or from any repo
+# Installs the personal AI coding stack for the tools this machine chose, of Cursor CLI, Claude Code
+# and Kiro CLI: the first run asks which (or takes --tools), the manifest remembers, and a tool that
+# was not chosen is left alone. Runs from ai-stack (tool folders at its root) or from any repo
 # born from it (tool folders under bootstrap/). Safe to re-run: it skips what is already in place and asks
 # before overwriting a file that differs and before each remote installer. `--dry-run` shows the plan, `--uninstall` undoes it.
 # `./install.sh --help` lists the options.
@@ -11,7 +12,13 @@ CURSOR_HOME="${CURSOR_HOME:-$HOME/.cursor}"
 AGENTS_HOME="${AGENTS_HOME:-$HOME/.agents}"
 CLAUDE_HOME="${CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
 KIRO_HOME="${KIRO_HOME:-$HOME/.kiro}"
-WITH_KIRO="${WITH_KIRO:-0}" # test-only env (check.sh); users pass --kiro
+CHOSEN="" # the tools this machine gets, in the order of TOOLS; choose_tools fills it
+ASKED="" # the tools named on the command line (--tools, --kiro, a tool in --only)
+REMEMBER="" # the tools the manifest keeps: CHOSEN plus a chosen tool this repo has no folder for (choose_tools)
+LEFT="" # an uninstall: the tools still chosen once it is done (uninstall)
+OTHERS="" # the real path of every folder that is not the tool at work's (other_homes)
+WARNED="" # the folders and skills a warning was already printed for (foreign, skill_link)
+TOOL="" # the tool a step is working on, with its facts in the T_ variables (for_tools)
 DRY_RUN="${DRY_RUN:-0}"
 ASSUME_YES="${ASSUME_YES:-0}"
 PERSONAL="${PERSONAL:-}" # 1 installs the personal rules, 0 skips them, empty asks; test-only env, users pass --personal-rules
@@ -21,6 +28,7 @@ SWITCH_REPO=0 # --switch-repo: this machine moves to this repo, answered apart f
 LEGACY=0 # --legacy-uninstall: an uninstall without a manifest goes by content alone
 ONLY_TOOLS=""
 ONLY_PIECES=""
+TOOLS_FLAG="" # the tools --tools and --kiro named, for the message of an uninstall that got them
 COUNT=0
 ASKED_DRY_RUN=0 # the user's --dry-run, apart from the dry-run plan a real uninstall prints first
 WORK="${WORK:-}" # temp dir of this run; main creates it and removes it on exit; test-only env (check.sh, which sources the functions)
@@ -28,8 +36,8 @@ FAILED="" # remote steps that failed; the run goes on and exits non-zero at the 
 export PATH="$HOME/.local/bin:$PATH"
 # The install manifest, in AGENTS_HOME: one line "<kind> <path>" (kind: file, hook, line, link,
 # allow, ask, deny; made for a hook config the stack created) per change the install made, so the
-# uninstall undoes only those and keeps what was there before. Two more kinds undo nothing: from
-# (record_source) and at (record_commit).
+# uninstall undoes only those and keeps what was there before. Three more kinds undo nothing: from
+# (record_source), at (record_commit) and tools (write_tools).
 # It is never removed: emptied by a full uninstall, it still tells a later run that nothing is left.
 MANIFEST=.ai-stack-manifest
 COPIER_PIN=9.19.1 # copier makes and updates the docs repos; pinned so every machine merges updates the same way (docs/adr/0001)
@@ -60,7 +68,6 @@ ORG_LAYER=org-layer.txt
 ORG_RULES="" # the rules the Org layer file lists (only cursor/rules/<name>.mdc: the other tools get their rules from there), filled by load_org_layer
 # Rules in cursor/rules/ that only Cursor loads: Claude Code and Kiro have their own workflow-preferences.
 CURSOR_ONLY="workflow-preferences model-budget"
-TOOLS="cursor claude kiro"
 PIECES="cli rtk skills rules"
 RTK_HOOK_PRESENT='.hooks.preToolUse[]? | select(.command == "rtk hook cursor")'
 RTK_HOOK_MERGE='.version //= 1 | .hooks.preToolUse = ((.hooks.preToolUse // []) + [{"command": "rtk hook cursor", "matcher": "Shell"}])'
@@ -84,28 +91,36 @@ log() { printf '==> %s\n' "$*"; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-# stack_root: the folder with cursor/, claude-code/ and kiro/, by folder convention: the root in
-# ai-stack, bootstrap/ in a repo born from it.
+# stack_root: the folder with the tool folders (cursor/, claude-code/, kiro/), by folder convention:
+# the root in ai-stack, bootstrap/ in a repo born from it.
 stack_root() {
   if [[ ! -d $REPO/cursor && -d $REPO/bootstrap/cursor ]]; then printf '%s\n' "$REPO/bootstrap"; else printf '%s\n' "$REPO"; fi
 }
 
 usage() {
-  cat <<'EOF'
+  sed "s/@TOOLS@/${TOOLS// /, }/" <<'EOF'
 Usage: ./install.sh [options]
 
   -n, --dry-run      Show what would change; write nothing, download nothing.
-  --only LIST        Only these parts, comma-separated. Tools: cursor, claude, kiro.
+  --tools LIST       The tools this machine uses, comma-separated: @TOOLS@.
+                     Only those are configured; a tool left out gets no file, hook, CLI or
+                     question. The manifest remembers the choice, so later runs need no
+                     flag; naming a tool later adds it. Without it the first install asks
+                     at a terminal, and stops when there is none: a CLI on the PATH is
+                     never taken as a choice. Agents: ask the user which tools they use.
+                     To drop a tool: --uninstall --only TOOL.
+  --only LIST        Only these parts, comma-separated. Tools: @TOOLS@.
                      Pieces: cli (the agent CLIs and copier), rtk (RTK, its hooks, RTK.md,
                      the @RTK.md line in CLAUDE.md, Kiro's rtk.md),
-                     skills (Matt Pocock's skills, update-stack, troglodita, Claude links,
-                     Claude Code's sessoes and away-mode),
+                     skills (Matt Pocock's skills, update-stack, troglodita and the docs
+                     repo skills in each tool's skills folder, Claude Code's sessoes and
+                     away-mode),
                      rules (rules, steering, agents, Ponytail, Kiro permissions,
                      Claude Code's rm guard and away mode hooks).
-                     A tool alone gets all pieces; a piece alone goes to all tools;
-                     both: only that piece for those tools. kiro implies --kiro.
-  --kiro             Also install and configure Kiro CLI (configured anyway if
-                     kiro-cli is on the PATH).
+                     A tool alone gets all pieces; a piece alone goes to the chosen tools;
+                     both: only that piece for those tools. A tool named here that
+                     the machine had not chosen is chosen from then on, like --tools.
+  --kiro             The same as --tools kiro (kept for older commands).
   --personal-rules   Also install the owner's personal rules (abbreviaturas, pt-br,
                      horarios, shell-zsh, sudo-pkexec, model-budget) without asking.
   --claude-permissions
@@ -128,6 +143,8 @@ Usage: ./install.sh [options]
                      that still match the repo or an older committed version of it, the
                      RTK hook entries, the @RTK.md line, skill links) and restore .bak
                      files; what was there before stays. Combines with --dry-run, --yes, --only.
+                     A tool whose whole part is undone (--only TOOL, or no --only) is no
+                     longer a tool of this machine.
                      The manifest stays (emptied by a full uninstall, still listing the
                      rest after --only). Without one it changes nothing.
   --legacy-uninstall For an install by an older version (no manifest): --uninstall going by
@@ -144,10 +161,22 @@ manifest notes which repo the files came from, and an install from another repo 
 it would replace and asks first (--yes does not answer it; --switch-repo does). A machine takes the
 stack from one repo, the closest to its team: that one carries the pieces of the ones above it.
 
-Env: CURSOR_HOME, CLAUDE_HOME (default $CLAUDE_CONFIG_DIR, else ~/.claude), KIRO_HOME,
-AGENTS_HOME point at other folders; ASSUME_YES=1 is --yes, DRY_RUN=1 is --dry-run.
+Env: CURSOR_HOME, CLAUDE_HOME (default $CLAUDE_CONFIG_DIR, else ~/.claude), KIRO_HOME point at
+other folders, and AGENTS_HOME (default ~/.agents) at the manifest's; ASSUME_YES=1 is --yes,
+DRY_RUN=1 is --dry-run.
 A remote installer that fails is reported and the run goes on; the exit code is then 1.
 EOF
+}
+
+# set_tools list: --tools. The names are checked here, so a typo stops the run before anything else.
+set_tools() {
+  local part
+  [[ -n $1 ]] || die "--tools needs a list, e.g. --tools claude or --tools cursor,kiro (tools: $TOOLS)"
+  for part in ${1//,/ }; do
+    [[ " $TOOLS " == *" $part "* ]] || die "unknown tool '$part' in --tools (tools: $TOOLS)"
+    ASKED+=" $part"
+    TOOLS_FLAG+="${TOOLS_FLAG:+,}$part"
+  done
 }
 
 set_only() {
@@ -156,7 +185,7 @@ set_only() {
   for part in ${1//,/ }; do
     if [[ " $TOOLS " == *" $part "* ]]; then
       ONLY_TOOLS+=" $part"
-      if [[ $part == kiro ]]; then WITH_KIRO=1; fi
+      ASKED+=" $part"
     elif [[ " $PIECES " == *" $part "* ]]; then
       ONLY_PIECES+=" $part"
     else
@@ -170,7 +199,9 @@ parse_args() {
     case $1 in
       --dry-run | -n) DRY_RUN=1 ;;
       --yes | -y) ASSUME_YES=1 ;;
-      --kiro) WITH_KIRO=1 ;;
+      --tools) set_tools "${2:-}"; shift ;;
+      --tools=*) set_tools "${1#--tools=}" ;;
+      --kiro) set_tools kiro ;;
       --personal-rules) PERSONAL=1 ;;
       --claude-permissions) CLAUDE_PERMS=1 ;;
       --switch-repo) SWITCH_REPO=1 ;;
@@ -183,15 +214,20 @@ parse_args() {
     esac
     shift
   done
+  # Without this the uninstall would take the flag for nothing and undo every tool.
+  if [[ $MODE == uninstall && -n $TOOLS_FLAG ]]; then
+    die "--tools and --kiro say which tools to install; nothing changed. To uninstall only some tools: --uninstall --only $TOOLS_FLAG"
+  fi
 }
 
-# want part...: true when every named part (tool or piece) is selected. Kiro also needs --kiro or kiro-cli.
+# want part...: true when every named part (tool or piece) is selected. A tool also has to be one
+# this machine chose (choose_tools).
 want() {
   local part
   for part; do
     if [[ " $TOOLS " == *" $part "* ]]; then
       [[ -z $ONLY_TOOLS || " $ONLY_TOOLS " == *" $part "* ]] || return 1
-      [[ $part != kiro || $WITH_KIRO == 1 ]] || return 1
+      [[ " $CHOSEN " == *" $part "* ]] || return 1
     else
       [[ -z $ONLY_PIECES || " $ONLY_PIECES " == *" $part "* ]] || return 1
     fi
@@ -319,10 +355,7 @@ rtk_hook_ok() {
 }
 
 # check_json: before any step installs anything, stops the run on a hook config that is not a JSON object.
-check_json() {
-  if want rtk cursor && [[ -e $CURSOR_HOME/hooks.json ]]; then json_object "$CURSOR_HOME/hooks.json"; fi
-  if want claude && { want rtk || want rules; } && [[ -e $CLAUDE_HOME/settings.json ]]; then json_object "$CLAUDE_HOME/settings.json"; fi
-}
+check_json() { for_tools tool_do settings check; }
 
 # json_object file: stops the run, before any temp file or write, when file is not a JSON object.
 json_object() {
@@ -333,9 +366,9 @@ json_object() {
 # prune_dirs dir: removes dir and its parents while empty, stopping below the tool home.
 prune_dirs() {
   local dir=$1 home stop=""
-  for home in "$CURSOR_HOME" "$CLAUDE_HOME" "$KIRO_HOME" "$AGENTS_HOME"; do
+  while IFS= read -r home; do
     if [[ $dir == "$home" || $dir == "$home"/* ]]; then stop=$home; fi
-  done
+  done < <(tool_homes && printf '%s\n' "$AGENTS_HOME")
   [[ -n $stop ]] || return 0
   while [[ $dir != "$stop" ]] && rmdir "$dir" 2>/dev/null; do dir="$(dirname "$dir")"; done
 }
@@ -398,16 +431,12 @@ source_of() {
 
 # record_commit: notes in the manifest the commit this install came from, as its one line
 # "at <repo><TAB><commit>", so aviso_sessao.py can say that the repo has stack changes this machine lacks.
-# Not with --only naming pieces, or leaving out a tool this machine has (the others may be behind), nor with
+# Not with --only naming pieces, or leaving out a tool this machine chose (the others may be behind), nor with
 # no terminal and no --yes (every file that differs was kept): the line stays as it was, and the notice with it.
 record_commit() {
-  local m="$AGENTS_HOME/$MANIFEST" sha
+  local m="$AGENTS_HOME/$MANIFEST" sha t
   [[ $DRY_RUN != 1 && -z $ONLY_PIECES && ($ASSUME_YES == 1 || -t 0) && -e $m ]] || return 0
-  if [[ -n $ONLY_TOOLS ]]; then
-    want cursor || ! grep -qF "from $CURSOR_HOME/" "$m" || return 0
-    want claude || ! grep -qF "from $CLAUDE_HOME/" "$m" || return 0
-    want kiro || ! grep -qF "from $KIRO_HOME/" "$m" || return 0
-  fi
+  for t in $CHOSEN; do want "$t" || return 0; done
   sha="$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null)" || return 0
   awk '!/^at /' "$m" >"$m.new"
   printf 'at %s\t%s\n' "$REPO" "$sha" >>"$m.new"
@@ -419,8 +448,8 @@ record_commit() {
 ours() {
   local m="$AGENTS_HOME/$MANIFEST"
   [[ -e $m ]] || return 0
-  # Not a pipe: grep -q stops at the first match, and with pipefail cut's SIGPIPE would fail the test.
-  grep -qxF "$1" < <(cut -d' ' -f2- "$m")
+  # One process, not cut into grep -q: grep stops at the first match, and cut's SIGPIPE fails a pipe (pipefail) and trips an ERR trap.
+  P="$1" awk 'substr($0, index($0, " ") + 1) == ENVIRON["P"] { f = 1; exit } END { exit !f }' "$m"
 }
 
 # forget path: a real uninstall drops path from the manifest once it is done with it. The emptied
@@ -433,15 +462,10 @@ forget() {
   mv "$m.new" "$m"
 }
 
-# render origin dst: prints the repo file origin as the stack installs it at dst (Kiro steering
-# gets its frontmatter swapped, and rtk.md its hook line).
+# render origin dst: prints the repo file origin as the stack installs it at dst: as it is, unless the
+# tool at work has its own format (<name>_render: Kiro steering).
 render() {
-  case $2 in
-    "$KIRO_HOME"/steering/rtk.md)
-      sed 's/by the Claude Code hook\./by the Kiro `PreToolUse` hook in `hooks\/rtk.json` (it reuses `rtk hook claude`, whose input and output Kiro accepts)./' "$1" | kiro_steering /dev/stdin ;;
-    "$KIRO_HOME"/steering/*) kiro_steering "$1" ;;
-    *) cat "$1" ;;
-  esac
+  if declare -F "${TOOL}_render" >/dev/null; then "${TOOL}_render" "$1" "$2"; else cat "$1"; fi
 }
 
 # past_version file origin dst: true when file holds a committed version of the repo file origin,
@@ -485,6 +509,7 @@ remove_file() {
 # happens, so a run killed in between leaves no stack file the manifest misses.
 copy_file() {
   local src=$1 dst=$2 origin=${3:-$1} lost="" old=""
+  if foreign "$dst"; then return 0; fi
   if [[ $MODE == adopt ]]; then adoptable "$src" "$dst" "$origin"; return 0; fi
   if [[ $MODE == switch ]]; then switch_candidate "$src" "$dst"; return 0; fi
   if linked "$dst"; then return 0; fi
@@ -605,7 +630,7 @@ install_rtk() {
 # uninstall's mv would replace the link); this prints the command to run on the file it points to.
 hook_hint() {
   local target
-  target="$(readlink -f "$1")"
+  target="$(readlink -f "$1" 2>/dev/null || readlink "$1")" # -f fails when a folder on the way is missing
   warn "$2 the ${4:-RTK hook} yourself: jq '$3' '$target' >'$target.new' && mv '$target.new' '$target'"
 }
 
@@ -784,143 +809,192 @@ away_mode() {
   fi
 }
 
+# matt_missing: adds the current tool to MATT when no folder it loads skills from has Matt's set.
+# A set an older version left in ~/.agents/skills/ counts only for the tools that read that folder.
+# A tool whose skills folder the stack does not write in (foreign) is not missing them: nothing could land.
+matt_missing() {
+  if [[ -d $T_SKILLS/setup-matt-pocock-skills || (-n $T_SHARED && -d $AGENTS_HOME/skills/setup-matt-pocock-skills) ]]; then return 0; fi
+  if foreign "$T_SKILLS/x"; then return 0; fi
+  MATT+=" $TOOL"
+  MATT_DIRS+=" $T_SKILLS"
+}
+
+# matt_copy: copies the skills the CLI fetched into the current tool's skills folder, when it is one
+# of MATT. A skill folder that is there already is the person's, or a newer one: it stays. Each goes in
+# under a temporary name and is renamed, so a run killed half way leaves no half skill that the next
+# run would keep; the skill matt_missing looks for goes last, so a set cut short is fetched again.
+matt_copy() {
+  local dir name
+  [[ " $MATT " == *" $TOOL "* ]] || return 0
+  mkdir -p "$T_SKILLS"
+  rm -rf "$T_SKILLS"/.stack-tmp-*
+  for dir in "$WORK"/matt/.claude/skills/*/ last; do
+    name="$(basename "$dir")"
+    if [[ $dir == last ]]; then name=setup-matt-pocock-skills; elif [[ $name == setup-matt-pocock-skills ]]; then continue; fi
+    if [[ -e $T_SKILLS/$name ]]; then
+      log "kept $T_SKILLS/$name: it was there already"
+    elif [[ -L $T_SKILLS/$name ]]; then
+      warn "skipped $T_SKILLS/$name: it is a broken link; remove it and run again to get that skill"
+    else
+      cp -R "$WORK/matt/.claude/skills/$name" "$T_SKILLS/.stack-tmp-$name"
+      mv "$T_SKILLS/.stack-tmp-$name" "$T_SKILLS/$name"
+    fi
+  done
+  log "installed Matt Pocock skills in $T_SKILLS"
+}
+
+# install_matt_skills: Matt's skills, as a copy in the skills folder of each chosen tool that lacks
+# them. The skills CLI fetches them once, into a temporary HOME, and the copies come from there: asked
+# to install for a tool, the CLI keeps one copy in ~/.agents/skills/ (for Cursor it has no other
+# place), and a tool this machine did not choose would load them from there. Its lock file stays in
+# the temporary HOME, so /update-stack updates the copies from a clone, not through the CLI.
+# shortcut: the temporary HOME hides ~/.npmrc and ~/.gitconfig (a proxy, a mirror) from npx and git; pass them on when someone needs it.
 install_matt_skills() {
-  if [[ -d $AGENTS_HOME/skills/setup-matt-pocock-skills || -d $CURSOR_HOME/skills/setup-matt-pocock-skills ]]; then
+  local cmd
+  MATT="" MATT_DIRS=""
+  for_tools matt_missing
+  cmd="HOME=<a temporary folder> npx --yes $SKILLS_CLI add $MATT_SKILLS -g -a claude-code --copy -y"
+  if [[ -z $MATT ]]; then
     log "Matt Pocock skills present (update them with /update-stack)"
   elif ! command -v npx >/dev/null; then
-    warn "npx not found: install Node.js, then run: npx $SKILLS_CLI add $MATT_SKILLS -g -a cursor"
+    warn "npx not found: install Node.js, then re-run to get Matt Pocock's skills in:$MATT_DIRS"
   elif [[ $DRY_RUN == 1 ]]; then
-    log "would run (after a yes): npx --yes $SKILLS_CLI add $MATT_SKILLS -g -a cursor -y"
-  elif ask "Install Matt Pocock's skills (https://github.com/mattpocock/skills at the pinned commit): npx --yes $SKILLS_CLI add $MATT_SKILLS -g -a cursor -y ?"; then
+    log "would run (after a yes): $cmd, and then copy the skills it fetched into:$MATT_DIRS (a skill folder already there is kept)"
+  elif ask "Install Matt Pocock's skills (https://github.com/mattpocock/skills at the pinned commit) into:$MATT_DIRS? It runs: $cmd"; then
     log "installing Matt Pocock skills (https://github.com/mattpocock/skills)"
-    npx --yes "$SKILLS_CLI" add "$MATT_SKILLS" -g -a cursor -y || failed "npx $SKILLS_CLI add $MATT_SKILLS"
+    mkdir -p "$WORK/matt"
+    # -u: the CLI follows CLAUDE_CONFIG_DIR (its skills) and XDG_STATE_HOME (its lock file) out of the temporary HOME.
+    if env -u CLAUDE_CONFIG_DIR -u XDG_STATE_HOME HOME="$WORK/matt" npx --yes "$SKILLS_CLI" add "$MATT_SKILLS" -g -a claude-code --copy -y && [[ -d $WORK/matt/.claude/skills/setup-matt-pocock-skills ]]; then
+      for_tools matt_copy
+    else
+      failed "npx $SKILLS_CLI add $MATT_SKILLS"
+    fi
+    rm -rf "${WORK:?}/matt"
   else
-    log "skipped: run npx --yes $SKILLS_CLI add $MATT_SKILLS -g -a cursor -y yourself"
+    log "skipped Matt Pocock's skills: re-run and answer yes to get them"
   fi
 }
 
-copy_stack_files() {
-  local src name rel stack
+# old_link name: true when the current tool's skills folder has the link an older version of the stack
+# made to ~/.agents/skills/<name>, one of the repo's skills (Claude Code reads only its own folder).
+# A link to one of Matt's skills is not one: it stays with them.
+old_link() {
+  local link="$T_SKILLS/$1"
+  [[ -L $link && $(readlink "$link") == "$AGENTS_HOME/skills/$1" && -d $(stack_root)/cursor/skills/$1 ]] && ours "$link"
+}
+
+# skill_link name: true when the current tool's skills folder has a link of that name: writing through
+# it would change the folder it points to. An older version's link that still works (old_link) is left
+# without a word, since old_skills_note covers it; any other gets one warning.
+skill_link() {
+  [[ -L $T_SKILLS/$1 ]] || return 1
+  if [[ $MODE == install && $WARNED != *" $T_SKILLS/$1 "* ]] && ! { [[ -e $T_SKILLS/$1 ]] && old_link "$1"; }; then
+    WARNED+=" $T_SKILLS/$1 "
+    warn "skipped the skill $1 of $T_NAME: $T_SKILLS/$1 is a link to $(readlink "$T_SKILLS/$1"); remove the link to get the stack's own copy there"
+  fi
+}
+
+# old_skills_note: older versions kept one copy of the repo's skills in ~/.agents/skills/, with a link
+# each in ~/.claude/skills/. The install leaves those as they are, so the machine works as before, and
+# says once how to move them: moving them by itself would take a skill away from a tool that cannot
+# get its own copy in the same run.
+old_skills_note() {
+  local dir old
+  [[ -e $AGENTS_HOME/$MANIFEST ]] || return 0
+  for dir in "$(stack_root)"/cursor/skills/*/; do
+    old="$AGENTS_HOME/skills/$(basename "$dir")/SKILL.md"
+    if [[ -e $old ]] && ours "$old"; then
+      warn "an older version of the stack put its skills in $AGENTS_HOME/skills/. They still work there, but are no longer updated. To move them to each tool's own folder: ./install.sh --uninstall --only skills (see it first with --dry-run), then ./install.sh. A tool that this run says it skips, or that this repo has no folder for, would be left without them: solve that first"
+      return 0
+    fi
+  done
+}
+
+# shared_skills: the skills every tool gets (cursor/skills/), copied into the current tool's own skills
+# folder. Not once into ~/.agents/skills/, as older versions did: Cursor, Kiro and others read that
+# folder by themselves, so a tool this machine did not choose would load them.
+shared_skills() {
+  local dir name src stack
+  stack="$(stack_root)"
+  if foreign "$T_SKILLS/x"; then return 0; fi
+  for dir in "$stack"/cursor/skills/*/; do
+    dir=${dir%/} # BSD find keeps the slash and prints dir//file
+    name="$(basename "$dir")"
+    # A tool that reads ~/.agents/skills/ and finds the skill there would load it twice.
+    if [[ $MODE == install && -n $T_SHARED && -d $AGENTS_HOME/skills/$name ]]; then
+      if ! { [[ -e $AGENTS_HOME/$MANIFEST ]] && ours "$AGENTS_HOME/skills/$name/SKILL.md"; }; then
+        log "$T_NAME loads the skill $name from $AGENTS_HOME/skills/$name (yours: delete it to get the stack's copy), so no second copy goes to $T_SKILLS"
+      fi
+      continue
+    fi
+    while IFS= read -r -d '' src <&3; do
+      skill_link "$name" || copy_file "$src" "$T_SKILLS/${src#"$stack/cursor/skills/"}"
+    done 3< <(find "$dir" -type f -not -path '*/__pycache__/*' -print0) # a skill's tests leave it in the checkout
+  done
+}
+
+# tool_files: the files the current tool gets: the shared rules in its format, the shared skills and
+# what its own folder holds.
+tool_files() {
+  local src name stack
   stack="$(stack_root)"
   if want rules; then
     for src in "$stack"/cursor/rules/*.mdc; do
       name="$(basename "$src" .mdc)"
+      [[ " $CURSOR_ONLY " != *" $name "* ]] || continue
       personal_ok "$name" || continue
-      if want cursor; then copy_file "$src" "$CURSOR_HOME/rules/$name.mdc"; fi
-      # Claude Code loads the shared .mdc rules unchanged as .md.
-      if want claude && [[ " $CURSOR_ONLY " != *" $name "* ]]; then copy_file "$src" "$CLAUDE_HOME/rules/$name.md"; fi
+      tool_do rule "$src" "$name"
     done
   fi
   if want skills; then
-    while IFS= read -r -d '' src <&3; do
-      copy_file "$src" "$AGENTS_HOME/skills/${src#"$stack/cursor/skills/"}"
-    done 3< <(find "$stack/cursor/skills" -type f -not -path '*/__pycache__/*' -print0) # a skill's tests leave it in the checkout
+    if [[ $MODE == uninstall ]]; then old_links; fi
+    shared_skills
   fi
-  if want claude; then
-    while IFS= read -r -d '' src <&3; do
-      rel="${src#"$stack/claude-code/"}"
-      case $rel in
-        permissions.json) continue ;; # merged into settings.json by claude_permissions, not copied
-        rules/* | agents/* | hooks/*) want rules || continue ;;
-        # Claude Code only (claude --bg, SendMessage): copied into ~/.claude/skills/, not ~/.agents/skills/, which Cursor and Kiro read.
-        skills/*)
-          want skills || continue
-          name="${rel#skills/}" && name="${name%%/*}"
-          # A link there is a shared skill of the same name (~/.agents/skills/): writing through it would change that one.
-          if [[ -L $CLAUDE_HOME/skills/$name ]]; then
-            if [[ $MODE == install ]]; then warn "skipped $CLAUDE_HOME/$rel: $CLAUDE_HOME/skills/$name is a link to $(readlink "$CLAUDE_HOME/skills/$name"); remove the link to get Claude Code's own $name"; fi
-            continue
-          fi ;;
-        *) want rtk || continue ;; # CLAUDE.md and RTK.md
-      esac
-      if [[ $rel == CLAUDE.md ]]; then claude_md "$src" "$CLAUDE_HOME/$rel"; else copy_file "$src" "$CLAUDE_HOME/$rel"; fi
-    done 3< <(find "$stack/claude-code" -type f \( -name '*.md' -o -name '*.json' -o -name '*.py' \) -print0)
-  fi
+  tool_do files
 }
 
-# kiro_steering file: prints a rule as a Kiro steering file. Kiro reads `inclusion`, not
-# Cursor's `alwaysApply`, so the Cursor frontmatter is replaced by `inclusion: always`.
-kiro_steering() {
-  printf -- '---\ninclusion: always\n---\n'
-  awk 'NR == 1 && /^---$/ { fm = 1; next } fm && /^---$/ { fm = 0; next } !fm' "$1"
-}
+copy_stack_files() { for_tools tool_files; }
 
-# steer origin dst: installs (or removes) the Kiro steering file made from the repo file origin.
+# steer origin dst: installs (or removes) the file the current tool renders from the repo file origin.
 steer() {
   render "$1" "$2" >"$WORK/steer.md"
   copy_file "$WORK/steer.md" "$2" "$1"
   rm -f "$WORK/steer.md"
 }
 
-# Kiro gets the shared rules and RTK.md as steering, generated from the same sources, plus kiro/.
-# Skills need nothing: Kiro CLI 3.7.1+ reads ~/.agents/skills/ itself.
-copy_kiro_files() {
-  local src rel name stack
-  want kiro || return 0
+# old_shared_skills: the adoption lists, and the uninstall removes, the files of the shared skills
+# where older versions put them, in ~/.agents/skills/ (MODE, as in copy_file).
+old_shared_skills() {
+  local src dst stack
   stack="$(stack_root)"
-  # A repo born with the Kiro piece left out (copier question drop) has no kiro/.
-  if [[ ! -d $stack/kiro ]]; then log "no kiro/ in $stack: Kiro part skipped"; return 0; fi
-  if want rules; then
-    for src in "$stack"/cursor/rules/*.mdc; do
-      name="$(basename "$src" .mdc)"
-      [[ " $CURSOR_ONLY " != *" $name "* ]] || continue
-      personal_ok "$name" || continue
-      steer "$src" "$KIRO_HOME/steering/$name.md"
-    done
-  fi
-  if want rtk; then steer "$stack/claude-code/RTK.md" "$KIRO_HOME/steering/rtk.md"; fi
+  [[ -d $AGENTS_HOME/skills ]] || return 0
   while IFS= read -r -d '' src <&3; do
-    rel="${src#"$stack/kiro/"}"
-    case $rel in
-      hooks/*) { want rtk && rtk_hook_ok "$KIRO_HOME/$rel"; } || continue ;;
-      *) want rules || continue ;;
-    esac
-    copy_file "$src" "$KIRO_HOME/$rel"
-  done 3< <(find "$stack/kiro" -type f \( -name '*.md' -o -name '*.json' -o -name '*.yaml' \) -print0)
+    dst="$AGENTS_HOME/skills/${src#"$stack/cursor/skills/"}"
+    if [[ $MODE == adopt ]] || ours "$dst"; then copy_file "$src" "$dst"; fi
+  done 3< <(find "$stack/cursor/skills" -type f -not -path '*/__pycache__/*' -print0)
 }
 
-# Claude Code reads ~/.claude/skills/; the skills CLI and this repo write ~/.agents/skills/.
-# One link per skill, not the whole folder: ~/.claude/skills/ also holds real folders (claude.ai's synced/).
-link_claude_skills() {
-  local dir name stack
-  stack="$(stack_root)"
-  if [[ $DRY_RUN != 1 ]]; then mkdir -p "$CLAUDE_HOME/skills"; fi
-  # A dry run has not copied the repo's skills yet, so it lists them too.
-  for dir in "$AGENTS_HOME"/skills/*/ "$stack"/cursor/skills/*/; do
-    [[ -d $dir ]] || continue
-    name="$(basename "$dir")"
-    [[ $dir == "$stack"/* && -d $AGENTS_HOME/skills/$name ]] && continue
-    [[ -e $CLAUDE_HOME/skills/$name || -L $CLAUDE_HOME/skills/$name ]] && continue
-    if [[ $DRY_RUN == 1 ]]; then
-      log "would link $CLAUDE_HOME/skills/$name"
-    elif [[ -d $AGENTS_HOME/skills/$name ]]; then
-      record link "$CLAUDE_HOME/skills/$name"
-      ln -s "$AGENTS_HOME/skills/$name" "$CLAUDE_HOME/skills/$name"
-      log "linked $CLAUDE_HOME/skills/$name"
-    fi
-  done
-}
-
-# unlink_claude_skills: removes the links link_claude_skills made whose skill is gone, or is
-# one of the repo's skills about to be removed. Links to Matt's skills stay with them.
-unlink_claude_skills() {
-  local link name target stack
-  stack="$(stack_root)"
-  for link in "$CLAUDE_HOME"/skills/*; do
-    [[ -L $link ]] || continue
-    name="$(basename "$link")"
-    target="$(readlink "$link")"
-    [[ $target == "$AGENTS_HOME/skills/$name" ]] || continue
-    if [[ -e $target ]] && ! { [[ -d $stack/cursor/skills/$name ]] && diff -rq -x __pycache__ "$stack/cursor/skills/$name" "$target" >/dev/null 2>&1; }; then
-      continue
-    fi
-    if ! ours "$link"; then log "kept $link: it was there before the stack"; continue; fi
-    act "remove link $link" rm_and_prune "$link"
+# old_links: the uninstall removes the links an older version made (old_link) from the current tool's
+# skills folder.
+old_links() {
+  local link
+  for link in "$T_SKILLS"/*; do
+    old_link "$(basename "$link")" || continue
+    act "remove link $link (an older version's, to $AGENTS_HOME/skills/)" rm_and_prune "$link"
     forget "$link"
   done
 }
 
-ponytail_installed() { [[ -e $CURSOR_HOME/rules/ponytail.mdc || -e $CLAUDE_HOME/rules/ponytail.md || -e $KIRO_HOME/steering/ponytail.md ]]; }
+# ponytail_here: notes in PONYTAIL that the current tool has a Ponytail copy on disk (ponytail.mdc or ponytail.md).
+ponytail_here() {
+  if compgen -G "$T_HOME/*/ponytail.md*" >/dev/null; then PONYTAIL=1; fi
+}
+
+ponytail_installed() {
+  PONYTAIL=0
+  for_tools ponytail_here
+  [[ $PONYTAIL == 1 ]]
+}
 
 # Ponytail is fetched from upstream, not vendored, so it always matches the original. The
 # uninstall fetches it too, to remove only copies that still match; its plan (a dry run inside a
@@ -934,7 +1008,7 @@ install_ponytail() {
     return 0
   fi
   if [[ $DRY_RUN == 1 && $MODE == install ]]; then
-    log "would fetch $PONYTAIL_URL and install it as ponytail.mdc (Cursor), ponytail.md (Claude Code, Kiro steering), or show the diff"
+    log "would fetch $PONYTAIL_URL and install it as the ponytail rule of each chosen tool, or show the diff"
     return 0
   fi
   # Not counted as a step: only the fetch tells whether a copy still matches.
@@ -947,24 +1021,17 @@ install_ponytail() {
     failed "fetching $PONYTAIL_URL (Ponytail skipped)"
     return 0
   fi
-  if want cursor; then copy_file "$src" "$CURSOR_HOME/rules/ponytail.mdc"; fi
-  if want claude; then copy_file "$src" "$CLAUDE_HOME/rules/ponytail.md"; fi
-  if want kiro; then
-    kiro_steering "$src" >"$WORK/ponytail.kiro.md"
-    copy_file "$WORK/ponytail.kiro.md" "$KIRO_HOME/steering/ponytail.md"
-  fi
+  for_tools tool_do rule "$src" ponytail
 }
 
 # model_note: the model ids are the owner's; an agent whose model the account lacks fails.
 model_note() {
-  local notes=()
-  if want rules cursor; then notes+=("$CURSOR_HOME/rules/workflow-preferences.mdc: latest grok-*, Composer 2.5, claude-opus-5-5-medium"); fi
-  if want rules cursor && personal_ok model-budget && [[ -e $(stack_root)/cursor/rules/model-budget.mdc ]]; then notes+=("$CURSOR_HOME/rules/model-budget.mdc: gemini-4-carbon"); fi
-  if want rules claude; then notes+=("$CLAUDE_HOME/agents/especialista.md: model: fable"); fi
-  if want rules kiro; then notes+=("$KIRO_HOME/agents/*.md: model: claude-*-5.5 (paid plan), especialista gpt-5.6-sol"); fi
-  ((${#notes[@]})) || return 0
+  local notes
+  want rules || return 0
+  notes="$(for_tools tool_do models)"
+  [[ -n $notes ]] || return 0
   log "if your account does not have these models, change them (${STACK_README}model-slugs-are-examples):"
-  printf '      %s\n' "${notes[@]}"
+  sed 's/^/      /' <<<"$notes"
 }
 
 # workflow-preferences.mdc replaces model-slots.mdc; a .bak name keeps Cursor from loading it.
@@ -981,35 +1048,363 @@ retire_model_slots() {
   fi
 }
 
+# The tools. A tool is a name in TOOLS and, right below, its block of functions: the one place the
+# shared steps reach it through, so no step names a tool. To add one: its folder at the stack root,
+# its name here, its block (README, Add a tool). A helper that serves one tool (claude_md, rm_guard,
+# retire_model_slots) is called only from that tool's block.
+#   <name>_tool      Required. The facts the shared steps read, as T_ variables: T_HOME, its config
+#                    folder, which the variable <NAME>_HOME moves (check.sh uses it); T_DIR, its folder at the stack root; T_NAME, T_BIN, T_URL and T_DOC, its CLI
+#                    (name, binary, official installer, install docs); T_SKILLS, the folder it loads
+#                    skills from; T_SHARED, 1 when it also loads skills from ~/.agents/skills/, else
+#                    empty (a skill found there is not copied to T_SKILLS: the tool would load two).
+#   <name>_rule      src name: installs one shared rule (cursor/rules/, Ponytail) in the tool's format.
+#   <name>_files     The files of its own folder, each through copy_file, which also serves the
+#                    uninstall, the adoption and the repo switch (MODE).
+#   <name>_settings  check|add|remove: its entries in a JSON file of the person (hooks, permissions).
+#   <name>_models    Prints one line per installed file that holds a model id (model_note).
+#   <name>_render    origin dst: prints the repo file origin as the tool gets it at dst (render).
+# A step skips a function the tool does not have (tool_do).
+TOOLS="cursor claude kiro"
+
+cursor_tool() {
+  T_HOME=$CURSOR_HOME T_DIR=cursor T_NAME="Cursor CLI" T_BIN=agent
+  T_URL=https://cursor.com/install T_DOC=https://cursor.com/docs/cli/installation
+  T_SKILLS=$CURSOR_HOME/skills T_SHARED=1
+}
+
+cursor_rule() { copy_file "$1" "$CURSOR_HOME/rules/$2.mdc"; }
+
+# The rules only Cursor loads (CURSOR_ONLY); the shared ones, in the same folder, go to every tool (tool_files).
+cursor_files() {
+  local name stack
+  want rules || return 0
+  stack="$(stack_root)"
+  for name in $CURSOR_ONLY; do
+    if [[ -e $stack/cursor/rules/$name.mdc ]] && personal_ok "$name"; then copy_file "$stack/cursor/rules/$name.mdc" "$CURSOR_HOME/rules/$name.mdc"; fi
+  done
+  if [[ $MODE == install ]]; then retire_model_slots; fi
+}
+
+cursor_settings() {
+  local file="$CURSOR_HOME/hooks.json"
+  want rtk || return 0
+  case $1 in
+    check) if [[ -e $file ]]; then json_object "$file"; fi ;;
+    add) add_hook "$file" "$RTK_HOOK_PRESENT" "$RTK_HOOK_MERGE" ;;
+    remove) remove_hook "$file" "$RTK_HOOK_PRESENT" "$RTK_HOOK_REMOVE" "$RTK_HOOK_MERGE" ;;
+  esac
+}
+
+cursor_models() {
+  printf '%s\n' "$CURSOR_HOME/rules/workflow-preferences.mdc: latest grok-*, Composer 2.5, claude-opus-5-5-medium"
+  if personal_ok model-budget && [[ -e $(stack_root)/cursor/rules/model-budget.mdc ]]; then printf '%s\n' "$CURSOR_HOME/rules/model-budget.mdc: gemini-4-carbon"; fi
+}
+
+claude_tool() {
+  T_HOME=$CLAUDE_HOME T_DIR=claude-code T_NAME="Claude Code" T_BIN=claude
+  T_URL=https://claude.ai/install.sh T_DOC=https://code.claude.com/docs/en/setup
+  T_SKILLS=$CLAUDE_HOME/skills T_SHARED=""
+}
+
+# Claude Code loads the shared .mdc rules unchanged as .md.
+claude_rule() { copy_file "$1" "$CLAUDE_HOME/rules/$2.md"; }
+
+claude_files() {
+  local src rel name stack
+  stack="$(stack_root)"
+  while IFS= read -r -d '' src <&3; do
+    rel="${src#"$stack/claude-code/"}"
+    case $rel in
+      permissions.json) continue ;; # merged into settings.json by claude_permissions, not copied
+      rules/* | agents/* | hooks/*) want rules || continue ;;
+      # Claude Code only (claude --bg, SendMessage): real folders, next to its copies of the shared skills.
+      skills/*)
+        want skills || continue
+        name="${rel#skills/}"
+        ! skill_link "${name%%/*}" || continue ;;
+      # CLAUDE.md and RTK.md. RTK.md is never adopted: rtk init -g writes it too.
+      *) { want rtk && [[ $MODE != adopt || $rel == CLAUDE.md ]]; } || continue ;;
+    esac
+    if [[ $rel == CLAUDE.md ]]; then claude_md "$src" "$CLAUDE_HOME/$rel"; else copy_file "$src" "$CLAUDE_HOME/$rel"; fi
+  done 3< <(find "$stack/claude-code" -type f \( -name '*.md' -o -name '*.json' -o -name '*.py' \) -print0)
+}
+
+# The hook entries go in after the files they run are in place (rm_guard, away_mode). The uninstall
+# takes the RTK hook out last, so its removal meets the .bak (remove_hook).
+claude_settings() {
+  local file="$CLAUDE_HOME/settings.json"
+  case $1 in
+    check) if { want rtk || want rules; } && [[ -e $file ]]; then json_object "$file"; fi ;;
+    add)
+      if want rtk; then add_hook "$file" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_MERGE"; fi
+      if want rules; then
+        rm_guard add
+        away_mode add
+        claude_permissions add
+      fi ;;
+    remove)
+      if want rules; then
+        claude_permissions remove
+        rm_guard remove
+        away_mode remove
+      fi
+      if want rtk; then remove_hook "$file" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"; fi ;;
+  esac
+}
+
+claude_models() { printf '%s\n' "$CLAUDE_HOME/agents/especialista.md: model: fable"; }
+
+kiro_tool() {
+  T_HOME=$KIRO_HOME T_DIR=kiro T_NAME="Kiro CLI" T_BIN=kiro-cli
+  T_URL=https://cli.kiro.dev/install T_DOC=https://kiro.dev/docs/getting-started/installation/
+  T_SKILLS=$KIRO_HOME/skills T_SHARED=1
+}
+
+# kiro_steering file: prints a rule as a Kiro steering file. Kiro reads `inclusion`, not
+# Cursor's `alwaysApply`, so the Cursor frontmatter is replaced by `inclusion: always`.
+kiro_steering() {
+  printf -- '---\ninclusion: always\n---\n'
+  awk 'NR == 1 && /^---$/ { fm = 1; next } fm && /^---$/ { fm = 0; next } !fm' "$1"
+}
+
+# Kiro steering gets its frontmatter swapped, and rtk.md its hook line.
+kiro_render() {
+  case $2 in
+    "$KIRO_HOME"/steering/rtk.md)
+      sed 's/by the Claude Code hook\./by the Kiro `PreToolUse` hook in `hooks\/rtk.json` (it reuses `rtk hook claude`, whose input and output Kiro accepts)./' "$1" | kiro_steering /dev/stdin ;;
+    "$KIRO_HOME"/steering/*) kiro_steering "$1" ;;
+    *) cat "$1" ;;
+  esac
+}
+
+kiro_rule() { steer "$1" "$KIRO_HOME/steering/$2.md"; }
+
+# kiro/ is copied as it is, plus rtk.md, made from Claude Code's RTK.md, the one source of the RTK
+# instructions. rtk.md and the hook file are never adopted: rtk init -g writes those too.
+kiro_files() {
+  local src rel stack
+  stack="$(stack_root)"
+  if want rtk && [[ $MODE != adopt && -e $stack/claude-code/RTK.md ]]; then steer "$stack/claude-code/RTK.md" "$KIRO_HOME/steering/rtk.md"; fi
+  while IFS= read -r -d '' src <&3; do
+    rel="${src#"$stack/kiro/"}"
+    case $rel in
+      hooks/*) { want rtk && [[ $MODE != adopt ]] && rtk_hook_ok "$KIRO_HOME/$rel"; } || continue ;;
+      *) want rules || continue ;;
+    esac
+    copy_file "$src" "$KIRO_HOME/$rel"
+  done 3< <(find "$stack/kiro" -type f \( -name '*.md' -o -name '*.json' -o -name '*.yaml' \) -print0)
+}
+
+kiro_models() { printf '%s\n' "$KIRO_HOME/agents/*.md: model: claude-*-5.5 (paid plan), especialista gpt-5.6-sol"; }
+
+# for_tools cmd...: runs cmd once per tool this run covers, with TOOL and its T_ facts set.
+for_tools() {
+  local t
+  for t in $TOOLS; do
+    want "$t" || continue
+    TOOL=$t
+    "${t}_tool"
+    other_homes
+    if foreign "$T_HOME/x"; then continue; fi
+    "$@"
+  done
+  TOOL=""
+}
+
+# real_path dir: prints where dir really is, links followed. A part that does not exist yet is kept
+# as written, after the real path of the last folder that does.
+real_path() {
+  local p=$1 tail="" r
+  while [[ ! -d $p ]]; do
+    tail="/$(basename "$p")$tail"
+    p="$(dirname "$p")"
+  done
+  r="$(cd "$p" && pwd -P)"
+  printf '%s%s\n' "${r%/}" "$tail"
+}
+
+# other_homes: fills OTHERS with the real path of each folder that is not the current tool's: the
+# config folder of every other tool, chosen or not, and ~/.agents. One of those that is itself a link
+# to the current tool's home is left out: the home is this tool's, and the other name only points at it.
+other_homes() {
+  local t h own
+  own="$(real_path "$T_HOME")"
+  OTHERS=""
+  for t in $TOOLS -; do
+    if [[ $t == - ]]; then h=$AGENTS_HOME; elif [[ $t == "$TOOL" ]]; then continue; else h="$(tool_fact "$t" T_HOME)"; fi
+    if [[ -L $h && ! -L $T_HOME && $(real_path "$h") == "$own" ]]; then continue; fi
+    OTHERS+="$(real_path "$h")"$'\n'
+  done
+}
+
+# foreign dst: true, with one warning per folder, when the stack must not write dst for the current
+# tool: the tool's home, or a folder in it (skills/, rules/), is a symlink into another tool's folder
+# or into ~/.agents, or a symlink to a folder that does not exist. The stack writes only in the
+# folders of the tools this machine chose, and through such a link it would configure the other one
+# (or fail at mkdir). A link to any other folder that exists (a dotfiles repo) is the person's own
+# layout and is followed. The uninstall still removes what the manifest lists.
+foreign() {
+  local d real root key why=""
+  [[ -n $TOOL && $MODE != uninstall ]] || return 1
+  d="$(dirname "$1")"
+  while [[ ! -d $d ]]; do
+    if [[ -L $d ]]; then why="$d is a link to $(readlink "$d"), which does not exist"; break; fi
+    d="$(dirname "$d")"
+  done
+  if [[ -z $why ]]; then
+    real="$(real_path "$d")"
+    while IFS= read -r root; do
+      if [[ -n $root && $real/ == "$root"/* ]]; then why="it leads into $root, the folder of another tool (or the one several tools read), and the stack writes only in the folders of the tools this machine chose"; break; fi
+    done <<<"$OTHERS"
+  fi
+  [[ -n $why ]] || return 1
+  key="${1#"$T_HOME"/}"
+  if [[ $key == */* ]]; then key="$T_HOME/${key%%/*}"; else key=$T_HOME; fi
+  if [[ $WARNED != *" $key "* ]]; then
+    WARNED+=" $key "
+    warn "skipped $key for $T_NAME: $why. Make it a folder of its own to get the stack's files there"
+  fi
+}
+
+# tool_do verb args...: the current tool's <name>_<verb>, when it has one.
+tool_do() {
+  if declare -F "${TOOL}_$1" >/dev/null; then "${TOOL}_$1" "${@:2}"; fi
+}
+
+# tool_fact name var: prints one fact of a tool. In a subshell, so the T_ facts of the tool at work stay.
+tool_fact() (
+  "${1}_tool"
+  printf '%s\n' "${!2}"
+)
+
+# tool_homes: prints the config folder of every tool, one per line.
+tool_homes() {
+  local t
+  for t in $TOOLS; do tool_fact "$t" T_HOME; done
+}
+
+tool_cli() { install_cli "$T_NAME" "$T_BIN" "$T_URL" "$T_DOC"; }
+
+# manifest_tools [links]: prints the tools the manifest lists a file or a hook entry of; with links,
+# also a tool it lists only links of.
+manifest_tools() {
+  local m="$AGENTS_HOME/$MANIFEST" t out=""
+  for t in $TOOLS; do
+    if L="${1:-}" H="$(tool_fact "$t" T_HOME)/" awk '($1 != "link" || ENVIRON["L"] != "") && $1 != "at" && index($0, $1 " " ENVIRON["H"]) == 1 { f = 1 } END { exit !f }' "$m"; then out+=" $t"; fi
+  done
+  printf '%s\n' "${out# }"
+}
+
+# machine_tools: prints the tools this machine chose: the manifest's tools line. A manifest from
+# before the choice was recorded has none: there, a tool counts as chosen when the manifest lists a
+# file or a hook entry of it, so an update goes on as before and nobody has to answer again. Links do
+# not count: the ones to Matt's skills outlive a full uninstall.
+# shortcut: with no tools line left, a tool whose only lines are symlinks the uninstall kept counts as chosen again, when that is reported.
+machine_tools() {
+  local m="$AGENTS_HOME/$MANIFEST"
+  [[ -e $m ]] || return 0
+  if grep -q '^tools ' "$m"; then sed -n 's/^tools //p' "$m"; else manifest_tools; fi
+}
+
+# choose_tools: sets CHOSEN, the tools this run may touch, before anything is written. An install
+# takes the tools the manifest remembers plus the ones named on the command line. With neither, it
+# asks at a terminal and stops without one: a CLI on the PATH is shown as a hint and never taken as a
+# choice, because a person who has their own Kiro config must not get the stack's steering, agents and
+# permissions just because kiro-cli is installed. A tool that was not chosen gets no file, hook, CLI
+# or question; the one line below names it, which is also how a tool added to the repo later shows up.
+# A tool this repo has no folder for (a repo born with the copier answer drop) is not touched by a run
+# from it, and stays remembered (REMEMBER): the choice is the machine's, whatever repo it follows.
+# An uninstall covers the tools the manifest knows: its tools line, plus any tool it lists an entry
+# of. A tool that was never chosen is not read, so a broken config of it cannot stop the uninstall.
+# With no manifest (--legacy-uninstall) it goes by content alone, over every tool.
+choose_tools() {
+  local t stack named here="" hint="" rest="" m="$AGENTS_HOME/$MANIFEST"
+  stack="$(stack_root)"
+  CHOSEN="" REMEMBER=""
+  for t in $TOOLS; do
+    "${t}_tool" # no tool is at work yet, so its facts can be read in place
+    if [[ -d $stack/$T_DIR ]]; then here+="${here:+ }$t"; fi
+  done
+  if [[ $MODE == uninstall ]]; then
+    if [[ -e $m ]]; then named="$(machine_tools) $(manifest_tools links)"; else named=$here; fi
+    for t in $here; do
+      if [[ " $named " == *" $t "* ]]; then CHOSEN+="${CHOSEN:+ }$t"; fi
+    done
+    return 0
+  fi
+  named="$(machine_tools) $ASKED"
+  if [[ -z ${named// /} ]]; then
+    for t in $here; do
+      if command -v "$(tool_fact "$t" T_BIN)" >/dev/null; then hint+=" $t"; fi
+    done
+    hint="${hint:+ On the PATH:$hint (a hint, not a choice).}"
+    [[ -t 0 ]] || die "no tool chosen for this machine yet, and no terminal to ask at: nothing changed. Name the tools the person uses with --tools, e.g. --tools claude or --tools cursor,kiro (this repo has: $here).$hint Agents: ask the person which tools they use, do not pick for them."
+    read -r -p "Which tools does this machine use? One or more of: $here, separated by spaces.$hint Only those are configured, the others are left alone: " named
+    named="${named//,/ }"
+    for t in $named; do [[ " $TOOLS " == *" $t "* ]] || die "unknown tool '$t' (this repo has: $here): nothing changed"; done
+  fi
+  for t in $TOOLS; do
+    if [[ " $named " != *" $t "* ]]; then
+      rest+="${rest:+, }$t"
+      continue
+    fi
+    REMEMBER+="${REMEMBER:+ }$t"
+    if [[ " $here " == *" $t "* ]]; then
+      CHOSEN+="${CHOSEN:+ }$t"
+    else
+      warn "this repo has no $(tool_fact "$t" T_DIR)/ (it was born without that piece): nothing of $(tool_fact "$t" T_NAME) is installed or updated from here"
+    fi
+  done
+  [[ -n $CHOSEN ]] || die "no tool chosen: nothing changed (this repo has: $here)"
+  log "tools of this machine: ${CHOSEN// /, }${rest:+ (left alone: $rest; --tools adds one)}"
+}
+
+# write_tools names: writes the choice to the manifest as its one line "tools <names>", so the next run
+# (an update, --yes, /update-stack) keeps to it without a flag. With no names the line goes, so a full
+# uninstall still leaves the manifest empty.
+write_tools() {
+  local m="$AGENTS_HOME/$MANIFEST"
+  if [[ ! -e $m || $(sed -n 's/^tools //p' "$m") == "$1" ]]; then return 0; fi
+  awk '!/^tools /' "$m" >"$m.new"
+  if [[ -n $1 ]]; then printf 'tools %s\n' "$1" >>"$m.new"; fi
+  mv "$m.new" "$m"
+}
+
 uninstall_steps() {
   COUNT=0
-  if want skills claude; then unlink_claude_skills; fi
   copy_stack_files
-  copy_kiro_files
+  # What an older version left in ~/.agents/skills/ is of no single tool: it goes when the last tool does.
+  if want skills && [[ -z $ONLY_TOOLS || (-z $LEFT && -e $AGENTS_HOME/$MANIFEST) ]]; then old_shared_skills; fi
   install_ponytail
-  if want rtk cursor; then remove_hook "$CURSOR_HOME/hooks.json" "$RTK_HOOK_PRESENT" "$RTK_HOOK_REMOVE" "$RTK_HOOK_MERGE"; fi
-  if want rules claude; then claude_permissions remove; fi
-  if want rules claude; then rm_guard remove; fi
-  if want rules claude; then away_mode remove; fi
-  if want rtk claude; then remove_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"; fi
+  for_tools tool_do settings remove
 }
 
 # The plan is printed first (as a dry run), then applied after one yes.
 uninstall() {
-  local dry=$DRY_RUN m="$AGENTS_HOME/$MANIFEST"
+  local dry=$DRY_RUN m="$AGENTS_HOME/$MANIFEST" t
   # A second uninstall finds the emptied manifest, so only an older version's install has none.
   if [[ ! -e $m && $LEGACY != 1 ]]; then
     log "no $m, so nothing recorded to undo (nothing installed, or an install by an older version of the stack, without the manifest). For that last case --legacy-uninstall goes by content alone, and also removes a file you had before that matches the repo (an RTK.md and hook from rtk init -g, say)."
     return 0
   fi
   ASKED_DRY_RUN=$dry
-  WITH_KIRO=1
   PERSONAL=1
+  # A tool whose whole part goes (--only naming it and no piece, or no --only) is no longer chosen; one
+  # this repo has no folder for stays, since nothing of it is undone from here. Read before the steps:
+  # without a tools line, the tools come from the lines the steps drop.
+  LEFT=""
+  for t in $(machine_tools); do
+    if [[ -n $ONLY_PIECES || " $CHOSEN " != *" $t "* || (-n $ONLY_TOOLS && " $ONLY_TOOLS " != *" $t "*) ]]; then LEFT+="${LEFT:+ }$t"; fi
+  done
   log "uninstall: what the install recorded in $AGENTS_HOME/$MANIFEST goes (or gets its .bak back) if it still matches the repo, or an older committed version of it; what was there before stays, and so do CLIs, RTK and Matt's skills"
   DRY_RUN=1
   uninstall_steps
   # The dry run does not fetch Ponytail, so a copy on disk is a maybe, not "nothing".
-  if ((COUNT == 0)) && ! { [[ $dry == 1 ]] && want rules && ponytail_installed; }; then log "nothing of the stack found"; return 0; fi
+  if ((COUNT == 0)) && ! { [[ $dry == 1 ]] && want rules && ponytail_installed; }; then
+    log "nothing of the stack found"
+    if [[ $dry != 1 && -z $ONLY_PIECES ]]; then write_tools "$LEFT"; fi
+    return 0
+  fi
   if [[ ! -e $m ]]; then
     warn "no $m (--legacy-uninstall): every file above that matches the repo goes, also one you had before the install (an RTK.md and hook from rtk init -g, say). Answer no if that is the case."
   fi
@@ -1018,6 +1413,7 @@ uninstall() {
   DRY_RUN=0
   ASSUME_YES=1
   uninstall_steps
+  if [[ -z $ONLY_PIECES ]]; then write_tools "$LEFT"; fi
   # A full legacy uninstall leaves the empty manifest too, so a later run neither goes by content nor adopts.
   if [[ -z $ONLY_TOOLS$ONLY_PIECES ]]; then
     mkdir -p "$AGENTS_HOME" && : >>"$m"
@@ -1031,23 +1427,26 @@ uninstall() {
 }
 
 # adoptable src dst origin: adds dst to ADOPT when it is a plain file identical to src or to an
-# older committed version of origin. The RTK files are left out: rtk init -g writes those too.
+# older committed version of origin. The RTK files never get here (<name>_files): rtk init -g writes those too.
 adoptable() {
-  case $2 in "$CLAUDE_HOME"/RTK.md | "$KIRO_HOME"/steering/rtk.md | "$KIRO_HOME"/hooks/*) return 0 ;; esac
   if [[ -f $2 && ! -L $2 ]] && { cmp -s "$1" "$2" || past_version "$2" "$3" "$2"; }; then ADOPT+=("file $2"); fi
 }
 
-# adopt_scan: fills ADOPT with the stack files and skill links already on disk, for every part:
-# what an install by a version without the manifest left. CLAUDE.md and the hook entries are skipped.
+# adopt_scan: fills ADOPT with the stack files and skill links already on disk, for every piece of
+# the chosen tools: what an install by a version without the manifest left, also in ~/.agents/skills/
+# and as links to it. CLAUDE.md and the hook entries are skipped.
 adopt_scan() {
-  local MODE=adopt ONLY_TOOLS="" ONLY_PIECES="" WITH_KIRO=1 PERSONAL=1 link name stack
-  stack="$(stack_root)"
+  local MODE=adopt ONLY_TOOLS="" ONLY_PIECES="" PERSONAL=1
   copy_stack_files
-  copy_kiro_files
+  old_shared_skills
   install_ponytail
-  for link in "$CLAUDE_HOME"/skills/*; do
-    name="$(basename "$link")"
-    if [[ -L $link && $(readlink "$link") == "$AGENTS_HOME/skills/$name" && -d $stack/cursor/skills/$name ]]; then ADOPT+=("link $link"); fi
+  for_tools adopt_links
+}
+
+adopt_links() {
+  local link
+  for link in "$T_SKILLS"/*; do
+    if old_link "$(basename "$link")"; then ADOPT+=("link $link"); fi
   done
 }
 
@@ -1103,9 +1502,8 @@ switch_check() {
   others="$(R="$REPO" awk -F'\t' '/^from / && $2 != ENVIRON["R"] { print $2 }' "$m" | sort -u | paste -sd, -)"
   [[ -n $others ]] || return 0
   SWITCH=()
-  local MODE=switch ONLY_TOOLS="" ONLY_PIECES="" WITH_KIRO=1 PERSONAL=1 # the whole machine moves, whatever --only says
+  local MODE=switch ONLY_TOOLS="" ONLY_PIECES="" PERSONAL=1 # the whole machine moves, whatever --only says
   copy_stack_files
-  copy_kiro_files
   if ((${#SWITCH[@]})); then
     warn "installing from $REPO, but these ${#SWITCH[@]} files came from ${others//,/, } and differ from this repo's copies:"
     printf '      %s\n' "${SWITCH[@]}" >&2
@@ -1174,41 +1572,29 @@ hooks_path() {
 
 # install_stack: the install, in order; each step skips what is already in place.
 install_stack() {
-  # Before the kiro-cli check, so it fires only for --kiro (or --only kiro), not for kiro-cli on the PATH.
-  if [[ $WITH_KIRO == 1 && ! -d $(stack_root)/kiro ]]; then warn "this repo has no Kiro files (it was born without the kiro piece): --kiro or --only kiro only installs the Kiro CLI"; fi
-  if command -v kiro-cli >/dev/null; then WITH_KIRO=1; fi
-  if [[ $WITH_KIRO != 1 && (-z $ONLY_TOOLS) ]]; then log "Kiro CLI not found, Kiro part skipped (--kiro installs it)"; fi
   load_org_layer
   # Before switch_check: it is a setting of this clone, whichever repo the machine follows (ai-stack's own
   # clone needs its pre-push guard). Only in a full install: --only names the pieces to touch, and the git
   # hooks are none of them.
   if [[ -z $ONLY_TOOLS$ONLY_PIECES ]]; then hooks_path "$REPO"; fi
   switch_check || return 0
-  if want cli cursor; then install_cli "Cursor CLI" agent https://cursor.com/install https://cursor.com/docs/cli/installation; fi
-  if want cli claude; then install_cli "Claude Code" claude https://claude.ai/install.sh https://code.claude.com/docs/en/setup; fi
-  # Kiro is optional: configured when kiro-cli is installed, installed only with --kiro.
-  if want cli kiro; then install_cli "Kiro CLI" kiro-cli https://cli.kiro.dev/install https://kiro.dev/docs/getting-started/installation/; fi
+  if want cli; then for_tools tool_cli; fi
   start_manifest
+  if [[ $DRY_RUN != 1 ]]; then write_tools "$REMEMBER"; fi
+  if want skills; then old_skills_note; fi
   if want rtk; then install_rtk; fi
-  if want rtk cursor; then add_hook "$CURSOR_HOME/hooks.json" "$RTK_HOOK_PRESENT" "$RTK_HOOK_MERGE"; fi
-  if want rtk claude; then add_hook "$CLAUDE_HOME/settings.json" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_MERGE"; fi
   if want skills; then install_matt_skills; fi
   if want cli; then install_copier; fi
   if want rules; then decide_personal; fi
   copy_stack_files
-  if want rules claude; then rm_guard add; fi
-  if want rules claude; then away_mode add; fi
-  if want rules claude; then claude_permissions add; fi
-  copy_kiro_files
+  for_tools tool_do settings add
   install_ponytail
-  if want skills claude; then link_claude_skills; fi
-  if want rules cursor; then retire_model_slots; fi
   model_note
   record_commit
   if [[ $DRY_RUN == 1 ]]; then
     log "dry run done: nothing was written or downloaded"
   else
-    log "done. Start a new agent chat, Claude Code or Kiro session to load the rules."
+    log "done. Start a new session of each tool to load the rules."
   fi
 }
 
@@ -1218,6 +1604,9 @@ main() {
   trap 'rm -rf "$WORK"' EXIT
   command -v jq >/dev/null ||
     die "jq is required: sudo apt install jq (Debian, Ubuntu), sudo dnf install jq (Fedora), brew install jq (macOS)"
+  # The manifest lives there: a dry run would print a plan that the real run cannot carry out.
+  if [[ -L $AGENTS_HOME && ! -e $AGENTS_HOME ]]; then die "$AGENTS_HOME is a link to $(readlink "$AGENTS_HOME"), which does not exist: nothing changed. Make that folder, or remove the link, and run again"; fi
+  choose_tools
   if [[ ! -t 0 && $ASSUME_YES != 1 && $DRY_RUN != 1 ]]; then
     warn "stdin is not a terminal, so every question is answered no: remote installers, files that differ, hooks in existing files, personal rules and the uninstall are skipped. Run --dry-run, show its output to the user, then re-run with --yes."
   fi

@@ -10,7 +10,7 @@ Run when the user asks for `/update-stack`. Fetch, show the plan and stop. Write
 
 `install.sh` does the work: which file goes where, the diffs, the `.bak`, the hook entries, the manifest and the lock of one repo per machine, all tested by `check.sh`. Never copy a stack file, edit a hook config or write the manifest by hand: a second installer in prose drifts from the script, and nothing tests it.
 
-Repo: the open workspace, if it is ai-stack or a repo born from it: `install.sh` at its root, and `cursor/rules/workflow-preferences.mdc` at the root or under `bootstrap/`. Another repo's `install.sh` may not know `--dry-run`, so never run it. If it is not, the repo that the `from <path><TAB><repo>` lines of `~/.agents/.ai-stack-manifest` name; without them, ask the user for the path. `~/.agents`, `~/.cursor` and `~/.claude` below are the folders `install.sh` reads (`$AGENTS_HOME`, `$CURSOR_HOME`, `$CLAUDE_HOME`, `$CLAUDE_CONFIG_DIR`).
+Repo: the open workspace, if it is ai-stack or a repo born from it: `install.sh` at its root, and `cursor/rules/workflow-preferences.mdc` at the root or under `bootstrap/`. Another repo's `install.sh` may not know `--dry-run`, so never run it. If it is not, the repo that the `from <path><TAB><repo>` lines of `~/.agents/.ai-stack-manifest` name; without them, ask the user for the path. `~/.agents`, `~/.cursor`, `~/.claude` and `~/.kiro` below are the folders `install.sh` reads (`$AGENTS_HOME`, `$CURSOR_HOME`, `$CLAUDE_HOME`, `$CLAUDE_CONFIG_DIR`, `$KIRO_HOME`). The skills folder of a tool is `skills/` in its folder.
 
 ## 1. Fetch
 
@@ -28,20 +28,24 @@ Write nothing in this step. Run `bash install.sh --dry-run` with the flags this 
 
 - `--personal-rules`, when the manifest lists a rule named in `PERSONAL_RULES` of `install.sh` (one that `bootstrap/org-layer.txt` lists does not count): without it, `--yes` leaves that rule at its old version.
 - `--claude-permissions`, when the manifest has `allow`, `ask` or `deny` lines, for the same reason.
-- `--only <tools>` (`cursor`, `claude`, `kiro`), when the plan has the installer of an agent CLI the user does not use. Ask which tools they use.
+- No flag for the tools: the manifest remembers the ones this machine chose, and the first line of the plan names them (`tools of this machine: ...`). The tools it lists as left alone stay out; add one (`--tools <name>`) only when the user asks for it.
 
-Two lines of the output stop the update until the user answers:
+Three lines of the output stop the update until the user answers:
+
+- `no tool chosen for this machine yet`: nothing was planned. Ask the user which tools they use (the tools on the `PATH` that the message lists are a hint, not the answer), and add `--tools <names>`.
 
 - `would ask (--yes does not answer it, --switch-repo does)`: the machine follows another repo. Name both. The update runs from the repo the machine follows; add `--switch-repo` only after the user says that the machine should move to this one.
 - `no repo recorded on this machine yet, and <repo> is one that others are born from`: ask whether their team has a repo born from it, and use that one if so.
+
+One warning does not stop the update, but goes to the user as it is: `an older version of the stack put its skills in ~/.agents/skills/`. Run the two commands it names (`bash install.sh --uninstall --only skills`, first with `--dry-run`, then the install) only after the user says yes to that.
 
 Report:
 
 - **Files and hooks**: from the dry run, what is new, what changes (with its diff), what is skipped (a symlink), and each `WARNING` that a current version will not be kept. Personal rules that it lists without the flag stay out of the ok: `--yes` does not install them.
 - **Remote installers**: every `would run (after a yes)` line (agent CLIs, RTK, copier, Matt's skills), with its command. `--yes` runs them all, so each one is part of the ok.
-- **Ponytail**: the dry run only names it. Diff the download against `~/.cursor/rules/ponytail.mdc` and `~/.claude/rules/ponytail.md`.
-- **Matt**: `install.sh` installs his whole set when `setup-matt-pocock-skills` is missing and never updates it, so the update is the skill's. Installed = keys of `~/.agents/.skill-lock.json` whose `source` is `mattpocock/skills`; stable set = the `skills` array of `.claude-plugin/plugin.json` in the clone. Three lists: new (in the set, not installed), not in Matt's list (installed, not in the set; never removed unless the user asks) and changed (`diff -rq` between the clone and the installed folder; paste the `SKILL.md` diff, name the other files).
-- **Broken links**: links in `~/.claude/skills/` whose target is gone.
+- **Ponytail**: the dry run only names it. Diff the download against the copy of each chosen tool (`~/.cursor/rules/ponytail.mdc`, `~/.claude/rules/ponytail.md`, `~/.kiro/steering/ponytail.md`); Kiro's differs from it in the frontmatter, which the install swaps.
+- **Matt**: `install.sh` copies his whole set into the skills folder of each chosen tool that has no `setup-matt-pocock-skills` in a folder it loads, and never updates it, so the update is the skill's. The clone is the source: a skill is a folder of the clone with a `SKILL.md`, and the stable set is the `skills` array of `.claude-plugin/plugin.json`. Installed = the folders of those names in the skills folder of each chosen tool and in `~/.agents/skills/` (where an older install put them; a link in `~/.claude/skills/` to one of them is that same folder). Three lists: new (in the stable set, not installed for a chosen tool), not in Matt's list (installed, not in the stable set; never removed unless the user asks) and changed (`diff -rq` between the clone and each installed folder; paste the `SKILL.md` diff, name the other files, and say when the copies of two tools differ from each other).
+- **Broken links**: links in `~/.claude/skills/` whose target is gone (left by a version that linked the skills).
 - **Pins**, the latest upstream against `install.sh`. Propose a bump; edit the pin only after the ok.
   - Ponytail: `gh api 'repos/DietrichGebert/ponytail/commits?path=.cursor/rules/ponytail.mdc&per_page=1' --jq '.[0].sha'`. If it differs, show the diff of `ponytail.mdc` between the two commits.
   - Skills CLI: `npm view skills version` against `SKILLS_CLI`.
@@ -59,8 +63,8 @@ Done when the user has the report and no file was written.
 After the ok, in this order:
 
 1. **Pins** the user confirmed, in `install.sh`.
-2. **Matt**, only the names in the ok: `npx --yes <SKILLS_CLI> add <MATT_SKILLS> -g -a cursor -y -s <name>`, repeating `-s`, with the values in `install.sh`. The add at the pinned commit is the update: a skill installed at a commit stays on it under `skills update`. Remove one only when the user asks (`npx --yes <SKILLS_CLI> remove <names> -g -y`).
-3. **Stack**: `bash install.sh --yes` with the flags of step 2. It also links the skills item 2 added.
+2. **Matt**, only the names in the ok. Changed: replace each installed folder of that name with the clone's (`rm -r <folder> && cp -R <clone folder> <folder>`), in every skills folder that has it. New: `cp -R` the clone's folder into the skills folder of each chosen tool, never into `~/.agents/skills/` nor into a tool the plan lists as left alone. No skills CLI here: the install ran it in a temporary `HOME` and copied from there, so no lock file knows these copies, and the clone at the pinned commit is the same source. Remove one only when the user asks (delete its folder).
+3. **Stack**: `bash install.sh --yes` with the flags of step 2.
 4. **Broken links** in the ok: `rm` each one. Only a link, never a real folder.
 
 `--yes` answers every question, so it is not the command for a partial ok. When what stays out is a whole tool or piece, narrow it with `--only`; for a single file or a remote installer, give the user the command to run in their own terminal, `bash install.sh` with the same flags and no `--yes`, which shows each diff and asks one by one.
