@@ -41,6 +41,8 @@ Since v2.1.283 an interactive session without `permissions.defaultMode` starts i
 
 ## Away mode
 
+An [optional piece](../README.md#optional-pieces): add it once with `./install.sh --only away-mode`.
+
 To leave a session working while you are away: the stack's [away mode](../README.md#away-mode) (what it denies, why, what it does not cover, what was measured). Without it, the first approval prompt stops the session until you come back, in auto mode too, since an `ask` rule prompts there as well.
 
 1. Open the session in a git worktree (`claude --worktree <name>`, [worktrees](https://code.claude.com/docs/en/worktrees)), so its commits stay on their own branch.
@@ -48,7 +50,7 @@ To leave a session working while you are away: the stack's [away mode](../README
 3. Type `/away-mode on`. The reply says `away mode: ON` and whether the session is in a worktree.
 4. When you are back, type `/away-mode off`, read the session's report (each step it was refused is listed there), review the branch, and push it yourself.
 
-`/away-mode status` shows the state. The switch is a file, `~/.claude/away-mode`, so it holds for every session on the machine while it exists, not only the one you typed it in. Only you can flip it: the agent cannot run the skill (`disable-model-invocation`), and its calls that would touch the file, the hook or the settings are denied. While away it also cannot write skills, commands or agents, change files under `~/.claude` (memory and plans, under `projects/` and `plans/`, stay writable), or call a skill that runs shell injection: leave a task that needs those for when you are back.
+`/away-mode status` shows the state. The switch is a file, `~/.claude/away-mode`, so it holds for every session on the machine while it exists, not only the one you typed it in. Only you run the skill (`disable-model-invocation`). If you know at the start that you will leave, Claude Code's own setting does it without this piece ([command](../README.md#away-mode)).
 
 ## Remote Control
 
@@ -57,13 +59,13 @@ With `remoteControlAtStartup`, every session you open shows in claude.ai/code an
 - `/resume` does not work through Remote Control: to resume an old session, run `claude --resume <id>` in a terminal on the machine (`/status` shows the id). Do not add `--remote-control` to `--resume`: the resumed session comes back with Remote Control through `remoteControlAtStartup`; if it does not show, run `/remote-control` in it.
 - A session opened by hand in a terminal ends with `/exit` there: through Remote Control `/exit` answers "/exit isn't available in this environment", and a message to an offline session only waits in the queue.
 
-To open and steer other sessions while away from the machine, ask the main session: the [`sessoes`](../claude-code/skills/sessoes/SKILL.md) skill opens them with `claude --bg`, follows them with `claude agents --json`, sends requests with `SendMessage` and stops them with `claude stop`. These are Claude Code's own background sessions ([agent view](https://code.claude.com/docs/en/agent-view)), without tmux: a new session shows in the app at once, and the notice that it finished reaches the main session with its answer. Third-party tools (claude-squad, ccmanager, Tmux-Orchestrator) were looked at and left out: they are screens for a person, not for a main session to drive, or they are no longer maintained.
+To open and steer other sessions while away from the machine, ask the main session: the [`sessoes`](../claude-code/skills/sessoes/SKILL.md) skill (an [optional piece](../README.md#optional-pieces): `./install.sh --only sessoes`) opens them with `claude --bg`, follows them with `claude agents --json`, sends requests with `SendMessage` and stops them with `claude stop`. These are Claude Code's own background sessions ([agent view](https://code.claude.com/docs/en/agent-view)), without tmux: a new session shows in the app at once, and the notice that it finished reaches the main session with its answer. Third-party tools (claude-squad, ccmanager, Tmux-Orchestrator) were looked at and left out: they are screens for a person, not for a main session to drive, or they are no longer maintained.
 
 ### Remote Control server
 
 To open a new session from the phone while no terminal is open on the machine, run the Remote Control server (`claude remote-control`) as a systemd user service. It starts at login, keeps the machine online under **Devices** in the app, and opens each **New session** in an empty folder, `~/claude-rc`, so a session does not start by reading all of `~/git`.
 
-1. Create the folder, run `claude` in it once to accept the trust question (without that the service exits with status 1), and put a `CLAUDE.md` in it saying there is no project there and that work in a repo is opened with the `sessoes` skill.
+1. Create the folder, run `claude` in it once to accept the trust question (without that the service exits with status 1), and put a `CLAUDE.md` in it saying there is no project there and that work in a repo is opened with the `sessoes` skill (optional, above).
 2. Write a settings file that turns auto mode off, where the sessions cannot change it. Without it the server opens phone sessions in auto mode, where the classifier blocks the trust step of the `sessoes` skill; neither `--permission-mode` nor `defaultMode` in `~/.claude/settings.json` changed that on 2.1.332. `--settings` is read once, at start, and Claude Code's help says to keep it where sessions cannot write (`claude remote-control --help`):
 
    ```zsh
@@ -133,4 +135,4 @@ The permission alone takes no screenshot: something must call the portal's `Scre
 - A new session shows in claude.ai/code without running `/remote-control`.
 - With the server: after a reboot, `systemctl --user is-active claude-rc` answers `active` and the machine shows online in the app with no terminal open.
 - In a new session, `git status` comes back in RTK's compact output, and an `rm` outside Claude Code's temp folder asks (the rm guard).
-- `/away-mode status` answers `away mode: off`.
+- With the optional piece `away-mode`: `/away-mode status` answers `away mode: off`.

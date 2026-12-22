@@ -69,6 +69,9 @@ ORG_RULES="" # the rules the Org layer file lists (only cursor/rules/<name>.mdc:
 # Rules in cursor/rules/ that only Cursor loads: Claude Code and Kiro have their own workflow-preferences.
 CURSOR_ONLY="workflow-preferences model-budget"
 PIECES="cli rtk skills rules"
+# Claude Code extras the owner uses, installed only when named in --only (README, Optional pieces). From
+# then on the manifest lists them, so later runs keep them up to date (want, extra_here).
+EXTRAS="away-mode sessoes"
 RTK_HOOK_PRESENT='.hooks.preToolUse[]? | select(.command == "rtk hook cursor")'
 RTK_HOOK_MERGE='.version //= 1 | .hooks.preToolUse = ((.hooks.preToolUse // []) + [{"command": "rtk hook cursor", "matcher": "Shell"}])'
 RTK_HOOK_REMOVE='.hooks.preToolUse |= map(select(.command != "rtk hook cursor")) | if .hooks.preToolUse == [] then del(.hooks.preToolUse) else . end | if .hooks == {} then del(.hooks) else . end'
@@ -81,8 +84,8 @@ CLAUDE_RTK_HOOK_REMOVE='.hooks.PreToolUse |= map(if (.hooks | type) == "array" t
 RM_GUARD=hooks/rm-fora-do-temp.py
 RM_GUARD_PRESENT='.hooks.PreToolUse[]?.hooks[]? | select((.command // "") | test("rm-fora-do-temp\\.py"))'
 # Away mode (claude-code/hooks/away_mode.py): while ~/.claude/away-mode exists, it denies every approval
-# prompt (PermissionRequest) and every git push and change to the switch or the settings (PreToolUse).
-# Two entries, both matcher "*", recorded apart; present as the rm guard is, by the file name.
+# prompt (PermissionRequest) and every git push (PreToolUse, with an `if` filter, so no other call starts
+# it). Two entries, recorded apart; present as the rm guard is, by the file name.
 AWAY=hooks/away_mode.py
 AWAY_PRE_PRESENT='.hooks.PreToolUse[]?.hooks[]? | select((.command // "") | test("away_mode\\.py"))'
 AWAY_ASK_PRESENT="${AWAY_PRE_PRESENT//PreToolUse/PermissionRequest}"
@@ -113,10 +116,12 @@ Usage: ./install.sh [options]
                      Pieces: cli (the agent CLIs and copier), rtk (RTK, its hooks, RTK.md,
                      the @RTK.md line in CLAUDE.md, Kiro's rtk.md),
                      skills (Matt Pocock's skills, update-stack, troglodita and the docs
-                     repo skills in each tool's skills folder, Claude Code's sessoes and
-                     away-mode),
+                     repo skills in each tool's skills folder),
                      rules (rules, steering, agents, Ponytail, Kiro permissions,
-                     Claude Code's rm guard and away mode hooks).
+                     Claude Code's rm guard hook).
+                     Optional pieces, for Claude Code, never installed unless named here:
+                     away-mode, sessoes (README, Optional pieces). Once installed, later
+                     runs keep them; --uninstall --only PIECE takes one out.
                      A tool alone gets all pieces; a piece alone goes to the chosen tools;
                      both: only that piece for those tools. A tool named here that
                      the machine had not chosen is chosen from then on, like --tools.
@@ -186,10 +191,10 @@ set_only() {
     if [[ " $TOOLS " == *" $part "* ]]; then
       ONLY_TOOLS+=" $part"
       ASKED+=" $part"
-    elif [[ " $PIECES " == *" $part "* ]]; then
+    elif [[ " $PIECES $EXTRAS " == *" $part "* ]]; then
       ONLY_PIECES+=" $part"
     else
-      die "unknown part '$part' in --only (tools: $TOOLS; pieces: $PIECES)"
+      die "unknown part '$part' in --only (tools: $TOOLS; pieces: $PIECES; optional pieces: $EXTRAS)"
     fi
   done
 }
@@ -228,10 +233,19 @@ want() {
     if [[ " $TOOLS " == *" $part "* ]]; then
       [[ -z $ONLY_TOOLS || " $ONLY_TOOLS " == *" $part "* ]] || return 1
       [[ " $CHOSEN " == *" $part "* ]] || return 1
+    elif [[ $MODE == install && -z $ONLY_PIECES && " $EXTRAS " == *" $part "* ]]; then
+      extra_here "$part" || return 1
     else
       [[ -z $ONLY_PIECES || " $ONLY_PIECES " == *" $part "* ]] || return 1
     fi
   done
+}
+
+# extra_here name: true when the manifest lists that optional piece, so an install goes on with it.
+# The hook counts too: older versions put it in with `rules`, without the skill on a `--only rules` machine.
+extra_here() {
+  [[ -e $AGENTS_HOME/$MANIFEST ]] || return 1
+  ours "$CLAUDE_HOME/skills/$1/SKILL.md" || { [[ $1 == away-mode ]] && ours "$CLAUDE_HOME/$AWAY"; }
 }
 
 # ask "question" -> 0 on yes. Without a terminal it answers no; --yes answers yes.
@@ -709,16 +723,16 @@ rm_guard_jq() {
 }
 
 # away_mode_jq: the merge, exact-match and remove expressions of the two away mode entries, built as
-# rm_guard_jq builds the rm guard's, with matcher "*" (every tool) and, for the second, PermissionRequest.
+# rm_guard_jq builds the rm guard's. AWAY_OLD matches the tool entry of v2.1.x, which ran on every call.
 away_mode_jq() {
   local cmd q
   printf -v cmd 'python3 %q' "$CLAUDE_HOME/$AWAY"
   q="$(jq -n --arg c "$cmd" '$c')"
-  AWAY_PRE_MERGE="${CLAUDE_RTK_HOOK_MERGE//'"rtk hook claude"'/"$q"}"
-  AWAY_PRE_MERGE="${AWAY_PRE_MERGE//'"Bash"'/'"*"'}"
+  AWAY_PRE_MERGE='.hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{"matcher": "Bash", "hooks": [{"type": "command", "if": "Bash(*git*push*)", "command": '"$q"'}]}])'
+  AWAY_OLD='.hooks.PreToolUse[]? | select(.matcher == "*") | .hooks[]? | select(.command == '"$q"')'
   AWAY_PRE_EXACT="${CLAUDE_RTK_HOOK_PRESENT//'"rtk hook claude"'/"$q"}"
   AWAY_PRE_REMOVE="${CLAUDE_RTK_HOOK_REMOVE//'"rtk hook claude"'/"$q"}"
-  AWAY_ASK_MERGE="${AWAY_PRE_MERGE//PreToolUse/PermissionRequest}"
+  AWAY_ASK_MERGE='.hooks.PermissionRequest = ((.hooks.PermissionRequest // []) + [{"matcher": "*", "hooks": [{"type": "command", "command": '"$q"'}]}])'
   AWAY_ASK_EXACT="${AWAY_PRE_EXACT//PreToolUse/PermissionRequest}"
   AWAY_ASK_REMOVE="${AWAY_PRE_REMOVE//PreToolUse/PermissionRequest}"
 }
@@ -804,7 +818,12 @@ away_mode() {
   elif ! command -v python3 >/dev/null; then
     warn "python3 is not on the PATH: away mode hooks not added to $file. Install Python 3.9 or later, then re-run."
   elif [[ -e $CLAUDE_HOME/$AWAY || $DRY_RUN == 1 ]]; then
-    add_hook "$file" "$AWAY_PRE_PRESENT" "$AWAY_PRE_MERGE" "away mode tool hook" "$file#away-mode-tool"
+    # The old entry of the stack goes and the new one comes in one change, so a no leaves the old one working.
+    if [[ -e $file ]] && ours "$file#away-mode-tool" && jq -e "$AWAY_OLD" "$file" >/dev/null; then
+      add_hook "$file" false "$AWAY_PRE_REMOVE | $AWAY_PRE_MERGE" "narrower away mode tool hook (it ran on every call)" "$file#away-mode-tool"
+    else
+      add_hook "$file" "$AWAY_PRE_PRESENT" "$AWAY_PRE_MERGE" "away mode tool hook" "$file#away-mode-tool"
+    fi
     add_hook "$file" "$AWAY_ASK_PRESENT" "$AWAY_ASK_MERGE" "away mode prompt hook" "$file#away-mode-prompt"
   fi
 }
@@ -1115,13 +1134,14 @@ claude_files() {
   while IFS= read -r -d '' src <&3; do
     rel="${src#"$stack/claude-code/"}"
     case $rel in
+      "$AWAY") want away-mode || continue ;;
       permissions.json) continue ;; # merged into settings.json by claude_permissions, not copied
       rules/* | agents/* | hooks/*) want rules || continue ;;
       # Claude Code only (claude --bg, SendMessage): real folders, next to its copies of the shared skills.
       skills/*)
-        want skills || continue
-        name="${rel#skills/}"
-        ! skill_link "${name%%/*}" || continue ;;
+        name="${rel#skills/}" && name="${name%%/*}"
+        if [[ " $EXTRAS " == *" $name "* ]]; then want "$name" || continue; else want skills || continue; fi
+        ! skill_link "$name" || continue ;;
       # CLAUDE.md and RTK.md. RTK.md is never adopted: rtk init -g writes it too.
       *) { want rtk && [[ $MODE != adopt || $rel == CLAUDE.md ]]; } || continue ;;
     esac
@@ -1132,22 +1152,26 @@ claude_files() {
 # The hook entries go in after the files they run are in place (rm_guard, away_mode). The uninstall
 # takes the RTK hook out last, so its removal meets the .bak (remove_hook).
 claude_settings() {
-  local file="$CLAUDE_HOME/settings.json"
+  local file="$CLAUDE_HOME/settings.json" name rest=""
   case $1 in
-    check) if { want rtk || want rules; } && [[ -e $file ]]; then json_object "$file"; fi ;;
+    check) if { want rtk || want rules || want away-mode; } && [[ -e $file ]]; then json_object "$file"; fi ;;
     add)
       if want rtk; then add_hook "$file" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_MERGE"; fi
       if want rules; then
         rm_guard add
-        away_mode add
         claude_permissions add
-      fi ;;
+      fi
+      if want away-mode; then away_mode add; fi
+      for name in $EXTRAS; do
+        if [[ -z $ONLY_PIECES && -d $(stack_root)/claude-code/skills/$name ]] && ! want "$name"; then rest+="${rest:+,}$name"; fi
+      done
+      if [[ -n $rest ]]; then log "optional pieces not on this machine: ${rest//,/, } (what they do: ${STACK_README}optional-pieces; to add: --only $rest)"; fi ;;
     remove)
       if want rules; then
         claude_permissions remove
         rm_guard remove
-        away_mode remove
       fi
+      if want away-mode; then away_mode remove; fi
       if want rtk; then remove_hook "$file" "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_RTK_HOOK_REMOVE" "$CLAUDE_RTK_HOOK_MERGE"; fi ;;
   esac
 }
@@ -1356,6 +1380,11 @@ choose_tools() {
     fi
   done
   [[ -n $CHOSEN ]] || die "no tool chosen: nothing changed (this repo has: $here)"
+  for t in $EXTRAS; do
+    [[ " $ONLY_PIECES " == *" $t "* ]] || continue
+    [[ -d $stack/claude-code/skills/$t ]] || die "this repo does not have the optional piece $t: nothing changed"
+    want claude || die "$t is a piece of Claude Code, which is not among the tools of this run: nothing changed (to add both: --only claude,$t)"
+  done
   log "tools of this machine: ${CHOSEN// /, }${rest:+ (left alone: $rest; --tools adds one)}"
 }
 

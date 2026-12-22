@@ -142,7 +142,9 @@ cmp -s "$REPO/cursor/rules/pt-br.mdc" "$CLAUDE_HOME/rules/pt-br.md"
 cmp -s "$REPO/claude-code/rules/workflow-preferences.md" "$CLAUDE_HOME/rules/workflow-preferences.md"
 cmp -s "$REPO/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
 cmp -s "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md"
-# A Claude Code only skill goes to ~/.claude/skills/ alone.
+# The optional pieces stay out until they are named; a Claude Code only skill goes to ~/.claude/skills/ alone.
+[[ ! -e $CLAUDE_HOME/skills/sessoes && ! -e $CLAUDE_HOME/skills/away-mode && ! -e $CLAUDE_HOME/$AWAY ]]
+ONLY_PIECES=" away-mode sessoes" copy_stack_files >/dev/null
 cmp -s "$REPO/claude-code/skills/sessoes/SKILL.md" "$CLAUDE_HOME/skills/sessoes/SKILL.md"
 cmp -s "$REPO/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
 cmp -s "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
@@ -151,7 +153,7 @@ grep -qF '!`python3 ~/.claude/'"$AWAY"' --switch $ARGUMENTS`' "$REPO/claude-code
 [[ ! -L $CLAUDE_HOME/skills/sessoes && ! -e $AGENTS_HOME/skills/sessoes && ! -e $CURSOR_HOME/skills/sessoes ]]
 # A link of that name (a shared skill, from a repo with its own) is not written through.
 (
-  CLAUDE_HOME="$SCRATCH/sl/claude" AGENTS_HOME="$SCRATCH/sl/agents" ONLY_TOOLS=" claude" ONLY_PIECES=" skills"
+  CLAUDE_HOME="$SCRATCH/sl/claude" AGENTS_HOME="$SCRATCH/sl/agents" ONLY_TOOLS=" claude" ONLY_PIECES=" sessoes"
   mkdir -p "$CLAUDE_HOME/skills" "$AGENTS_HOME/skills/sessoes"
   echo shared >"$AGENTS_HOME/skills/sessoes/SKILL.md"
   ln -s "$AGENTS_HOME/skills/sessoes" "$CLAUDE_HOME/skills/sessoes"
@@ -364,6 +366,7 @@ before="$(snapshot "$SCRATCH")"
   cursor_hook
   claude_hook
   rm_guard add
+  ONLY_PIECES=" away-mode" copy_stack_files
   away_mode add
   CLAUDE_PERMS=1 claude_permissions add
 ) </dev/null >/dev/null 2>&1
@@ -829,7 +832,7 @@ if command -v python3 >/dev/null; then
     MODE=uninstall rm_guard remove
     jq -e "$RM_GUARD_PRESENT" "$CLAUDE_HOME/settings.json"
   ) </dev/null >/dev/null
-  # Away mode: the hook's own checks, then its two entries (every tool call, every approval prompt), added
+  # Away mode: the hook's own checks, then its two entries (every git push, every approval prompt), added
   # once next to a foreign hook and undone, so the home comes back as it was.
   python3 "$REPO/claude-code/$AWAY" --selftest >/dev/null
   (
@@ -840,7 +843,23 @@ if command -v python3 >/dev/null; then
     cp "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
     before="$(snapshot "$SCRATCH/am")"
     away_mode add && away_mode add
-    jq -e --arg c "python3 $CLAUDE_HOME/$AWAY" '{matcher: "*", hooks: [{type: "command", command: $c}]} as $e | .model == "opus" and .hooks.PreToolUse == [.hooks.PreToolUse[0], $e] and .hooks.PermissionRequest == [$e]' "$CLAUDE_HOME/settings.json"
+    jq -e --arg c "python3 $CLAUDE_HOME/$AWAY" '{type: "command", command: $c} as $e | .model == "opus" and (.hooks.PreToolUse | length == 2 and .[1].matcher == "Bash" and .[1].hooks == [$e + {if: "Bash(*git*push*)"}]) and .hooks.PermissionRequest == [{matcher: "*", hooks: [$e]}]' "$CLAUDE_HOME/settings.json"
+    new="$(snapshot "$SCRATCH/am")"
+    MODE=uninstall away_mode remove
+    [[ $(snapshot "$SCRATCH/am") == "$before" ]]
+    # The tool entry of v2.1.x ran on every call: an install puts the narrow one in its place, in one
+    # change, so a dry run shows it whole and a no leaves the old one.
+    MODE=install
+    away_mode_jq
+    AWAY_PRE_MERGE='.hooks.PreToolUse += [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 '"$CLAUDE_HOME/$AWAY"'"}]}]'
+    add_hook "$CLAUDE_HOME/settings.json" "$AWAY_PRE_PRESENT" "$AWAY_PRE_MERGE" "away mode tool hook" "$CLAUDE_HOME/settings.json#away-mode-tool"
+    jq -e "$AWAY_OLD" "$CLAUDE_HOME/settings.json"
+    old="$(cat "$CLAUDE_HOME/settings.json")"
+    [[ $(DRY_RUN=1 away_mode add) == *'Bash(*git*push*)'* ]]
+    ASSUME_YES=0 away_mode add 2>/dev/null
+    jq -e --argjson old "$old" '.hooks.PreToolUse == $old.hooks.PreToolUse' "$CLAUDE_HOME/settings.json"
+    away_mode add
+    [[ $(snapshot "$SCRATCH/am") == "$new" ]]
     MODE=uninstall away_mode remove
     [[ $(snapshot "$SCRATCH/am") == "$before" ]]
     # A missing settings.json: the entries create it, and the uninstall leaves no file, no .bak and an empty manifest.
@@ -944,7 +963,7 @@ oldhome() {
   xhome "$1"
   export PATH="$XPATH"
   (
-    REPO="${XREPO:-$SCRATCH/x}" CHOSEN="$2" ASSUME_YES=1 ONLY_PIECES=" rules rtk"
+    REPO="${XREPO:-$SCRATCH/x}" CHOSEN="$2" ASSUME_YES=1 ONLY_PIECES=" rules rtk away-mode sessoes"
     : >"$AGENTS_HOME/$MANIFEST"
     copy_stack_files && for_tools tool_do settings add && install_ponytail
     while IFS= read -r -d '' src; do copy_file "$src" "$AGENTS_HOME/skills/${src#"$REPO/cursor/skills/"}"; done < <(find "$REPO/cursor/skills" -type f -print0)
@@ -1255,6 +1274,8 @@ for pid in $(jobs -p); do wait "$pid"; done
   out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
   if grep -q '^WARN' <<<"$out"; then false; fi
   grep -qx "tools cursor claude kiro" "$AGENTS_HOME/$MANIFEST"
+  # The older version installed the optional pieces on its own: they are not of `skills`, so they stay.
+  [[ -e $CLAUDE_HOME/skills/sessoes/SKILL.md && -e $CLAUDE_HOME/skills/away-mode/SKILL.md && -e $CLAUDE_HOME/$AWAY ]]
   for t in cursor claude kiro; do cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$(tool_fact "$t" T_SKILLS)/update-stack/SKILL.md"; done
   # The skill the person changed is theirs: the tools that read it there get no second copy, and are told.
   cmp -s "$REPO/cursor/skills/troglodita/SKILL.md" "$CLAUDE_HOME/skills/troglodita/SKILL.md"
@@ -1313,6 +1334,45 @@ for pid in $(jobs -p); do wait "$pid"; done
   [[ -e $SCRATCH/x12/cut && ! -e $CLAUDE_HOME/skills/tdd && ! -e $CLAUDE_HOME/skills/setup-matt-pocock-skills ]]
   bash "$SCRATCH/x/install.sh" --yes </dev/null >/dev/null 2>&1
   [[ $(cat "$CLAUDE_HOME/skills/tdd/SKILL.md") == tdd && -e $CLAUDE_HOME/skills/setup-matt-pocock-skills/SKILL.md && -z $(find "$CLAUDE_HOME/skills" -name '.stack-tmp-*') ]]
+)
+
+# [extras] An optional piece goes in only when --only names it, alone; later runs keep it up to date;
+# --uninstall --only takes it out and the next run does not bring it back. It is a piece of Claude Code.
+(
+  xhome "$SCRATCH/x17"
+  export PATH="$XPATH"
+  out="$(bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null 2>&1)"
+  grep -q "^==> optional pieces not on this machine: away-mode, sessoes (.*; to add: --only away-mode,sessoes)$" <<<"$out"
+  before="$(snapshot "$CLAUDE_HOME")"
+  [[ $before != *away?mode* && $before != *sessoes* && $(cat "$CLAUDE_HOME/settings.json") != *away_mode* ]]
+  bash "$SCRATCH/x/install.sh" --yes --only away-mode </dev/null >/dev/null 2>&1
+  [[ -e $CLAUDE_HOME/$AWAY && -e $CLAUDE_HOME/skills/away-mode/SKILL.md && ! -e $CLAUDE_HOME/skills/sessoes ]]
+  [[ $(grep -c "away_mode.py" "$CLAUDE_HOME/settings.json") == 2 ]]
+  echo old >>"$CLAUDE_HOME/skills/away-mode/SKILL.md"
+  out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
+  cmp -s "$REPO/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
+  grep -q "^==> optional pieces not on this machine: sessoes (" <<<"$out"
+  rm "$CLAUDE_HOME/skills/away-mode/SKILL.md.bak"
+  bash "$SCRATCH/x/install.sh" --uninstall --yes --only away-mode </dev/null >/dev/null 2>&1
+  [[ $(snapshot "$CLAUDE_HOME") == "$before" ]]
+  bash "$SCRATCH/x/install.sh" --yes </dev/null >/dev/null 2>&1
+  [[ $(snapshot "$CLAUDE_HOME") == "$before" ]]
+  # An older version put the hook in with `rules`: with no skill next to it, the piece still counts as here.
+  bash "$SCRATCH/x/install.sh" --yes --only away-mode </dev/null >/dev/null 2>&1
+  rm -r "$CLAUDE_HOME/skills/away-mode"
+  sed -i.tmp '\|skills/away-mode/|d' "$AGENTS_HOME/$MANIFEST" && rm "$AGENTS_HOME/$MANIFEST.tmp"
+  echo "# old" >>"$CLAUDE_HOME/$AWAY"
+  bash "$SCRATCH/x/install.sh" --yes </dev/null >/dev/null 2>&1
+  cmp -s "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
+  [[ -e $CLAUDE_HOME/skills/away-mode/SKILL.md ]]
+  # Without Claude Code in the run there is nothing to put it in: it stops, chosen on this machine or not.
+  if out="$(bash "$SCRATCH/x/install.sh" --yes --only cursor,sessoes </dev/null 2>&1)"; then false; fi
+  grep -q "sessoes is a piece of Claude Code, which is not among the tools of this run: nothing changed" <<<"$out"
+  xhome "$SCRATCH/x18"
+  before="$(snapshot "$SCRATCH/x18")"
+  if out="$(bash "$SCRATCH/x/install.sh" --yes --tools cursor --only sessoes </dev/null 2>&1)"; then false; fi
+  grep -q "sessoes is a piece of Claude Code" <<<"$out"
+  [[ $(snapshot "$SCRATCH/x18") == "$before" ]]
 )
 
 # [repo] A repo born without a tool's folder does not make the machine forget that tool: the run is
