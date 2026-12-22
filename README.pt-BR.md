@@ -75,7 +75,7 @@ Upgrade de versão sem manifesto: o primeiro install lista os arquivos e links d
 
 ## Fluxo dos agentes
 
-Em cada ferramenta, a `workflow-preferences` faz da sessão principal o despachante: ela planeja, decide, delega e revisa. Trabalho volumoso vai para os papéis `executor` (mecânico), `researcher` e `reviewer` (só leitura por instrução; têm shell para comandos de leitura), `implementer` (julgamento a cada passo) e, no Claude Code e no Kiro, `especialista` (segunda opinião antes de decisão crítica; no Cursor, `advisor`). Os modelos de cada papel estão nas rules: [Cursor](cursor/rules/workflow-preferences.mdc), [Claude Code](claude-code/rules/workflow-preferences.md), [Kiro](kiro/steering/workflow-preferences.md).
+Em cada ferramenta, a `workflow-preferences` faz da sessão principal o despachante: ela planeja, decide, delega e revisa. Trabalho volumoso vai para os papéis `executor` (mecânico), `researcher` e `reviewer` (só leitura por instrução; têm shell para comandos de leitura), `implementer` (julgamento a cada passo) e, no Claude Code e no Kiro, `especialista` (segunda opinião antes de decisão crítica; no Cursor, `advisor`). Os modelos de cada papel estão nas rules: [Cursor](cursor/rules/workflow-preferences.mdc), [Claude Code](claude-code/rules/workflow-preferences.md), [Kiro](kiro/steering/workflow-preferences.md). Antes de criar uma peça nova que alguém vai ter de manter (hook, skill, script de repo, serviço), o agente sugere uma vez procurar se ela já existe pronta.
 
 ## Repos de docs
 

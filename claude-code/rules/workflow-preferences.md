@@ -1,5 +1,5 @@
 ---
-description: Opus plans, delegates and reviews; declared subagents (executor, researcher, reviewer, implementer, especialista) execute; Fable advises and takes frontier work; follow issue-linked git conventions
+description: Opus plans, delegates and reviews; declared subagents (executor, researcher, reviewer, implementer, especialista) execute; Fable advises and takes frontier work; suggest a search before creating a new piece; follow issue-linked git conventions
 ---
 
 # Models and sub-agent delegation
@@ -71,6 +71,25 @@ consequences), and only when it's really warranted, ask the especialista before 
 - Most tasks, including most plan-mode work, don't need it.
 - Not the Claude Code advisor tool (`/advisor`): that one sees the whole conversation, so its
   read is anchored on yours.
+
+# Before creating something new
+
+Before the first line of a new piece that someone will have to maintain (hook, skill, rule, script
+that enters a repo, service, app, dependency), suggest a search, once, and wait for the answer:
+"Want me to check first whether this already exists?" A fix, a change to what exists, a document
+or a throwaway script goes straight ahead.
+
+After a yes, look in this order, reading the source instead of answering from memory:
+
+1. The tool the piece plugs into: its settings, `--help` and changelog, in the installed version.
+2. The user's or team's own repos.
+3. Third-party projects with active maintenance.
+
+Bring a short table with links: use as is, extend, or build. Using what exists is the default; to
+build, say why each candidate does not serve. The user decides.
+
+Why: from memory, the agent misses a feature released after its training, and each piece created is
+one more to maintain.
 
 # Git: branches and commits
 
