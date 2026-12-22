@@ -14,7 +14,8 @@ rules:
       - "git show"
       - "git show *"
       - "git remote"
-      - "git remote *"
+      - "git remote -v"
+      - "git remote get-url *"
       - "git rev-parse"
       - "git rev-parse *"
       - "which"
@@ -28,12 +29,25 @@ rules:
       - "rtk git show"
       - "rtk git show *"
       - "rtk git remote"
-      - "rtk git remote *"
+      - "rtk git remote -v"
+      - "rtk git remote get-url *"
       - "rtk git rev-parse"
       - "rtk git rev-parse *"
       - "rtk gain"
-      - "rtk gain *"
+      - "rtk gain --history"
       - "rtk --version"
+
+  # --output makes these three write a file, over one that exists. Kiro allows `git log *` by its own
+  # defaults, so leaving a line out of the list above is not enough. deny wins over every allow.
+  - capability: shell
+    effect: deny
+    match:
+      - "git diff *--output*"
+      - "git log *--output*"
+      - "git show *--output*"
+      - "rtk git diff *--output*"
+      - "rtk git log *--output*"
+      - "rtk git show *--output*"
 
   # Starting the stack's sub-agents does not prompt, as with the Agent tool in Claude Code.
   # Their tool calls still follow this file (the stricter of parent and sub-agent wins).
