@@ -2,6 +2,17 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v2.1.0 (2026-12-21)
+
+Minor: the away mode is new, and `install.sh --yes` now stops where it used to replace another repo's files. No file was renamed or removed, so nothing to migrate.
+
+- Away mode (Claude Code only): the hook `claude-code/hooks/away_mode.py` and the skill `/away-mode`, for a session left running with nobody at the screen. While it is on, a command that would open a permission prompt is denied, so the session goes on instead of waiting, and so are `git push`, any write under `~/.claude` (memory and plans excepted) or to skills, commands and agents, and a skill that runs shell when it loads. Only the person turns it on and off. `install.sh` copies the hook with the `rules` piece and the skill with `skills`, and adds two entries to `~/.claude/settings.json` (`PreToolUse` and `PermissionRequest`), which the uninstall takes out. It needs `python3` 3.9 or later, and starts it on every tool call, also when off. It is a guard against carelessness, not a sandbox (README, Away mode).
+- `claude-code/permissions.json`: the read-only commands are allowed in the form Claude writes (`git log`), which the RTK hook has honoured since 0.33.1, and `git push` asks, and `--output` and `--pre` are denied, in both forms, because an ask or deny rule in the plain form misses the command RTK rewrote ([rtk-ai/rtk#4644](https://github.com/rtk-ai/rtk/issues/4644), open). Still opt-in: run `install.sh --claude-permissions` again to get them. `install.sh` does not upgrade an RTK already on the machine, and one older than 0.33.1 needs the upgrade first. The older `rtk` rules it added stay until the uninstall and do no harm. A `Bash(rtk *)` of your own does: it lets `rtk proxy <any command>` through, so take it out.
+- `install.sh`: `--yes` no longer moves a machine to another repo. When the manifest says the machine follows another repo of the tree, it stops, exits 1 and changes nothing, whether or not a file differs; the new `--switch-repo` is the deliberate yes, and moves the whole machine. A script that relied on `--yes` for that needs the new option once, and so does the same repo at a new checkout path, because the manifest knows a repo by its path. The manifest now also notes the repo of a file it found identical. On a machine with no repo recorded yet, an install from ai-stack or a Template repo says that a team with a repo born from it installs from there. `/update-stack` checks the same before it writes.
+- `install.sh` leaves a skill's `__pycache__` out of the copy.
+- `/update-stack` reports a newer RTK release against the pin (`RTK_PIN`), with the changelog entries that touch the hook and the permission rules.
+- Docs: the Claude Code measurements redone on 2.1.354 and Opus 5.6.
+
 ## v2.0.1 (2026-12-21)
 
 Patch: two checks that let a defect through now stop it; nothing to migrate beyond v2.0.0's Migration, which a repo still on v1.x follows straight to this tag.
