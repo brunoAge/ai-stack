@@ -24,4 +24,4 @@ If a third-party launch is rejected for the spending limit, stop, say so, and su
 
 Do not use the Fable, Sonnet or Hydrogen models, even when Cursor's model list offers them. Leave the CLI Explore model at `default`.
 
-The user sets `other_models` to `closed` when Spending hits zero or a third-party request is rejected for the limit, and back to `open` by hand when the budget resets; nothing changes it automatically. Change a model id only after the user finishes a comparison.
+The user sets `other_models` to `closed` when Spending hits zero or a third-party request is rejected for the limit, and back to `open` by hand when the budget resets; nothing changes it automatically. Change a third-party model id only after the user finishes a comparison.

@@ -191,7 +191,7 @@ The shared rules are Cursor `.mdc` files with a frontmatter (`description`, `alw
 
 ### Model slugs are examples
 
-The model slugs in the workflow preferences and agent files are my choices for my plans and quotas: `opus`, `sonnet`, `haiku` and `fable` in Claude Code, `grok-4.7`, Composer 2.5 and `claude-opus-5-5-medium` in Cursor (plus `gemini-4-carbon` in `model-budget`), `claude-haiku-5.5`, `claude-sonnet-5.5`, `claude-opus-5.5` and `gpt-5.6-sol` in Kiro. Change them to models your account lists; the install ends by listing the files that hold them. Fable needs access to it: without it, set `model: opus` in `~/.claude/agents/especialista.md` and drop the "Fable doing the work" case from `~/.claude/rules/workflow-preferences.md`.
+The model slugs in the workflow preferences and agent files are my choices for my plans and quotas: `opus`, `sonnet`, `haiku` and `fable` in Claude Code, the latest `grok-*`, Composer 2.5 and `claude-opus-5-5-medium` in Cursor (plus `gemini-4-carbon` in `model-budget`), `claude-haiku-5.5`, `claude-sonnet-5.5`, `claude-opus-5.5` and `gpt-5.6-sol` in Kiro. Change them to models your account lists; the install ends by listing the files that hold them. Fable needs access to it: without it, set `model: opus` in `~/.claude/agents/especialista.md` and drop the "Fable doing the work" case from `~/.claude/rules/workflow-preferences.md`.
 
 ### Claude Code
 

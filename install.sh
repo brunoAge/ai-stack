@@ -958,7 +958,7 @@ install_ponytail() {
 # model_note: the model ids are the owner's; an agent whose model the account lacks fails.
 model_note() {
   local notes=()
-  if want rules cursor; then notes+=("$CURSOR_HOME/rules/workflow-preferences.mdc: grok-4.7, Composer 2.5, claude-opus-5-5-medium"); fi
+  if want rules cursor; then notes+=("$CURSOR_HOME/rules/workflow-preferences.mdc: latest grok-*, Composer 2.5, claude-opus-5-5-medium"); fi
   if want rules cursor && personal_ok model-budget && [[ -e $(stack_root)/cursor/rules/model-budget.mdc ]]; then notes+=("$CURSOR_HOME/rules/model-budget.mdc: gemini-4-carbon"); fi
   if want rules claude; then notes+=("$CLAUDE_HOME/agents/especialista.md: model: fable"); fi
   if want rules kiro; then notes+=("$KIRO_HOME/agents/*.md: model: claude-*-5.5 (paid plan), especialista gpt-5.6-sol"); fi

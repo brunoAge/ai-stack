@@ -6,7 +6,7 @@ alwaysApply: true
 
 # Parent chat
 
-The parent chat runs Grok 4.7, effort high, Fast on (`grok-4.7`, `reasoning_effort=high`, `fast=true`). Keep the parent on this model. Auto is out. This file is text: the parent pins a model only by launching a subagent.
+The parent chat runs the latest Grok, effort high, Fast on. Latest is the highest `grok-*` version in Cursor's model list, so a new release needs no edit here. Keep the parent on this model. Auto is out. This file is text: the parent pins a model only by launching a subagent.
 
 The parent is the dispatcher: it plans, decides, delegates and reviews what comes back. Run a tool inline when its output is small: a few file reads, greps or status checks, a short edit with exact wording, a routine commit. A subagent pays a fixed overhead (its own system prompt and tool definitions) before doing any work, so delegate only when the work would put more than that into the parent's context, can run in parallel, or is a long chain of steps: sweeps across many files, long logs or test output, web research, multi-file changes.
 
@@ -17,9 +17,9 @@ Each role is a `Task` subagent (`subagent_type: generalPurpose`) with the model 
 | Role | Use for | Model |
 |---|---|---|
 | `executor` | Specified mechanical work with bulky output or many steps: find-and-replace across many files, a test run with long logs, a scripted batch. Pick it without asking; a single command or one short edit stays inline. | Composer 2.5 (Cursor's own model, billed to the plan's included usage; slug as Cursor's model list shows it) |
-| `researcher` | Read-only investigation where only the conclusion matters. The prompt says to change nothing. | `grok-4.7`, effort high, Fast on |
-| `reviewer` | Read-only first-pass review of a diff against its task. The prompt says to change nothing. | `grok-4.7`, effort high, Fast on |
-| `implementer` | Execution that needs judgment at every step, in its own window. | `grok-4.7`, effort high, Fast on |
+| `researcher` | Read-only investigation where only the conclusion matters. The prompt says to change nothing. | latest `grok-*`, effort high, Fast on |
+| `reviewer` | Read-only first-pass review of a diff against its task. The prompt says to change nothing. | latest `grok-*`, effort high, Fast on |
+| `implementer` | Execution that needs judgment at every step, in its own window. | latest `grok-*`, effort high, Fast on |
 | `advisor` | Read-only second opinion when the approach is not chosen yet and undo is expensive, including an irreversible change. | `claude-opus-5-5-medium` (third-party call) |
 
 Give every subagent the full context in its prompt (it has no access to the chat). Review the result before acting. At the end of a phase, compact or start a fresh chat.
