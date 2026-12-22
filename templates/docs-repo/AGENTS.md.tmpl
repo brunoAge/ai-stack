@@ -44,6 +44,10 @@ Responda na ordem; o primeiro "sim" é o destino. Uma Sessão pode render mais d
 | 6 | É procedimento ou estado de um sistema só? | O README operacional (ou o `CONTEXT.md`, o `docs/adr/`) no repo do sistema, não aqui ([Sessão](patterns/agentes.md#sessão), passo 3); no Mapa, o campo `Docs` do sistema aponta para lá |
 | 7 | Nenhuma, ou na dúvida | Rascunho, em `_scratch/` ([Portaria](patterns/agentes.md#portaria)) |
 
+### Pedido, To-do e decisão
+
+Dentro do time e entre times, dizem o quê, por quê (com o que acontece se não for feito) e quando (com o motivo do prazo). O que falta fica escrito `a definir`, com quem responde. Chegou pedido sem por quê ou sem quando: pergunte antes de dar prioridade. As outras quatro perguntas, onde se usa e o porquê: [`patterns/5w2h.md`](patterns/5w2h.md).
+
 ### Caminho mínimo
 
 O obrigatório para qualquer time, na raiz:
@@ -64,10 +68,12 @@ Comandos na raiz. A regra de cada item (dono, prefixo, campos): [`patterns/indic
 **To-do novo:**
 
 1. Ache o Documento dono (em `patterns/`, `runbooks/` ou `guias/`) e o nome `todo/<prefixo>-<assunto>.md` ([Regra](patterns/indices.md#regra)).
-2. O arquivo começa com os três campos (na linha To-do, o nome do sistema como está no Mapa, para o grep achar); embaixo, o que falta e o aceite:
+2. O arquivo começa com os cinco campos (na linha To-do, o nome do sistema como está no Mapa, para o grep achar); embaixo, o que falta e o aceite:
 
    ```markdown
    - **To-do:** <o que falta, numa linha>
+   - **Por quê:** <o motivo, e o que acontece se não for feito>
+   - **Quando:** <a data e o motivo dela, ou "sem prazo" e o motivo>
    - **Padrão:** [`<dono>.md`](../<prateleira>/<dono>.md)
    - **Card:** —
    ```

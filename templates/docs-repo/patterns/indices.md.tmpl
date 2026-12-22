@@ -19,9 +19,9 @@ Lista que várias pessoas editam ao mesmo tempo não mora num arquivo só: cada 
 
 ## Campos
 
-O arquivo começa com os campos, um por linha, no formato `- **Nome:** valor`. O índice lê só eles. Embaixo dos campos vai o detalhe: o que falta, o aceite, o histórico curto. Link relativo à pasta do arquivo (`../patterns/agentes.md`).
+O arquivo começa com os campos, um por linha, no formato `- **Nome:** valor`. O índice sai deles. Embaixo dos campos vai o detalhe: o que falta, o aceite, o histórico curto. Link relativo à pasta do arquivo (`../patterns/agentes.md`).
 
-- Em `todo/`: `To-do` (a linha do índice), `Padrão` e `Card` (a chave do card em {{ tracker }}, com link; `—` sem card).
+- Em `todo/`: `To-do` (a linha do índice), `Padrão` e `Card` (a chave do card em {{ tracker }}, com link; `—` sem card). Entre o `To-do` e o `Padrão` vão `Por quê` e `Quando`, que o índice não mostra e que dizem a ordem da fila ([`5w2h.md`](5w2h.md)); To-do antigo sem os dois continua válido.
 - O primeiro link do campo `Padrão` é o dono e dá o prefixo. Nome sem o prefixo gera um aviso do script, não erro.
 - Depois do dono, separados por ` · `, vêm os outros Documentos que o To-do toca, inclusive um Caso.
 - O campo `Card` vale para qualquer tracker. O script também aceita `Jira`, o nome antigo, para quem traz To-dos de outro repo.

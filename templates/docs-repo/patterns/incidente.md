@@ -15,7 +15,7 @@ As Pendências ficam só na Passagem, não no Caso nem em `todo/`. Evidência e 
 
 No fechamento, a Passagem sai, o Documento da conclusão nasce, e a pasta fica com o Caso. A exigência do Documento da conclusão vale a partir daí.
 
-Esqueleto da Passagem:
+Esqueleto da Passagem. A Pendência de Primeiro vai em [5W2H](5w2h.md); a de Depois ganha o por quê e o quando já na linha, para a ordem ter motivo:
 
 ```markdown
 # Passagem: <incidente>
@@ -25,9 +25,13 @@ Esqueleto da Passagem:
 
 ## Pendências
 ### Primeiro
-- <a próxima ação, com quem e onde>
+- **<o quê: a próxima ação>**
+  - Por quê: <o que acontece se não for feita>
+  - Quando: <a hora ou a data, e o motivo>
+  - Quem e onde: <quem faz, em que sistema>
+  - Estado: <o que ela espera>
 ### Depois
-- <o resto, em ordem>
+- <o quê>: <por quê>; <quando>
 
 ## Pessoas
 - <quem>: <papel no incidente>
