@@ -77,6 +77,30 @@ class Test(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("cursor/rules/a.mdc", err)
 
+    def test_pares_do_template(self):
+        se = "{% if kind is defined and kind == 'template' %}"
+        grava(self.raiz, "LINEAGE.md", "- **Kind:** Template repo\n")
+        grava(self.raiz, "LINEAGE.md.tmpl", "- **Kind:** Docs repo\n")  # de cada repo: não se compara
+        tmpl = ("{#- comentário\ndo modelo -#}\n" + se + "# Modelo `{{ nome }}`\n\nSó do modelo.\n{% else %}# Time {{ time }}\n{% endif %}\n"
+                "Shell {{ shell }}{% if shell != 'zsh' %}: troque a marca{% endif %}. (a+b)\n"
+                "<!-- GERADO_INI: x -->\n(nenhum)\n<!-- GERADO_FIM -->\n")
+        md = ("# Modelo `docs-x`\n\nSó do modelo.\n\nShell `<shell>`: troque a marca. (a+b)\n"
+              "<!-- GERADO_INI: x -->\n- um\n- dois\n<!-- GERADO_FIM -->\n")
+        grava(self.raiz, "patterns/a.md.tmpl", tmpl)
+        grava(self.raiz, "patterns/a.md", md)
+        grava(self.raiz, "patterns/so-tmpl.md.tmpl", "x\n")
+        self.assertEqual(conferir.pares_divergentes(self.raiz), [])
+        self.assertEqual(self.roda()[0], 0)
+        grava(self.raiz, "patterns/a.md", md.replace("(a+b)", "(a+b) e mais"))  # editado só no .md
+        rc, err = self.roda()
+        self.assertEqual(rc, 1)
+        self.assertIn("patterns/a.md:5: Shell", err)
+        grava(self.raiz, "patterns/a.md", md)
+        grava(self.raiz, "patterns/a.md.tmpl", tmpl + "\nUma linha só no .tmpl.\n")
+        self.assertIn("patterns/a.md:", "".join(conferir.pares_divergentes(self.raiz)))
+        grava(self.raiz, "LINEAGE.md", "- **Kind:** Docs repo\n")  # um Docs repo não tem .tmpl a comparar
+        self.assertEqual(self.roda()[0], 0)
+
     def test_hook_le_o_indice_sem_vazar_o_git(self):
         if not shutil.which("git"):
             self.skipTest("sem git")

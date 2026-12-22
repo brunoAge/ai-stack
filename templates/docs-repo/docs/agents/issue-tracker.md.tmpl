@@ -1,4 +1,4 @@
-{#- Template source: a Template repo renders this into docs/agents/issue-tracker.md of each Docs repo born from it, and ai-stack's issue-tracker.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in docs/agents/issue-tracker.md (that one is the Template repo's own). This comment does not reach the repo. -#}
+{#- Template source: a Template repo renders this into docs/agents/issue-tracker.md of each Docs repo born from it, and ai-stack's issue-tracker.md.jinja renders it for the repo ai-stack makes. In a Template repo, edit both with the same text: docs/agents/issue-tracker.md is the Template repo's own, this one reaches its children, and conferir.py fails when they differ. This comment does not reach the repo. -#}
 # Issue tracker: {{ tracker }}
 
 Issues and specs for this repo live in {{ tracker }}, default project `{{ tracker_project }}`. Use the tracker's own tool (its MCP server or CLI, such as [`gh`](https://cli.github.com/manual/) for GitHub Issues), not the git host's pull requests.

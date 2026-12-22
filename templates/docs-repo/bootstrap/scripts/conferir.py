@@ -14,6 +14,8 @@ Lê o `Kind` do `LINEAGE.md` e roda o que vale para o repo, na ordem:
 - num Template repo, `sem_migracao.py` e `obrigatorias.py`, quando existem;
 - num Template repo, `diretorio.py --check`, quando existe (o diretório de pessoas que um Template repo pode ter);
 - cada peça `required` do `bootstrap/org-layer.txt`, quando há um, existe em `bootstrap/`;
+- num Template repo, cada `X.md` diz o mesmo que o `X.md.tmpl` ao lado: o `.tmpl` é o que chega aos filhos, e sem isto
+  a edição de um só passaria (menos o `LINEAGE.md`, que é de cada repo, e o bloco gerado do índice);
 - com `--hook`, nenhuma linha que o commit acrescenta é marcador de conflito: começa com `<<<<<<< ` ou
   `>>>>>>> `, ou é só `=======` (o que sobra de uma mescla do copier ou do git resolvida pela metade).
   Só as linhas acrescentadas, para um arquivo antigo que mostre um marcador não barrar todo commit. Não o
@@ -32,6 +34,7 @@ e chega igual ao hook e à CI do time. Só biblioteca padrão, para rodar també
 import argparse
 import concurrent.futures
 import glob
+import itertools
 import os
 import re
 import subprocess
@@ -69,6 +72,45 @@ def obrigatorias_faltando(raiz):
         partes = linha.split("#", 1)[0].split()
         if len(partes) == 2 and partes[0] == "required" and not os.path.exists(os.path.join(raiz, "bootstrap", partes[1])):
             out.append(partes[1])
+    return out
+
+
+SO_TEMPLATE = re.compile(r"\{% if kind is defined and kind == 'template' %\}(.*?)(?:\{% else %\}.*?)?\{% endif %\}", re.S)
+TAG = re.compile(r"(\{\{.*?\}\}|\{% if .*?%\}|\{% else %\}|\{% endif %\})")
+GERADO = re.compile(r"(<!-- GERADO_INI).*?(<!-- GERADO_FIM)", re.S)
+
+
+def linha_do_tmpl(linha):
+    """A regex do que uma linha do .tmpl pode virar: `{{ x }}` é qualquer texto; um `if` na linha, um dos lados ou nada."""
+    troca = lambda p: ".+" if p.startswith("{{") else "(?:(?:" if p.startswith("{% if") else ")|(?:" if "else" in p else "))?"
+    return "".join(troca(p) if i % 2 else re.escape(p) for i, p in enumerate(TAG.split(linha)))
+
+
+def pares_divergentes(raiz):
+    """`X.md:linha: texto` da primeira linha de cada X.md que o X.md.tmpl ao lado não gera.
+
+    Sem jinja, que o Python da pipeline pode não ter: lê só o que os .tmpl da árvore usam.
+    shortcut: um `if` de várias linhas que não seja o do Template repo sai como divergência; trate-o aqui se um .tmpl precisar.
+    """
+    out = []
+    for tmpl in sorted(glob.glob(os.path.join(raiz, "**", "*.md.tmpl"), recursive=True)):
+        md = tmpl[:-len(".tmpl")]
+        rel = os.path.relpath(md, raiz).replace(os.sep, "/")
+        if rel == "LINEAGE.md" or not os.path.isfile(md):
+            continue
+        with open(md, encoding="utf-8") as f:
+            linhas = GERADO.sub(r"\1\2", f.read()).split("\n")
+        with open(tmpl, encoding="utf-8") as f:
+            t = re.sub(r"\{#-?.*?(?:-#\}\s*|#\})", "", f.read(), flags=re.S)
+        modelo = GERADO.sub(r"\1\2", SO_TEMPLATE.sub(r"\1", t)).split("\n")
+        for n, (a, b) in enumerate(itertools.zip_longest(linhas, modelo), 1):
+            try:
+                igual = a is not None and b is not None and re.fullmatch(linha_do_tmpl(b), a)
+            except re.error:
+                igual = False
+            if not igual:
+                out.append(f"{rel}:{n}: {'(o .tmpl tem mais linhas)' if a is None else a[:120]}")
+                break
     return out
 
 
@@ -183,6 +225,11 @@ def roda_tudo(raiz, arvore, repo, env, falhas, t0):
         falhas.append("Org layer")
         print("--- Org layer: peça required ausente em bootstrap/: " + ", ".join(faltam)
               + " (volta com a Template update; se foi apagada de propósito, fale com quem cuida do Template repo)\n", file=sys.stderr)
+    pares = pares_divergentes(raiz) if k == "template" else []
+    if pares:
+        falhas.append("par .md e .md.tmpl")
+        print("--- par .md e .md.tmpl: o texto difere a partir destas linhas. O .tmpl é o que chega aos filhos: ponha o mesmo\n"
+              "texto nos dois; o que é só deste repo fica, no .tmpl, dentro do if de Template repo\n" + "\n".join(pares) + "\n", file=sys.stderr)
     if falhas:
         print(f"conferir: {len(falhas)} falha(s): {', '.join(falhas)}. Corrija o que a saída acima diz"
               " (índice velho: python3 bootstrap/scripts/indices.py) e rode de novo: python3 bootstrap/scripts/conferir.py", file=sys.stderr)
