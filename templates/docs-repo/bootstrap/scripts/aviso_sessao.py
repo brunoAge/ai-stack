@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aviso de início de sessão: diz quando a main está atrás do origin e quando o Parent repo tem versão nova.
+"""Aviso de início de sessão: main atrás do origin, Parent repo com versão nova, máquina com a stack de um commit velho.
 
 O Claude Code o roda ao abrir ou retomar uma sessão neste repo (hook `SessionStart` do
 `.claude/settings.json` da raiz, que vem do modelo); à mão, na raiz:
@@ -7,8 +7,11 @@ O Claude Code o roda ao abrir ou retomar uma sessão neste repo (hook `SessionSt
     python3 bootstrap/scripts/aviso_sessao.py
 
 Por quê: o clone atrasado faz a Sessão gravar sobre um Documento velho, e a Template update só acontece
-quando alguém lembra de olhar o Parent repo. Com o aviso, a sessão vê os dois e propõe `git pull` ou a
-skill `update-docs-repo`; quem decide continua sendo a pessoa.
+quando alguém lembra de olhar o Parent repo. E a stack chega ao repo e para ali: rule, skill e hook só valem na
+máquina depois de um `install.sh`, e uma correção num hook de segurança ficaria parada sem ninguém ver. Com o
+aviso, a sessão vê os três e propõe `git pull`, a skill `update-docs-repo` ou a `update-stack`; quem decide
+continua sendo a pessoa. O commit que a máquina tem é a linha `at` do manifesto do `install.sh`; sem ela
+(instalação antiga, parcial ou de outro repo), não diz nada.
 
 Rede, só o git, com prazo curto e calado: um `git fetch` do origin e um `git ls-remote --tags` do Parent
 repo (o `_src_path` do arquivo de respostas), lado a lado, cada um morto depois de TEMPO segundos, sem
@@ -82,6 +85,28 @@ def espera(p, ate):
         return None
 
 
+def maquina_atras(raiz, padrao):
+    """O aviso de que a branch padrão local tem mudança da stack que o último install.sh não levou à máquina, ou None."""
+    casa = os.environ.get("AGENTS_HOME") or os.path.join(os.path.expanduser("~"), ".agents")
+    try:
+        with open(os.path.join(casa, ".ai-stack-manifest"), encoding="utf-8") as f:
+            m = re.search(r"^at (.+)\t([0-9a-f]{40,64})$", f.read(), re.M)
+    except OSError:
+        return None
+    if not m or not os.path.isdir(m.group(1)):
+        return None
+    # Pelo .git comum, não pela pasta: a sessão ou o install.sh pode estar numa worktree do mesmo clone.
+    gits = [os.path.join(p, git(p, "rev-parse", "--git-common-dir") or "?") for p in (m.group(1), raiz)]
+    if not all(map(os.path.isdir, gits)) or not os.path.samefile(*gits):
+        return None
+    # Só o que o install.sh instala: um Documento de bootstrap/ que mudou não deixa a máquina atrás.
+    n = git(raiz, "rev-list", "--count", f"{m.group(2)}..refs/heads/{padrao}", "--", "install.sh",
+            *(f"bootstrap/{p}" for p in ("cursor", "claude-code", "kiro", "org-layer.txt")))
+    if n and n != "0":
+        return f"A stack desta máquina está {n} commit(s) atrás da {padrao} deste repo: skill update-stack (ou bash install.sh num terminal)."
+    return None
+
+
 def avisos(raiz, tempo=TEMPO):
     src, commit = respostas(raiz)
     if not git(raiz, "rev-parse", "--git-dir"):
@@ -97,6 +122,9 @@ def avisos(raiz, tempo=TEMPO):
     n = git(raiz, "rev-list", "--count", f"refs/heads/{padrao}..refs/remotes/origin/{padrao}")
     if n and n != "0":
         out.append(f"A {padrao} deste clone está {n} commit(s) atrás do origin: git pull na {padrao} antes de gravar.")
+    atras = maquina_atras(raiz, padrao)
+    if atras:
+        out.append(atras)
     lista = espera(tags, ate) if tags else None
     if lista:
         vs = [(versao(t), t) for t in re.findall(r"refs/tags/(v\d+\.\d+\.\d+)$", lista, re.M)]

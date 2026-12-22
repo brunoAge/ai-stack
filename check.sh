@@ -573,13 +573,13 @@ echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
   out="$(bash "$SCRATCH/g/install.sh" --only claude,rules </dev/null 2>&1)"
   grep -qF "      $CLAUDE_HOME/agents/executor.md (from $REPO)" <<<"$out"
   if grep -q "reviewer.md (from" <<<"$out"; then false; fi # identical: not listed
-  grep -q "nothing changed: run install.sh from $REPO" <<<"$out"
+  grep -q "nothing changed in your home folder: run install.sh from $REPO" <<<"$out"
   [[ $(snapshot "$SCRATCH/gh") == "$mid" ]]
   # --yes, what an agent runs with, does not move the machine to another repo: it stops, exit 1.
   rc=0
   out="$(bash "$SCRATCH/g/install.sh" --yes --only claude,rules </dev/null 2>&1)" || rc=$?
   [[ $rc == 1 ]]
-  grep -q "add --switch-repo to move the machine to $SCRATCH/g" <<<"$out"
+  grep -q "Moving the machine to $SCRATCH/g .* an agent asks them, and adds --switch-repo only after they say yes" <<<"$out"
   [[ $(snapshot "$SCRATCH/gh") == "$mid" ]]
   bash "$SCRATCH/g/install.sh" --yes --switch-repo --only claude,rules </dev/null >/dev/null 2>&1
   [[ $(tail -1 "$CLAUDE_HOME/agents/executor.md") == team ]]
@@ -701,6 +701,57 @@ rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
   [[ -z $(git config --get core.hooksPath || true) ]]
 )
 rm -rf "${SCRATCH:?}/g" "${SCRATCH:?}/plain" "${SCRATCH:?}/alheio"
+# record_commit: the commit the machine has, one line, only from a run that installs every piece; the lock
+# stops a full install from another repo and still turns on that repo's git hooks; a switch and a full
+# uninstall drop the line. No agent CLI, rtk or npx: the remote steps fail against the stubs, so the exit is 1.
+(
+  export CURSOR_HOME="$SCRATCH/c/cursor" CLAUDE_HOME="$SCRATCH/c/claude" KIRO_HOME="$SCRATCH/c/kiro" AGENTS_HOME="$SCRATCH/c/agents" PATH="$SCRATCH/bin:/usr/bin:/bin"
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid
+  m="$AGENTS_HOME/$MANIFEST"
+  for r in c1 c2; do
+    mkdir -p "$SCRATCH/$r/bootstrap" "$SCRATCH/$r/.githooks" && cp -a "$REPO/cursor" "$REPO/claude-code" "$SCRATCH/$r/bootstrap/" && cp "$REPO/install.sh" "$SCRATCH/$r/"
+    git init -q "$SCRATCH/$r" && git -C "$SCRATCH/$r" add -A && git -C "$SCRATCH/$r" commit -qm 1
+  done
+  bash "$SCRATCH/c1/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1 || true
+  if grep -q '^at ' "$m"; then false; fi # one piece: the others may be behind
+  bash "$SCRATCH/c1/install.sh" --only claude </dev/null >/dev/null 2>&1 || true
+  if grep -q '^at ' "$m"; then false; fi # no terminal, no --yes: what differs was kept
+  for _ in 1 2; do
+    bash "$SCRATCH/c1/install.sh" --yes --only claude </dev/null >/dev/null 2>&1 || true
+    [[ $(grep '^at ' "$m") == "at $SCRATCH/c1"$'\t'"$(git -C "$SCRATCH/c1" rev-parse HEAD)" ]]
+    git -C "$SCRATCH/c1" commit -qm 2 --allow-empty
+  done
+  mid="$(snapshot "$SCRATCH/c")" # from here HEAD of c1 is one commit past the line
+  bash "$SCRATCH/c1/install.sh" --dry-run --yes --only claude </dev/null >/dev/null 2>&1
+  [[ $(snapshot "$SCRATCH/c") == "$mid" ]]
+  if out="$(bash "$SCRATCH/c2/install.sh" --yes </dev/null 2>&1)"; then false; fi
+  grep -q 'nothing changed in your home folder' <<<"$out"
+  [[ $(snapshot "$SCRATCH/c") == "$mid" && $(git -C "$SCRATCH/c2" config --get core.hooksPath) == .githooks ]]
+  bash "$SCRATCH/c2/install.sh" --yes --switch-repo --only claude,rules </dev/null >/dev/null 2>&1 || true
+  if grep -q '^at ' "$m"; then false; fi
+  bash "$SCRATCH/c2/install.sh" --yes --only claude </dev/null >/dev/null 2>&1 || true
+  grep -q "^at $SCRATCH/c2"$'\t' "$m"
+  at="$(grep '^at ' "$m")"
+  git -C "$SCRATCH/c2" commit -qm 2 --allow-empty
+  bash "$SCRATCH/c2/install.sh" --yes --only cursor </dev/null >/dev/null 2>&1 || true
+  [[ $(grep '^at ' "$m") == "$at" ]] # Claude Code's files are on this machine too, and may be behind
+  bash "$SCRATCH/c2/install.sh" --yes --only cursor,claude </dev/null >/dev/null 2>&1 || true
+  [[ $(grep '^at ' "$m") == "at $SCRATCH/c2"$'\t'"$(git -C "$SCRATCH/c2" rev-parse HEAD)" ]]
+  bash "$SCRATCH/c2/install.sh" --uninstall --yes --only cursor </dev/null >/dev/null 2>&1
+  grep -q '^at ' "$m"
+  bash "$SCRATCH/c2/install.sh" --uninstall --yes --only claude </dev/null >/dev/null 2>&1
+  if grep -q '^at ' "$m"; then false; fi # nothing left, though --only named one tool
+  # A .git that takes no config: a warning, and the install goes on.
+  git -C "$SCRATCH/c2" config --unset core.hooksPath
+  : >"$SCRATCH/c2/.git/config.lock"
+  out="$(bash "$SCRATCH/c2/install.sh" --yes </dev/null 2>&1 || true)"
+  grep -q 'not turned on' <<<"$out"
+  grep -q "^at $SCRATCH/c2"$'\t' "$m"
+  bash "$SCRATCH/c2/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
+  if grep -q '^at ' "$m"; then false; fi
+)
+rm -rf "${SCRATCH:?}/c" "${SCRATCH:?}/c1" "${SCRATCH:?}/c2" "${SCRATCH:?}/downloads"
+
 # The rm guard: the hook's own asserts, its answer to real PreToolUse input, and its settings.json
 # entry, added once next to foreign hooks and undone, so the homes come back as they were.
 if command -v python3 >/dev/null; then

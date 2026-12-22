@@ -28,7 +28,8 @@ FAILED="" # remote steps that failed; the run goes on and exits non-zero at the 
 export PATH="$HOME/.local/bin:$PATH"
 # The install manifest, in AGENTS_HOME: one line "<kind> <path>" (kind: file, hook, line, link,
 # allow, ask, deny; made for a hook config the stack created) per change the install made, so the
-# uninstall undoes only those and keeps what was there before.
+# uninstall undoes only those and keeps what was there before. Two more kinds undo nothing: from
+# (record_source) and at (record_commit).
 # It is never removed: emptied by a full uninstall, it still tells a later run that nothing is left.
 MANIFEST=.ai-stack-manifest
 COPIER_PIN=9.19.1 # copier makes and updates the docs repos; pinned so every machine merges updates the same way (docs/adr/0001)
@@ -38,6 +39,8 @@ COPIER_PIN=9.19.1 # copier makes and updates the docs repos; pinned so every mac
 # https://github.com/vercel-labs/skills/blob/main/docs/commands.md).
 SKILLS_CLI=skills@1.9.0
 MATT_SKILLS=mattpocock/skills@6634aff3416b6cd9cc6ac825ab68349096ff35eb
+# The sections the messages cite exist only in ai-stack's README, not in the README of a repo born from it.
+STACK_README=https://github.com/brunoAge/ai-stack#
 PONYTAIL_URL=https://raw.githubusercontent.com/DietrichGebert/ponytail/2a1fe842d078cf66ec7f3e6096a8ca4279c2cad7/.cursor/rules/ponytail.mdc
 # RTK: the installer script at the commit of the release tag, and the release it installs. The installer
 # reads RTK_VERSION instead of asking GitHub for the latest release, and refuses a binary whose SHA-256
@@ -289,7 +292,7 @@ decide_personal() {
   elif [[ $ASSUME_YES == 1 ]]; then
     PERSONAL=0
     log "personal rules skipped: --yes does not include them (add --personal-rules)"
-  elif ask "Also install the owner's personal rules ($here)? $(personal_about "$here") They are the ai-stack owner's habits, not defaults (README, Personal and core rules)."; then
+  elif ask "Also install the owner's personal rules ($here)? $(personal_about "$here") They are the ai-stack owner's habits, not defaults (${STACK_README}personal-and-core-rules)."; then
     PERSONAL=1
   else
     PERSONAL=0
@@ -391,6 +394,24 @@ record_source() {
 # source_of path: the repo the manifest says the file at path came from; empty when it says none.
 source_of() {
   P="from $1"$'\t' awk 'index($0, ENVIRON["P"]) == 1 { print substr($0, length(ENVIRON["P"]) + 1); exit }' "$AGENTS_HOME/$MANIFEST" 2>/dev/null || true
+}
+
+# record_commit: notes in the manifest the commit this install came from, as its one line
+# "at <repo><TAB><commit>", so aviso_sessao.py can say that the repo has stack changes this machine lacks.
+# Not with --only naming pieces, or leaving out a tool this machine has (the others may be behind), nor with
+# no terminal and no --yes (every file that differs was kept): the line stays as it was, and the notice with it.
+record_commit() {
+  local m="$AGENTS_HOME/$MANIFEST" sha
+  [[ $DRY_RUN != 1 && -z $ONLY_PIECES && ($ASSUME_YES == 1 || -t 0) && -e $m ]] || return 0
+  if [[ -n $ONLY_TOOLS ]]; then
+    want cursor || ! grep -qF "from $CURSOR_HOME/" "$m" || return 0
+    want claude || ! grep -qF "from $CLAUDE_HOME/" "$m" || return 0
+    want kiro || ! grep -qF "from $KIRO_HOME/" "$m" || return 0
+  fi
+  sha="$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null)" || return 0
+  awk '!/^at /' "$m" >"$m.new"
+  printf 'at %s\t%s\n' "$REPO" "$sha" >>"$m.new"
+  mv "$m.new" "$m"
 }
 
 # ours path: true when the manifest lists path. No manifest (--legacy-uninstall, or a dry run
@@ -721,7 +742,7 @@ claude_permissions() {
   if [[ -e $file ]]; then diff -u "$file" "$tmp" || true; else jq -c . "$tmp"; fi
   if [[ $DRY_RUN == 1 ]]; then
     if [[ $CLAUDE_PERMS == 1 ]]; then log "would add these permission rules to $file"; else log "would ask to add these permission rules to $file (--claude-permissions adds them without asking; --yes alone skips them)"; fi
-  elif [[ $CLAUDE_PERMS == 1 ]] || ask "Add these permission rules (allow read-only commands, ask before git push, deny --output and --pre) to $file (README, Claude Code permissions)?"; then
+  elif [[ $CLAUDE_PERMS == 1 ]] || ask "Add these permission rules (allow read-only commands, ask before git push, deny --output and --pre) to $file? With the RTK hook, the allowed reads (cat, grep...) also reach files outside the repo without a question, such as a token file in your home folder (${STACK_README}claude-code-permissions)."; then
     if [[ -e $file ]]; then backup "$file"; fi
     while IFS=$'\t' read -r k n; do record "$k" "$file#$k:$n"; done < <(jq -r 'to_entries[] | .key as $k | .value[] | "\($k)\t\(.)"' <<<"$rules")
     if [[ -e $file ]]; then write_into "$tmp" "$file"; else record made "$file#made" && mkdir -p "$(dirname "$file")" && cp "$tmp" "$file"; fi
@@ -942,7 +963,7 @@ model_note() {
   if want rules claude; then notes+=("$CLAUDE_HOME/agents/especialista.md: model: fable"); fi
   if want rules kiro; then notes+=("$KIRO_HOME/agents/*.md: model: claude-*-5.5 (paid plan), especialista gpt-5.6-sol"); fi
   ((${#notes[@]})) || return 0
-  log "if your account does not have these models, change them (README, Model slugs are examples):"
+  log "if your account does not have these models, change them (${STACK_README}model-slugs-are-examples):"
   printf '      %s\n' "${notes[@]}"
 }
 
@@ -998,9 +1019,15 @@ uninstall() {
   ASSUME_YES=1
   uninstall_steps
   # A full legacy uninstall leaves the empty manifest too, so a later run neither goes by content nor adopts.
-  if [[ -z $ONLY_TOOLS$ONLY_PIECES ]]; then mkdir -p "$AGENTS_HOME" && : >>"$m"; fi
+  if [[ -z $ONLY_TOOLS$ONLY_PIECES ]]; then
+    mkdir -p "$AGENTS_HOME" && : >>"$m"
+  fi
+  # Nothing installed is left to be behind the repo: a full uninstall, or --only naming all there was.
+  if [[ -e $m ]] && { [[ -z $ONLY_TOOLS$ONLY_PIECES ]] || ! grep -q '^from ' "$m"; }; then
+    awk '!/^at /' "$m" >"$m.new" && mv "$m.new" "$m"
+  fi
   if [[ -s $m ]]; then log "kept $m: it still lists what the uninstall left in place"; fi
-  log "uninstalled. CLIs, RTK and Matt's skills stay: see README, Uninstall."
+  log "uninstalled. CLIs, RTK and Matt's skills stay: see ${STACK_README}uninstall"
 }
 
 # adoptable src dst origin: adds dst to ADOPT when it is a plain file identical to src or to an
@@ -1088,11 +1115,12 @@ switch_check() {
   q="Move this machine to $REPO? From then on its updates come from there. Without --yes, a file that differs still shows its diff and asks before it is replaced."
   if [[ $DRY_RUN == 1 ]]; then log "would ask (--yes does not answer it, --switch-repo does): $q"; return 0; fi
   if [[ $SWITCH_REPO == 1 ]]; then log "yes (--switch-repo): $q"
-  elif [[ $ASSUME_YES == 1 ]]; then die "nothing changed: --yes does not answer this. Run install.sh from ${others//,/ or }, the repo this machine follows, or add --switch-repo to move the machine to $REPO (also when it is the same repo at a new path)"
-  elif ! ask "$q"; then log "nothing changed: run install.sh from ${others//,/ or } to keep those files"; return 1
+  elif [[ $ASSUME_YES == 1 ]]; then die "nothing changed in your home folder: --yes does not answer this. Run install.sh from ${others//,/ or }, the repo this machine follows. Moving the machine to $REPO (also when it is the same repo at a new path) is the person's choice: an agent asks them, and adds --switch-repo only after they say yes"
+  elif ! ask "$q"; then log "nothing changed in your home folder: run install.sh from ${others//,/ or } to keep those files"; return 1
   fi
   # The whole machine moves, also the files this run leaves alone: otherwise the next --yes from here would stop.
-  R="$REPO" awk -F'\t' '/^from / { print $1 "\t" ENVIRON["R"]; next } { print }' "$m" >"$m.new"
+  # The at line goes: its commit is of the repo left behind.
+  R="$REPO" awk -F'\t' '/^at / { next } /^from / { print $1 "\t" ENVIRON["R"]; next } { print }' "$m" >"$m.new"
   mv "$m.new" "$m"
 }
 
@@ -1138,7 +1166,9 @@ hooks_path() {
   elif [[ $DRY_RUN == 1 ]]; then
     log "would run: git -C $top config core.hooksPath .githooks"
   else
-    git -C "$top" config core.hooksPath .githooks && log "git hooks of $top on: core.hooksPath .githooks"
+    # A failure (a leftover config.lock, a read-only .git) must not stop the install, which comes after this.
+    if git -C "$top" config core.hooksPath .githooks; then log "git hooks of $top on: core.hooksPath .githooks"
+    else warn "git hooks of $top not turned on (above): run git -C $top config core.hooksPath .githooks"; fi
   fi
 }
 
@@ -1149,6 +1179,10 @@ install_stack() {
   if command -v kiro-cli >/dev/null; then WITH_KIRO=1; fi
   if [[ $WITH_KIRO != 1 && (-z $ONLY_TOOLS) ]]; then log "Kiro CLI not found, Kiro part skipped (--kiro installs it)"; fi
   load_org_layer
+  # Before switch_check: it is a setting of this clone, whichever repo the machine follows (ai-stack's own
+  # clone needs its pre-push guard). Only in a full install: --only names the pieces to touch, and the git
+  # hooks are none of them.
+  if [[ -z $ONLY_TOOLS$ONLY_PIECES ]]; then hooks_path "$REPO"; fi
   switch_check || return 0
   if want cli cursor; then install_cli "Cursor CLI" agent https://cursor.com/install https://cursor.com/docs/cli/installation; fi
   if want cli claude; then install_cli "Claude Code" claude https://claude.ai/install.sh https://code.claude.com/docs/en/setup; fi
@@ -1170,8 +1204,7 @@ install_stack() {
   if want skills claude; then link_claude_skills; fi
   if want rules cursor; then retire_model_slots; fi
   model_note
-  # Only in a full install: --only names the pieces to touch, and the git hooks are none of them.
-  if [[ -z $ONLY_TOOLS$ONLY_PIECES ]]; then hooks_path "$REPO"; fi
+  record_commit
   if [[ $DRY_RUN == 1 ]]; then
     log "dry run done: nothing was written or downloaded"
   else

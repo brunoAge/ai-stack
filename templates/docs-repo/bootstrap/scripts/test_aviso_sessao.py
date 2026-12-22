@@ -13,6 +13,12 @@ class Test(unittest.TestCase):
     def setUp(self):
         self.base = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.base)
+        # O manifesto de verdade desta máquina não entra no teste.
+        self.casa = os.path.join(self.base, "agents")
+        os.makedirs(self.casa)
+        velho = os.environ.get("AGENTS_HOME")
+        os.environ["AGENTS_HOME"] = self.casa
+        self.addCleanup(lambda: os.environ.pop("AGENTS_HOME") if velho is None else os.environ.update(AGENTS_HOME=velho))
         self.pai = os.path.join(self.base, "pai")
         os.makedirs(self.pai)
         git(self.pai, "init", "-q", "-b", "main")
@@ -44,6 +50,39 @@ class Test(unittest.TestCase):
         git(self.filho, "pull", "-q", "--ff-only")
         git(self.pai, "tag", "-d", "v1.10.0")
         self.assertEqual(av.avisos(self.filho), [])
+
+    def test_maquina_atras_do_repo(self):
+        def commit(arq):
+            os.makedirs(os.path.dirname(os.path.join(self.filho, arq)), exist_ok=True)
+            with open(os.path.join(self.filho, arq), "a", encoding="utf-8") as f:
+                f.write("x\n")
+            git(self.filho, "add", "-A")
+            git(self.filho, "commit", "-qm", arq)
+
+        def manifesto(repo, sha):
+            with open(os.path.join(self.casa, ".ai-stack-manifest"), "w", encoding="utf-8") as f:
+                f.write(f"file /x/a.md\nfrom /x/a.md\t{repo}\nat {repo}\t{sha}\n")
+        self.assertIsNone(av.maquina_atras(self.filho, "main"))  # sem manifesto
+        instalado = av.git(self.filho, "rev-parse", "HEAD")
+        manifesto(self.filho, instalado)
+        commit("bootstrap/README.md")  # Documento: o install.sh não o copia
+        self.assertIsNone(av.maquina_atras(self.filho, "main"))
+        commit("bootstrap/claude-code/hooks/h.py")
+        commit("install.sh")
+        self.assertIn("2 commit(s) atrás da main", av.maquina_atras(self.filho, "main"))
+        self.assertIn("2 commit(s) atrás da main", " ".join(av.avisos(self.filho)))
+        git(self.filho, "checkout", "-qb", "outra")  # trabalho num branch não é da main
+        commit("bootstrap/cursor/rules/r.mdc")
+        self.assertIn("2 commit(s)", av.maquina_atras(self.filho, "main"))
+        wt = os.path.join(self.casa, "wt")  # sessão numa worktree do mesmo clone
+        git(self.filho, "worktree", "add", "-q", "--detach", wt)
+        self.assertIn("2 commit(s)", av.maquina_atras(wt, "main"))
+        manifesto(self.pai, instalado)  # a máquina segue outro repo
+        self.assertIsNone(av.maquina_atras(self.filho, "main"))
+        manifesto(self.filho, "0" * 40)  # commit que o clone não tem
+        self.assertIsNone(av.maquina_atras(self.filho, "main"))
+        manifesto(self.filho, av.git(self.filho, "rev-parse", "main"))
+        self.assertIsNone(av.maquina_atras(self.filho, "main"))
 
     def test_saida_do_hook(self):
         os.environ["CLAUDE_PROJECT_DIR"] = self.filho

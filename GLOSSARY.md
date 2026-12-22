@@ -82,7 +82,7 @@ The id a tool uses to pick a model (`opus`, `claude-sonnet-5.5`, `grok-4.7`). Th
 What `install.sh --only` selects: a tool (`cursor`, `claude`, `kiro`) or a piece (`cli`, `rtk`, `skills`, `rules`).
 
 **Manifest**:
-`~/.agents/.ai-stack-manifest` (under `AGENTS_HOME`): one line per change the install made (`file`, `hook`, `line` or `link`, then the path). The uninstall undoes only those, so what was there before the install stays. It is never removed: empty after a full uninstall, still listing the rest after `--only`. Without one, `--uninstall` changes nothing and `--legacy-uninstall` goes by content alone.
+`~/.agents/.ai-stack-manifest` (under `AGENTS_HOME`): one line per change the install made (`file`, `hook`, `line` or `link`, then the path), plus which repo each file came from (`from`) and the commit of the last install (`at`). The uninstall undoes only the changes, so what was there before the install stays. It is never removed: empty after a full uninstall, still listing the rest after `--only`. Without one, `--uninstall` changes nothing and `--legacy-uninstall` goes by content alone.
 
 **Adoption**:
 What the first install without a manifest offers, once: to add to the manifest the stack files and skill links already on disk and identical to the repo (or to an older committed version of it), left by an older version, so the uninstall can remove them. No terminal answers no; `--yes` adopts. `CLAUDE.md`, the RTK files and the hook entries are never adopted (`rtk init -g` writes those too).
