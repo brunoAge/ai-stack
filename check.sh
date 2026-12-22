@@ -624,6 +624,21 @@ echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
 rm -r "${SCRATCH:?}/gh2" "${SCRATCH:?}/gbin"
 rm -r "${SCRATCH:?}/g" "${SCRATCH:?}/gh"
 
+# At a terminal (a pseudo-terminal here) every file that differs asks, whichever loop copies it: a skill,
+# a Claude Code agent and a Kiro agent, answered yes, no, yes.
+(
+  export CURSOR_HOME="$SCRATCH/t/cursor" CLAUDE_HOME="$SCRATCH/t/claude" KIRO_HOME="$SCRATCH/t/kiro" AGENTS_HOME="$SCRATCH/t/agents" PATH="$SCRATCH/pbin:$PATH"
+  mkdir -p "$CURSOR_HOME/skills/setup-matt-pocock-skills" "$CLAUDE_HOME"
+  run=(bash "$REPO/install.sh" --personal-rules --claude-permissions --only 'claude,kiro,rules,skills')
+  "${run[@]}" --yes </dev/null >/dev/null 2>&1
+  files=("$AGENTS_HOME/skills/update-stack/SKILL.md" "$CLAUDE_HOME/agents/executor.md" "$KIRO_HOME/agents/executor.md")
+  for f in "${files[@]}"; do echo mine >>"$f"; done
+  out="$(printf 'y\nn\ny\n' | python3 -c 'import pty, sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)' "${run[@]}" 2>&1)"
+  if grep -q 'no terminal' <<<"$out"; then false; fi
+  [[ $(tail -1 "${files[0]}") != mine && $(tail -1 "${files[1]}") == mine && $(tail -1 "${files[2]}") != mine ]]
+)
+rm -r "${SCRATCH:?}/t"
+
 # A Template repo's Org layer file (bootstrap/org-layer.txt), in a repo born with `drop: personal-rules`:
 # the org's own horarios installs without the personal rules question, a missing required piece warns,
 # a present optional one installs, a missing optional one is listed as left out, a last line without a newline

@@ -196,6 +196,7 @@ want() {
 }
 
 # ask "question" -> 0 on yes. Without a terminal it answers no; --yes answers yes.
+# It reads stdin, so a loop that asks reads its list from fd 3: on stdin, every question would get a no.
 ask() {
   local reply
   if [[ $ASSUME_YES == 1 ]]; then log "yes (--yes): $1"; return 0; fi
@@ -790,12 +791,12 @@ copy_stack_files() {
     done
   fi
   if want skills; then
-    while IFS= read -r -d '' src; do
+    while IFS= read -r -d '' src <&3; do
       copy_file "$src" "$AGENTS_HOME/skills/${src#"$stack/cursor/skills/"}"
-    done < <(find "$stack/cursor/skills" -type f -not -path '*/__pycache__/*' -print0) # a skill's tests leave it in the checkout
+    done 3< <(find "$stack/cursor/skills" -type f -not -path '*/__pycache__/*' -print0) # a skill's tests leave it in the checkout
   fi
   if want claude; then
-    while IFS= read -r -d '' src; do
+    while IFS= read -r -d '' src <&3; do
       rel="${src#"$stack/claude-code/"}"
       case $rel in
         permissions.json) continue ;; # merged into settings.json by claude_permissions, not copied
@@ -812,7 +813,7 @@ copy_stack_files() {
         *) want rtk || continue ;; # CLAUDE.md and RTK.md
       esac
       if [[ $rel == CLAUDE.md ]]; then claude_md "$src" "$CLAUDE_HOME/$rel"; else copy_file "$src" "$CLAUDE_HOME/$rel"; fi
-    done < <(find "$stack/claude-code" -type f \( -name '*.md' -o -name '*.json' -o -name '*.py' \) -print0)
+    done 3< <(find "$stack/claude-code" -type f \( -name '*.md' -o -name '*.json' -o -name '*.py' \) -print0)
   fi
 }
 
@@ -847,14 +848,14 @@ copy_kiro_files() {
     done
   fi
   if want rtk; then steer "$stack/claude-code/RTK.md" "$KIRO_HOME/steering/rtk.md"; fi
-  while IFS= read -r -d '' src; do
+  while IFS= read -r -d '' src <&3; do
     rel="${src#"$stack/kiro/"}"
     case $rel in
       hooks/*) { want rtk && rtk_hook_ok "$KIRO_HOME/$rel"; } || continue ;;
       *) want rules || continue ;;
     esac
     copy_file "$src" "$KIRO_HOME/$rel"
-  done < <(find "$stack/kiro" -type f \( -name '*.md' -o -name '*.json' -o -name '*.yaml' \) -print0)
+  done 3< <(find "$stack/kiro" -type f \( -name '*.md' -o -name '*.json' -o -name '*.yaml' \) -print0)
 }
 
 # Claude Code reads ~/.claude/skills/; the skills CLI and this repo write ~/.agents/skills/.
