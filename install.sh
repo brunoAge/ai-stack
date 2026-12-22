@@ -781,7 +781,7 @@ copy_stack_files() {
   if want skills; then
     while IFS= read -r -d '' src; do
       copy_file "$src" "$AGENTS_HOME/skills/${src#"$stack/cursor/skills/"}"
-    done < <(find "$stack/cursor/skills" -type f -print0)
+    done < <(find "$stack/cursor/skills" -type f -not -path '*/__pycache__/*' -print0) # a skill's tests leave it in the checkout
   fi
   if want claude; then
     while IFS= read -r -d '' src; do
@@ -878,7 +878,7 @@ unlink_claude_skills() {
     name="$(basename "$link")"
     target="$(readlink "$link")"
     [[ $target == "$AGENTS_HOME/skills/$name" ]] || continue
-    if [[ -e $target ]] && ! { [[ -d $stack/cursor/skills/$name ]] && diff -rq "$stack/cursor/skills/$name" "$target" >/dev/null 2>&1; }; then
+    if [[ -e $target ]] && ! { [[ -d $stack/cursor/skills/$name ]] && diff -rq -x __pycache__ "$stack/cursor/skills/$name" "$target" >/dev/null 2>&1; }; then
       continue
     fi
     if ! ours "$link"; then log "kept $link: it was there before the stack"; continue; fi

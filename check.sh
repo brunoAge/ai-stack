@@ -558,8 +558,10 @@ mkdir -p "$SCRATCH/g/bootstrap" && cp -a "$REPO/cursor" "$REPO/claude-code" "$RE
 echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
 (
   export CURSOR_HOME="$SCRATCH/gh/cursor" CLAUDE_HOME="$SCRATCH/gh/claude" KIRO_HOME="$SCRATCH/gh/kiro" AGENTS_HOME="$SCRATCH/gh/agents" PATH="$SCRATCH/pbin:$PATH" # pbin: the fake Ponytail curl
-  out="$(bash "$SCRATCH/g/install.sh" --dry-run --only claude,rules </dev/null 2>&1)"
+  mkdir -p "$SCRATCH/g/bootstrap/cursor/skills/update-stack/__pycache__" && echo x >"$SCRATCH/g/bootstrap/cursor/skills/update-stack/__pycache__/x.pyc"
+  out="$(bash "$SCRATCH/g/install.sh" --dry-run --only claude,rules,skills </dev/null 2>&1)"
   grep -q "would install $CLAUDE_HOME/agents/executor.md" <<<"$out"
+  if grep -q __pycache__ <<<"$out"; then false; fi
   bash "$REPO/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1
   grep -qxF "from $CLAUDE_HOME/agents/executor.md"$'\t'"$REPO" "$AGENTS_HOME/$MANIFEST"
   mid="$(snapshot "$SCRATCH/gh")"
