@@ -2,6 +2,13 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v2.1.1 (2026-12-21)
+
+Patch: nothing to migrate.
+
+- `install.sh`, run at a terminal, now asks about every file that differs. For the skills, the Claude Code files (rules, agents, hooks, `RTK.md`) and Kiro's agents, steering of its own and permissions, it answered no by itself (`no terminal, answering no`) and kept the old file, in every version so far; only the shared rules, the hook entries and `--yes` worked. A machine upgraded by answering the questions still has those old files: run `install.sh` again.
+- README, Claude Code permissions: with the RTK hook, the allowed reads (`cat`, `grep`...) also reach files outside the repo without a prompt. The rules stay opt-in; leave the reads out if you keep secrets in files.
+
 ## v2.1.0 (2026-12-21)
 
 Minor: the away mode is new, and `install.sh --yes` now stops where it used to replace another repo's files. No file was renamed or removed, so nothing to migrate.
