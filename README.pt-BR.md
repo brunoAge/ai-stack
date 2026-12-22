@@ -18,6 +18,8 @@ git clone https://github.com/brunoAge/ai-stack.git && cd ai-stack
 ./install.sh               # pergunta antes de cada sobrescrita, de cada instalador remoto e das rules pessoais
 ```
 
+**Um repo por máquina.** O `install.sh` daqui é para a máquina que segue o ai-stack direto. Se o seu time ou a sua empresa tem um repo nascido dele, rode o `install.sh` de lá: ele instala esta stack mais as peças dos repos do meio, e instalar daqui trocaria os arquivos do time pelos genéricos. A primeira instalação daqui avisa. Depois dela, o manifesto sabe que repo a máquina segue, e o install de outro repo lista o que trocaria e pergunta; o `--yes` para ali, porque é o modo do agente, e o repo pode ser engano dele. Para mudar a máquina de repo de propósito, `--switch-repo`; vale também para o mesmo repo num caminho novo, porque o manifesto conhece o repo pelo caminho.
+
 Precisa de `bash`, `curl`, `jq` e Node.js (`npx`) para as [skills do Matt Pocock](https://github.com/mattpocock/skills) (uma coleção pública de skills para agentes, do educador de TypeScript Matt Pocock). Os instaladores oficiais das CLIs rodam o que o upstream servir no dia (o do RTK vai fixo numa versão, conferida pelo SHA-256), e cada um pergunta antes; se um falhar, o install avisa, segue com o resto e sai com código 1.
 
 ## Rodado por agente

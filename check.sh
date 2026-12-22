@@ -531,7 +531,8 @@ before="$(snapshot "$SCRATCH/ah")"
   bash "$SCRATCH/a/install.sh" "${only[@]}" </dev/null >"$SCRATCH/out" 2>&1
   grep -q "no terminal, answering no: Adopt these [0-9]* files and links" "$SCRATCH/out"
   # Nothing adopted; the one change is the rm guard entry, in a settings.json made new (no question, as for a missing hooks.json).
-  [[ $(cat "$m") == "made $CLAUDE_HOME/settings.json#made"$'\n'"hook $CLAUDE_HOME/settings.json#rm-guard" ]]
+  # The from lines only name the repo of the identical files.
+  [[ $(grep -v '^from ' "$m") == "made $CLAUDE_HOME/settings.json#made"$'\n'"hook $CLAUDE_HOME/settings.json#rm-guard" ]]
   rm "${m:?}" "$CLAUDE_HOME/settings.json"
   out="$(bash "$SCRATCH/a/install.sh" --dry-run "${only[@]}" </dev/null 2>&1)"
   grep -qx "      $CLAUDE_HOME/agents/executor.md" <<<"$out"
@@ -561,21 +562,66 @@ echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
   mkdir -p "$SCRATCH/g/bootstrap/cursor/skills/update-stack/__pycache__" && echo x >"$SCRATCH/g/bootstrap/cursor/skills/update-stack/__pycache__/x.pyc"
   out="$(bash "$SCRATCH/g/install.sh" --dry-run --only claude,rules,skills </dev/null 2>&1)"
   grep -q "would install $CLAUDE_HOME/agents/executor.md" <<<"$out"
-  if grep -q __pycache__ <<<"$out"; then false; fi
+  # A first install: only a repo others are born from (copier.yml at the root) points at the team's repo.
+  if grep -qE '__pycache__|no repo recorded on this machine' <<<"$out"; then false; fi
+  out="$(bash "$REPO/install.sh" --dry-run --only claude,rules </dev/null 2>&1)"
+  grep -q "no repo recorded on this machine yet, and $REPO" <<<"$out"
   bash "$REPO/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1
   grep -qxF "from $CLAUDE_HOME/agents/executor.md"$'\t'"$REPO" "$AGENTS_HOME/$MANIFEST"
+  echo mine >"$CLAUDE_HOME/rules/pt-br.md" && printf 'file %s\nfrom %s\t%s\n' "$CLAUDE_HOME/rules/pt-br.md" "$CLAUDE_HOME/rules/pt-br.md" "$REPO" >>"$AGENTS_HOME/$MANIFEST" # a personal rule the next runs skip
   mid="$(snapshot "$SCRATCH/gh")"
   out="$(bash "$SCRATCH/g/install.sh" --only claude,rules </dev/null 2>&1)"
   grep -qF "      $CLAUDE_HOME/agents/executor.md (from $REPO)" <<<"$out"
   if grep -q "reviewer.md (from" <<<"$out"; then false; fi # identical: not listed
   grep -q "nothing changed: run install.sh from $REPO" <<<"$out"
   [[ $(snapshot "$SCRATCH/gh") == "$mid" ]]
-  bash "$SCRATCH/g/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1
+  # --yes, what an agent runs with, does not move the machine to another repo: it stops, exit 1.
+  rc=0
+  out="$(bash "$SCRATCH/g/install.sh" --yes --only claude,rules </dev/null 2>&1)" || rc=$?
+  [[ $rc == 1 ]]
+  grep -q "add --switch-repo to move the machine to $SCRATCH/g" <<<"$out"
+  [[ $(snapshot "$SCRATCH/gh") == "$mid" ]]
+  bash "$SCRATCH/g/install.sh" --yes --switch-repo --only claude,rules </dev/null >/dev/null 2>&1
   [[ $(tail -1 "$CLAUDE_HOME/agents/executor.md") == team ]]
   grep -qxF "from $CLAUDE_HOME/agents/executor.md"$'\t'"$SCRATCH/g" "$AGENTS_HOME/$MANIFEST"
+  # The whole machine moved: the identical files and the personal rule left alone follow g too, so a later --yes from g goes through.
+  if grep -qF $'\t'"$REPO" "$AGENTS_HOME/$MANIFEST"; then false; fi
+  echo newer >>"$SCRATCH/g/bootstrap/claude-code/agents/reviewer.md"
+  bash "$SCRATCH/g/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1
+  [[ $(tail -1 "$CLAUDE_HOME/agents/reviewer.md") == newer && $(cat "$CLAUDE_HOME/rules/pt-br.md") == mine ]]
+  # Files already on disk when the manifest starts (adopted, or only found identical) belong to g as well.
+  rm "${AGENTS_HOME:?}/${MANIFEST:?}"
+  bash "$SCRATCH/g/install.sh" --only claude,rules </dev/null >/dev/null 2>&1 # no terminal: not adopted
+  mid="$(snapshot "$SCRATCH/gh")"
+  if bash "$REPO/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1; then false; fi
+  [[ $(snapshot "$SCRATCH/gh") == "$mid" ]]
+  # The list covers the whole machine, also with --only: the whole machine would move.
+  if out="$(bash "$REPO/install.sh" --yes --only cursor,rtk </dev/null 2>&1)"; then false; fi
+  grep -qF "      $CLAUDE_HOME/agents/executor.md (from $SCRATCH/g)" <<<"$out"
+  # None of the files differs: still another repo, so --yes stops all the same.
+  cp "$SCRATCH/g/bootstrap/claude-code/agents/"{executor,reviewer}.md "$SCRATCH/" && cp "$REPO/claude-code/agents/"{executor,reviewer}.md "$CLAUDE_HOME/agents/"
+  if out="$(bash "$REPO/install.sh" --yes --only claude,rules </dev/null 2>&1)"; then false; fi
+  grep -q 'none of them differs' <<<"$out"
+  cp "$SCRATCH/"{executor,reviewer}.md "$CLAUDE_HOME/agents/" && rm "$SCRATCH/"{executor,reviewer}.md
+  # The uninstall keeps a file that was there before, and leaves no from line behind: the next install is a first one.
+  rm "${AGENTS_HOME:?}/${MANIFEST:?}"
+  bash "$SCRATCH/g/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1 # adopts
+  grep -vxF "file $CLAUDE_HOME/agents/executor.md" "$AGENTS_HOME/$MANIFEST" >"$SCRATCH/m" && mv "$SCRATCH/m" "$AGENTS_HOME/$MANIFEST"
   bash "$SCRATCH/g/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
-  [[ ! -s $AGENTS_HOME/$MANIFEST ]]
+  [[ -e $CLAUDE_HOME/agents/executor.md && ! -e $CLAUDE_HOME/agents/implementer.md && ! -s $AGENTS_HOME/$MANIFEST ]]
+  out="$(bash "$REPO/install.sh" --dry-run --only claude,rules </dev/null 2>&1)"
+  grep -q "no repo recorded on this machine yet, and $REPO" <<<"$out"
 )
+# A __pycache__ in the checkout does not make the installed skill differ, so its Claude Code link goes with it.
+(
+  export CURSOR_HOME="$SCRATCH/gh2/cursor" CLAUDE_HOME="$SCRATCH/gh2/claude" KIRO_HOME="$SCRATCH/gh2/kiro" AGENTS_HOME="$SCRATCH/gh2/agents" PATH="$SCRATCH/gbin:$PATH"
+  mkdir -p "$SCRATCH/gbin" && printf '#!/bin/sh\nexit 0\n' >"$SCRATCH/gbin/npx" && chmod +x "$SCRATCH/gbin/npx"
+  bash "$SCRATCH/g/install.sh" --yes --only claude,skills </dev/null >/dev/null 2>&1
+  [[ -L $CLAUDE_HOME/skills/update-stack && ! -e $AGENTS_HOME/skills/update-stack/__pycache__ ]]
+  bash "$SCRATCH/g/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
+  [[ ! -L $CLAUDE_HOME/skills/update-stack && ! -e $AGENTS_HOME/skills/update-stack ]]
+)
+rm -r "${SCRATCH:?}/gh2" "${SCRATCH:?}/gbin"
 rm -r "${SCRATCH:?}/g" "${SCRATCH:?}/gh"
 
 # A Template repo's Org layer file (bootstrap/org-layer.txt), in a repo born with `drop: personal-rules`:

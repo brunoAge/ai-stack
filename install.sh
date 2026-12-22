@@ -17,6 +17,7 @@ ASSUME_YES="${ASSUME_YES:-0}"
 PERSONAL="${PERSONAL:-}" # 1 installs the personal rules, 0 skips them, empty asks; test-only env, users pass --personal-rules
 CLAUDE_PERMS="${CLAUDE_PERMS:-}" # 1 adds Claude Code's permission rules, 0 skips them, empty asks; test-only env, users pass --claude-permissions
 MODE=install
+SWITCH_REPO=0 # --switch-repo: this machine moves to this repo, answered apart from --yes (switch_check)
 LEGACY=0 # --legacy-uninstall: an uninstall without a manifest goes by content alone
 ONLY_TOOLS=""
 ONLY_PIECES=""
@@ -95,9 +96,9 @@ Usage: ./install.sh [options]
                      Pieces: cli (the agent CLIs and copier), rtk (RTK, its hooks, RTK.md,
                      the @RTK.md line in CLAUDE.md, Kiro's rtk.md),
                      skills (Matt Pocock's skills, update-stack, troglodita, Claude links,
-                     Claude Code's sessoes),
+                     Claude Code's sessoes and away-mode),
                      rules (rules, steering, agents, Ponytail, Kiro permissions,
-                     Claude Code's rm guard hook).
+                     Claude Code's rm guard and away mode hooks).
                      A tool alone gets all pieces; a piece alone goes to all tools;
                      both: only that piece for those tools. kiro implies --kiro.
   --kiro             Also install and configure Kiro CLI (configured anyway if
@@ -112,9 +113,14 @@ Usage: ./install.sh [options]
                      with .bak, add hooks, append @RTK.md to CLAUDE.md, apply the
                      uninstall). Without it each curl | bash and npx installer asks
                      first, showing its URL. Does not include the personal rules
-                     nor the Claude Code allow rules. Agents: show the user the
+                     nor the Claude Code allow rules, and it does not move the
+                     machine to another repo: it stops, exit 1 (--switch-repo). Agents: show the user the
                      --dry-run output first, and ask before adding --personal-rules
                      or --claude-permissions.
+  --switch-repo      Move this machine to this repo when its files came from another one
+                     (ai-stack, a Template repo, a Docs repo, or this one at another path). Without it the
+                     install asks, and with --yes it stops. Agents: only after the user
+                     says the machine should move to this repo.
   --uninstall        Undo what the install recorded in ~/.agents/.ai-stack-manifest (files
                      that still match the repo or an older committed version of it, the
                      RTK hook entries, the @RTK.md line, skill links) and restore .bak
@@ -131,8 +137,9 @@ remove them; CLAUDE.md, the RTK files and the hook entries are never adopted (RT
 global init writes those too). No terminal answers no; --yes adopts.
 
 Run from ai-stack or from a repo born from it (its tool folders are under bootstrap/): the
-manifest notes which repo each file came from, and an install from another repo lists the files
-it would replace and asks first.
+manifest notes which repo the files came from, and an install from another repo lists the files
+it would replace and asks first (--yes does not answer it; --switch-repo does). A machine takes the
+stack from one repo, the closest to its team: that one carries the pieces of the ones above it.
 
 Env: CURSOR_HOME, CLAUDE_HOME (default $CLAUDE_CONFIG_DIR, else ~/.claude), KIRO_HOME,
 AGENTS_HOME point at other folders; ASSUME_YES=1 is --yes, DRY_RUN=1 is --dry-run.
@@ -163,6 +170,7 @@ parse_args() {
       --kiro) WITH_KIRO=1 ;;
       --personal-rules) PERSONAL=1 ;;
       --claude-permissions) CLAUDE_PERMS=1 ;;
+      --switch-repo) SWITCH_REPO=1 ;;
       --uninstall) MODE=uninstall ;;
       --legacy-uninstall) MODE=uninstall LEGACY=1 ;;
       --only) set_only "${2:-}"; shift ;;
@@ -368,9 +376,11 @@ record() {
 }
 
 # record_source path: notes in the manifest the repo the file at path came from, as one line
-# "from <path><TAB><repo>" (ours and forget skip it), so an install from another repo asks first.
+# "from <path><TAB><repo>" (ours skips it), so an install from another repo asks first. Also for a
+# file found identical, which the uninstall may keep: it is the team's copy all the same.
 record_source() {
   local m="$AGENTS_HOME/$MANIFEST"
+  if grep -qxF "from $1"$'\t'"$REPO" "$m" 2>/dev/null; then return 0; fi
   mkdir -p "$AGENTS_HOME" && touch "$m"
   P="from $1"$'\t' awk 'index($0, ENVIRON["P"]) != 1' "$m" >"$m.new"
   printf 'from %s\t%s\n' "$1" "$REPO" >>"$m.new"
@@ -433,7 +443,7 @@ past_version() {
 remove_file() {
   local src=$1 dst=$2 origin=$3
   [[ -e $dst ]] || { forget "$dst"; return 0; }
-  if ! ours "$dst"; then log "kept $dst: it was there before the stack"; return 0; fi
+  if ! ours "$dst"; then log "kept $dst: it was there before the stack"; forget "$dst"; return 0; fi
   # A file you changed is yours from now on, so the manifest forgets it too.
   if ! cmp -s "$src" "$dst" && ! past_version "$dst" "$origin" "$dst"; then log "kept $dst: it differs from the stack's copy"; forget "$dst"; return 0; fi
   if [[ -e $dst.bak ]] && past_version "$dst.bak" "$origin" "$dst"; then
@@ -466,6 +476,7 @@ copy_file() {
     log "installed $dst"
   elif cmp -s "$src" "$dst"; then
     log "unchanged $dst"
+    if [[ $DRY_RUN != 1 ]]; then record_source "$dst"; fi
   else
     diff -u "$dst" "$src" || true
     if ours "$dst" && past_version "$dst" "$origin" "$dst"; then
@@ -1048,26 +1059,40 @@ switch_candidate() {
   if [[ -n $from && $from != "$REPO" ]]; then SWITCH+=("$2 (from $from)"); fi
 }
 
-# switch_check: before any step, when the last install came from another repo (ai-stack, or
-# another repo born from it), lists the files this one would replace and asks once to go on.
-# A no stops the run with nothing changed.
+# switch_check: before any step. A machine follows one repo, the one its manifest names in the from
+# lines; an install from another one (ai-stack, or another repo born from it) lists the files it would
+# replace and asks once whether the machine moves. A no stops the run with nothing changed. --yes does
+# not answer it: an agent runs with --yes, and would move the machine to a repo it picked by mistake.
+# With no from line there is no other repo to compare with, so a repo that others are born from only
+# says so.
 switch_check() {
   local m="$AGENTS_HOME/$MANIFEST" others q
-  [[ -e $m ]] || return 0
+  if ! grep -q '^from ' "$m" 2>/dev/null; then
+    # Only ai-stack and a Template repo have a copier.yml at the root; a Docs repo has none.
+    if [[ -f $REPO/copier.yml ]]; then warn "no repo recorded on this machine yet, and $REPO is one that others are born from. If your team has one born from it (its LINEAGE.md says so), run that repo's install.sh instead: it installs this stack plus your team's pieces"; fi
+    return 0
+  fi
   others="$(R="$REPO" awk -F'\t' '/^from / && $2 != ENVIRON["R"] { print $2 }' "$m" | sort -u | paste -sd, -)"
   [[ -n $others ]] || return 0
   SWITCH=()
-  local MODE=switch PERSONAL=1
+  local MODE=switch ONLY_TOOLS="" ONLY_PIECES="" WITH_KIRO=1 PERSONAL=1 # the whole machine moves, whatever --only says
   copy_stack_files
   copy_kiro_files
-  if ((${#SWITCH[@]} == 0)); then log "installing from $REPO; files came from ${others//,/, } before, none of them differs"; return 0; fi
-  warn "installing from $REPO, but these ${#SWITCH[@]} files came from ${others//,/, } and differ from this repo's copies:"
-  printf '      %s\n' "${SWITCH[@]}" >&2
-  q="Go on with $REPO? Each file above still shows its diff and asks before it is replaced."
-  if [[ $DRY_RUN == 1 ]]; then log "would ask: $q"; return 0; fi
-  if ask "$q"; then return 0; fi
-  log "nothing changed: run install.sh from ${others//,/ or } to keep those files"
-  return 1
+  if ((${#SWITCH[@]})); then
+    warn "installing from $REPO, but these ${#SWITCH[@]} files came from ${others//,/, } and differ from this repo's copies:"
+    printf '      %s\n' "${SWITCH[@]}" >&2
+  else
+    warn "installing from $REPO, but this machine's files came from ${others//,/, } (none of them differs from this repo's copies today)"
+  fi
+  q="Move this machine to $REPO? From then on its updates come from there. Without --yes, a file that differs still shows its diff and asks before it is replaced."
+  if [[ $DRY_RUN == 1 ]]; then log "would ask (--yes does not answer it, --switch-repo does): $q"; return 0; fi
+  if [[ $SWITCH_REPO == 1 ]]; then log "yes (--switch-repo): $q"
+  elif [[ $ASSUME_YES == 1 ]]; then die "nothing changed: --yes does not answer this. Run install.sh from ${others//,/ or }, the repo this machine follows, or add --switch-repo to move the machine to $REPO (also when it is the same repo at a new path)"
+  elif ! ask "$q"; then log "nothing changed: run install.sh from ${others//,/ or } to keep those files"; return 1
+  fi
+  # The whole machine moves, also the files this run leaves alone: otherwise the next --yes from here would stop.
+  R="$REPO" awk -F'\t' '/^from / { print $1 "\t" ENVIRON["R"]; next } { print }' "$m" >"$m.new"
+  mv "$m.new" "$m"
 }
 
 # install_copier: copier, pinned, through uv (or pipx); asks first like the other installers.
