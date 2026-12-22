@@ -6,7 +6,7 @@ Canônico de cada sistema mora no próprio repo. Este arquivo não copia README.
 
 O intervalo até o Alvo mora no [`todo.md`](todo.md).
 
-Verificado em `<AAAA-MM-DD>` (`<o que foi conferido: contas, clones, remotes>`).
+Verificado em: nenhum sistema ainda. No primeiro, ponha aqui a data e o que foi conferido (contas, clones, remotes).
 
 <!-- GERADO_INI: não edite à mão; rode python3 bootstrap/scripts/indices.py -->
 

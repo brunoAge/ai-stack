@@ -2,6 +2,8 @@
 
 Resumo em português. Opções, lista de peças, notas, pins, créditos e links ficam no [README](README.md) (em inglês); os termos, no [glossário](GLOSSARY.md).
 
+O ai-stack é duas coisas: um instalador da minha stack de IA para programar e a raiz de uma [árvore de repos de docs](#repos-de-docs) (o `copier copy` a partir daqui cria um Template repo ou um Docs repo, que leva esta stack em `bootstrap/` e recebe as atualizações dela depois).
+
 Premissa deste repo e de todo repo que nasce dele: muita gente usa estes repos para aprender e estudar, então cada decisão e convenção diz por que existe, com a fonte quando houver, e cada repo explica a própria estrutura. O raciocínio longo fica nos [ADRs](docs/adr/). Por que existe cada pasta e arquivo da raiz deste repo: [Repo layout](README.md#repo-layout), no README.
 
 O `./install.sh` põe rules, subagentes, skills e um hook do RTK (Rust Token Killer) em `~/.cursor/`, `~/.claude/` e, com Kiro, `~/.kiro/` (as skills em `~/.agents/skills/`), e instala as CLIs dos agentes que faltam: Cursor CLI, Claude Code e, com `--kiro`, Kiro CLI (sem a flag, o Kiro só é configurado se o `kiro-cli` já estiver no PATH).
@@ -34,7 +36,7 @@ O shell do agente não tem terminal no stdin, então toda pergunta recebe não, 
 | `~/.cursor/rules/`, `~/.cursor/hooks.json` | `workflow-preferences.mdc`, `ponytail.mdc`, as pessoais se escolhidas; uma entrada `rtk hook cursor` no `hooks.json`, o resto fica |
 | `~/.claude/rules/`, `~/.claude/agents/`, `~/.claude/hooks/` | `workflow-preferences.md`, `rm-temp.md`, `ponytail.md`, as pessoais se escolhidas; os cinco subagentes; os hooks `rm-fora-do-temp.py` (a guarda do `rm`) e `away_mode.py` (o modo ausente, que só age depois de `/away-mode on`) |
 | `~/.claude/CLAUDE.md`, `RTK.md`, `settings.json` | O `CLAUDE.md` só é criado ou ganha a linha `@RTK.md`; no `settings.json`, uma entrada `rtk hook claude`, uma da guarda do `rm` e duas do modo ausente (`PreToolUse` e `PermissionRequest`; todas com `python3` no `PATH`) e, só se pedidas (`--claude-permissions` ou sim à pergunta), as regras de `claude-code/permissions.json` (libera leitura, pergunta antes do `git push`, nas duas formas, e barra `--output` e `--pre`); o resto fica |
-| `~/.agents/skills/`, `~/.claude/skills/` | `update-stack/`, `troglodita/` e as skills do Matt; um link por skill em `~/.claude/skills/`, sem trocar o que já existe; e `sessoes/` e `away-mode/`, só do Claude Code, copiadas direto em `~/.claude/skills/` |
+| `~/.agents/skills/`, `~/.claude/skills/` | `update-stack/`, `troglodita/`, as skills dos repos de docs (`new-docs-repo/`, `update-docs-repo/`, `release-template/`) e as do Matt; um link por skill em `~/.claude/skills/`, sem trocar o que já existe; e `sessoes/` e `away-mode/`, só do Claude Code, copiadas direto em `~/.claude/skills/` |
 | `~/.kiro/` (só com Kiro) | `agents/`, `hooks/rtk.json`, `settings/permissions.yaml`, `steering/*.md` |
 | `~/.agents/.ai-stack-manifest` | O manifesto: uma linha por mudança que o install fez (arquivo, hook, linha `@RTK.md`, link), para o uninstall desfazer só essas. Nada o apaga: o uninstall completo o deixa vazio, e depois de `--only` ele segue com o resto |
 | `<arquivo>.bak` | O seu original, guardado na primeira sobrescrita; cópia antiga que a própria stack gravou (no manifesto e no histórico git do repo) não vira `.bak` |

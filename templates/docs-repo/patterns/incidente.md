@@ -2,16 +2,7 @@
 
 Como o time registra um incidente enquanto ele acontece: o Caso aberto, a Passagem e as Pendências. Os termos estão na seção Incidente de [`CONTEXT.md`](../CONTEXT.md); o Caso comum, em [`cases/README.md`](../cases/README.md).
 
-Time que não registra incidente: apague este arquivo e tire o incidente destes pontos.
-
-- `CONTEXT.md`: a seção `### Incidente` inteira (até o `### Descoberta`) e, no _Avoid_ do To-do, o `Pendência`.
-- `cases/README.md`: a seção `## Caso aberto (incidente)` inteira.
-- `patterns/agentes.md`, seção Portaria: a frase "Exceção, se o time registra incidente…".
-- `patterns/revisao-cega.md`, Escopo: o parêntese "(Caso aberto e Passagem, durante a crise, ficam fora: …)".
-- `AGENTS.md`, Caminho mínimo: o `e o [incidente](…)` da lista de opcionais (a vírgula antes da Publicação vira "e").
-- `README.md`: o "e incidente (…)" da lista de opcionais e, se a seção Como usar este modelo ainda existir, a frase "Sem incidente, …" da tabela de placeholders.
-
-Depois rode `python3 bootstrap/scripts/indices.py` (tira este arquivo do índice do README) e `python3 bootstrap/scripts/indices.py --check`, que acusa o link que sobrar.
+Time que não registra incidente: não o liste nas [Partes opcionais](time.md#partes-opcionais) de `time.md`, e deixe este arquivo e os que o citam como estão. Por quê: apagá-lo e tirar as frases que apontam para cá faria de cada um desses arquivos um Override, que volta como mescla a cada Template update.
 
 ## Caso aberto
 

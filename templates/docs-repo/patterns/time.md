@@ -10,4 +10,4 @@ Quem commita direto na `main` e quem abre pull request neste repo: `<regra de Gi
 
 ## Partes opcionais
 
-Este time liga: `<partes opcionais que o time usa>`. As opções são as do [Caminho mínimo](../AGENTS.md#caminho-mínimo) (Revisão cega e Ensaio, skills do Matt Pocock, grafo no Obsidian, Publicação, incidente), ou "nenhuma". Sem Publicação, a resposta `publish_to` do copier é "nenhum" e o Guia fica só neste repo. Sem incidente, apague também o que [`incidente.md`](incidente.md) diz.
+Este time liga: `<partes opcionais que o time usa>`. As opções são as do [Caminho mínimo](../AGENTS.md#caminho-mínimo) (Revisão cega e Ensaio, skills do Matt Pocock, grafo no Obsidian, Publicação, incidente), ou "nenhuma". Sem Publicação, a resposta `publish_to` do copier é "nenhum" e o Guia fica só neste repo.

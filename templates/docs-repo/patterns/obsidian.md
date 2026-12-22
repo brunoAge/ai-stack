@@ -10,7 +10,7 @@ O [grafo do Obsidian](https://obsidian.md/help/plugins/graph) lê Vínculo, não
 
 **Local (navegar):** no Runbook, profundidade 2, Tags desligado.
 
-Verificado em `<AAAA-MM-DD>`.
+Verificado em 2026-12-22.
 
 ## O que não é este Padrão
 

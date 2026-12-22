@@ -1,7 +1,7 @@
-{#- Template source: a Template repo renders this into README.md of each Docs repo born from it, and ai-stack's README.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in README.md (that one is the Template repo's own). This comment does not reach the repo. -#}
+{#- Template source: a Template repo renders this into README.md of each Docs repo born from it, and ai-stack's README.md.jinja renders it for the repo ai-stack makes. In a Template repo, edit both with the same text: README.md is the Template repo's own, this one reaches its children, and conferir.py fails when they differ. This comment does not reach the repo. -#}
 {% if kind is defined and kind == 'template' %}# Modelo `{{ project_name }}`
 
-Template repo: o modelo dos Docs repos que nascem dele com o copier, sem Documento. Os placeholders (`<...>`) ficam como estão, porque são dos Docs repos que nascem daqui: o copier de cada um pergunta os fatos curtos quando ele nasce, e o time troca o resto ([Como usar este modelo](#como-usar-este-modelo)). Mudar o modelo é editar o `.tmpl` de um arquivo que tem um (é ele que chega aos filhos) e lançar versão com a skill `release-template`.
+Template repo: o modelo dos Docs repos que nascem dele com o copier, sem Documento. Os placeholders (`<...>`) ficam como estão, porque são dos Docs repos que nascem daqui: o copier de cada um pergunta os fatos curtos quando ele nasce, e o time troca o resto ([Como usar este modelo](#como-usar-este-modelo)). Mudar o modelo é editar o arquivo e, quando há um `.tmpl` ao lado, os dois com o mesmo texto (o `.md` é o deste repo, o `.tmpl` é o que chega aos filhos, e o `conferir.py` acusa o par que diverge), e lançar versão com a skill `release-template`.
 {% else %}# Documentação do time {{ team }}
 
 Repo `{{ project_name }}`. Fonte em git. Destino da Publicação (recorte do Vigente, não o original): {{ publish_to }}.
@@ -15,6 +15,7 @@ O obrigatório é o [Caminho mínimo](AGENTS.md#caminho-mínimo): prateleira e m
 ## Comece aqui
 
 - O que está pendente: [`todo.md`](todo.md). Os sistemas, com dono e Documentos de cada um: [`systems.md`](systems.md). Todos os Documentos, com uma frase cada: o [Índice](#índice). Os termos: [`CONTEXT.md`](CONTEXT.md#termos-do-dia-a-dia).
+- O conteúdo deste repo está no [Índice](#índice). As seções [Como usar este modelo](#como-usar-este-modelo), [O que mora aqui](#o-que-mora-aqui) e [De onde vem este repo](#de-onde-vem-este-repo) vêm do Parent repo e explicam a estrutura, igual em todo repo da árvore.
 - Quando escrever o quê (o primeiro que servir; a tabela completa é [Onde gravar](AGENTS.md#onde-gravar)):
   - Já existe Documento do assunto: edite-o, não crie outro.
   - Procedimento que o time repete: Runbook. Regra de como o time faz: Padrão. Passo a passo para quem é de fora do time: Guia.
@@ -44,7 +45,8 @@ Esta seção fica no repo depois do primeiro commit: conta como ele nasceu e com
    | Placeholder | O que vai no lugar |
    |---|---|
    | `<regra de Git do time>` e `<partes opcionais que o time usa>` | As escolhas do time, em [`patterns/time.md`](patterns/time.md): quem commita na `main` e as partes opcionais que o time liga. O arquivo é do time desde o nascimento (a Template update não o toca), por isso as escolhas moram nele e não nos arquivos herdados |
-   | `Verificado em` com `<AAAA-MM-DD>` e o texto ao lado | Abra os links oficiais daquela linha, confira e ponha a data de hoje e o que conferiu. Em `systems.md`, sem sistema ainda: a data e "nenhum sistema ainda"; no primeiro sistema, troque (receita Sistema novo do [`AGENTS.md`](AGENTS.md#receitas)) |
+
+   A linha `Verificado em` de um Padrão herdado já vem datada: quem abriu os links foi o Parent repo, e datá-la de novo aqui faria do arquivo um Override. A de `systems.md` é do time, e muda no primeiro sistema (receita Sistema novo do [`AGENTS.md`](AGENTS.md#receitas)).
 
    Para achar os que faltam, rode na raiz até sair `Nenhum placeholder.`:
 
@@ -78,8 +80,8 @@ Cada pasta existe para uma pergunta do [Onde gravar](AGENTS.md#onde-gravar) ter 
 - **Casos**: narrativas datadas depois da Portaria, em [`cases/`](cases/README.md) (`cases/AAAA/`). Fora da Publicação. À parte porque contam o que aconteceu, não o que vale hoje.
 - **Config das skills**: `docs/agents/`, onde as skills do Matt Pocock leem o tracker, as etiquetas de triagem e onde ficam glossário e ADR; não é Documento ([`patterns/documentacao.md`](patterns/documentacao.md#layout)).
 - **Agente e glossário**: `AGENTS.md` (a primeira coisa que o agente lê) e `CONTEXT.md` (os termos), na raiz porque as ferramentas os procuram lá.
-- **Aviso de sessão**: `.claude/settings.json`, o hook do Claude Code que roda o `bootstrap/scripts/aviso_sessao.py` ao abrir a sessão (main atrás do origin, Parent repo com versão nova), no repo para valer em todo clone ([Scripts](bootstrap/README.md#scripts)).
-- **Git**: `.gitignore` (tira `_scratch/`, as worktrees e a config pessoal do Claude Code e o que não é Documento), `.gitattributes` (mescla os índices gerados sem conflito) e `.githooks/pre-commit` (roda o `bootstrap/scripts/conferir.py` a cada commit, para nenhuma checagem depender de alguém lembrar).
+- **Aviso de sessão**: `.claude/settings.json`, o hook do Claude Code que roda o `bootstrap/scripts/aviso_sessao.py` ao abrir a sessão (main atrás do origin, Parent repo com versão nova, stack da máquina atrás do repo), no repo para valer em todo clone ([Scripts](bootstrap/README.md#scripts)).
+- **Git**: `.gitignore` (tira `_scratch/`, as worktrees e a config pessoal do Claude Code e o que não é Documento), `.gitattributes` (no merge entre branches, junta os índices gerados sem conflito) e `.githooks/pre-commit` (roda o `bootstrap/scripts/conferir.py` a cada commit, para nenhuma checagem depender de alguém lembrar).
 - **Linhagem**: `LINEAGE.md` e o arquivo de respostas do copier (`.copier-answers.yml`; num Template repo, `.copier-answers.org.yml`), para saber de onde o repo veio e receber atualizações ([De onde vem este repo](#de-onde-vem-este-repo)).
 - **Stack de IA**: uma pasta por ferramenta em `bootstrap/` e o `install.sh` da raiz, para cada máquina do time ter as mesmas rules, subagentes e skills. Com Org layer, o `bootstrap/org-layer.txt` diz quais peças dela são obrigatórias e quais opcionais ([Bootstrap](bootstrap/README.md)).
 - **Só num Template repo**: `copier.yml` (as perguntas e o que fica de fora para os repos que nascem dele), os arquivos `.tmpl` (renderizados um nível abaixo) e o `CHANGELOG.md` das versões.

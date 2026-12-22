@@ -1,4 +1,4 @@
-{#- Template source: a Template repo renders this into patterns/indices.md of each Docs repo born from it, and ai-stack's indices.md.jinja renders it for the repo ai-stack makes. In a Template repo, text meant for its children goes here, not in patterns/indices.md (that one is the Template repo's own). This comment does not reach the repo. -#}
+{#- Template source: a Template repo renders this into patterns/indices.md of each Docs repo born from it, and ai-stack's indices.md.jinja renders it for the repo ai-stack makes. In a Template repo, edit both with the same text: patterns/indices.md is the Template repo's own, this one reaches its children, and conferir.py fails when they differ. This comment does not reach the repo. -#}
 # Um arquivo por item e os índices gerados
 
 Como To-do e sistema do Mapa viram um arquivo por item, e como o `indices.py` gera os índices `todo.md`, `systems.md` e a lista de Documentos do README.
@@ -59,7 +59,7 @@ python3 bootstrap/scripts/indices.py
 - Ele reescreve só o bloco entre `GERADO_INI` e `GERADO_FIM` de `todo.md`, `systems.md` e `README.md`. O texto fora do bloco é manual.
 - No README, a lista vem do título de cada Padrão, Runbook, Guia, Bootstrap, ADR e Caso (`cases/AAAA/<slug>.md` ou `cases/AAAA/<slug>/caso.md`), seguido da primeira frase do primeiro parágrafo de texto depois do título (link vira só o texto). Escreva essa frase dizendo o que o Documento cobre: é por ela que se acha o Documento no índice. Os moldes (nome que começa com `modelo` ou `0000-`) ficam fora. Prateleira sem item sai como `(nenhum item ainda)`.
 - Antes de cada commit, e depois de cada pull ou merge: `python3 bootstrap/scripts/indices.py --check`. O que ele confere: [Scripts](../bootstrap/README.md#scripts).
-- O [`.gitattributes`](../.gitattributes) junta as linhas dos dois lados no merge de `todo.md`, `systems.md` e `patterns/etiquetas.md` ([`merge=union`](https://git-scm.com/docs/gitattributes#_built_in_merge_drivers)). O merge não para em conflito ali, mas pode deixar linha velha ou fora de ordem: nos índices, o `--check` pega e rodar o script arruma; em `etiquetas.md`, confira a ordem e o slug repetido à mão.
+- No merge de dois branches deste repo, o [`.gitattributes`](../.gitattributes) junta as linhas dos dois lados de `todo.md`, `systems.md` e `patterns/etiquetas.md` ([`merge=union`](https://git-scm.com/docs/gitattributes#_built_in_merge_drivers)). O merge não para em conflito ali, mas pode deixar linha velha ou fora de ordem: nos índices, o `--check` pega e rodar o script arruma; em `etiquetas.md`, confira a ordem e o slug repetido à mão. A Template update não lê esse atributo ([`etiquetas.md`](etiquetas.md)) e pode parar em conflito nesses arquivos.
 - Num conflito em outro lugar do arquivo, fique com qualquer um dos lados e rode o script de novo.
 
 ## Achar
