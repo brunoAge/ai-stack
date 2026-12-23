@@ -44,7 +44,19 @@ Done when every file of the repo is in exactly one list.
    copier records the tag's name in `_commit` (its `git describe` of a tagged commit), so the next update starts from the tag as usual (tested with copier 9.19.1).
 
    It runs the parent repo's `_migrations` for the versions in between. A question the new tag asks and the answers file lacks stops copier (`Question "<name>" is required`, or a validator message): ask the owner each value and run again with `-d <name>='<value>'` per question; copier records it in the answers file. From ai-stack v2.0.0 those are the short facts of a Docs repo (`team`, `owner`, `tracker`, `tracker_project`, `tracker_type`, `publish_to`, `shell`): take each value from what the repo's own files say today, where the team replaced the placeholder, and confirm it with the owner. The same `-d`, with the same tag as `_commit`, changes an answer later. Exit 0 does not mean no conflict: copier writes the conflict into the file and still succeeds ([updating](https://copier.readthedocs.io/en/stable/updating/)).
-5. Conflicts: `git grep -n '^<<<<<<< '` and any `*.rej` in `git status --porcelain`. Each one is a place where the team and the parent repo changed the same lines of an Override: show both sides and resolve with the owner, keeping the team's intent. A file a migration renamed shows the team's edits as the `before updating` side of a conflict: keep them. A conflict between the `GERADO_INI` and `GERADO_FIM` markers is in a generated index: do not merge it by hand; keep either side, delete the `<<<<<<<`, `=======` and `>>>>>>>` lines, and step 6 rewrites the block. Done when neither search finds anything.
+5. Conflicts: `git grep -n '^<<<<<<< '` and any `*.rej` in `git status --porcelain`.
+
+   First, the files a migration moved: `git show ':1:<file>'` prints nothing, and the old path is in the parent repo's `_migrations` (`D` in `git status`). Copier finds nothing at the new path in the old version, so it merges with an empty base and marks every difference, even in a file the team never edited: there the `before updating` side is only the parent repo's old text, and keeping it loses the new one. Render the old version once (mode `status`, step 1, with the `_commit` that `git show HEAD:<answers file>` prints) and merge each of them again from its old path:
+
+   ```bash
+   git show ':2:<file>' > '<file>'
+   git show ':3:<file>' > '<temp>/theirs'
+   git merge-file '<file>' '<temp>/<old path>' '<temp>/theirs'
+   ```
+
+   The team's edits stay and the parent repo's changes come in. Delete the temp folder.
+
+   Then each conflict left is a place where the team and the parent repo changed the same lines of an Override: show both sides and resolve with the owner, keeping the team's intent. A conflict between the `GERADO_INI` and `GERADO_FIM` markers is in a generated index: do not merge it by hand; keep either side, delete the `<<<<<<<`, `=======` and `>>>>>>>` lines, and step 6 rewrites the block. Done when neither search finds anything.
 6. Regenerate the indices: `python3 bootstrap/scripts/indices.py`, then `python3 bootstrap/scripts/indices.py --check` exits 0. The parent repo ships the README index empty, so a document that came in is not listed until `indices.py` writes it from the files actually present.
 7. Show `git diff --stat` and the diff, with the old and new `_commit`. Commit only after the owner's ok: `chore: update from <parent repo> <old> to <new>`, with the body line `Diff do Parent revisado: <old>..<new>`, so the history shows someone read the code that came in (the same line at every level of the tree; the repo's `bootstrap/README.md`, Atualizar do Parent repo).
 8. Template repo: its Docs repos get the change only after its own `release-template` and their own update.
