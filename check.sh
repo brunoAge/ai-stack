@@ -595,6 +595,19 @@ before="$(snapshot "$SCRATCH/ah")"
 [[ $(snapshot "$SCRATCH/ah") == "$before" ]]
 rm -r "${SCRATCH:?}/a" "${SCRATCH:?}/ah"
 
+# The manifest of install.ps1 (Cursor on native Windows) stops every run, with nothing changed.
+(
+  export HOME="$SCRATCH/wh" CURSOR_HOME="$SCRATCH/wh/cursor" CLAUDE_HOME="$SCRATCH/wh/claude" KIRO_HOME="$SCRATCH/wh/kiro" AGENTS_HOME="$SCRATCH/wh/agents"
+  mkdir -p "$AGENTS_HOME" && printf 'from C:\\Users\\me\\.cursor\\rules\\pt-br.mdc\tC:\\Users\\me\\ai-stack\ntools cursor\n' >"$AGENTS_HOME/$MANIFEST"
+  before="$(snapshot "$HOME")"
+  for flag in --yes --dry-run --switch-repo --uninstall; do
+    rc=0
+    out="$(bash "$REPO/install.sh" "$flag" --only claude,rules </dev/null 2>&1)" || rc=$?
+    [[ $rc == 1 && $out == *'export AGENTS_HOME="$HOME/.agents-claude"'* && $(snapshot "$HOME") == "$before" ]]
+  done
+)
+rm -r "${SCRATCH:?}/wh"
+
 # A repo born from this one has the same bootstrap/ and install.sh at its root. The
 # manifest notes each file's repo; installing from the other one lists what it would replace and,
 # with no terminal, changes nothing.

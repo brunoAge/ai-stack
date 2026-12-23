@@ -1670,9 +1670,13 @@ main() {
   WORK="$(mktemp -d)"
   trap 'rm -rf "$WORK"' EXIT
   command -v jq >/dev/null ||
-    die "jq is required: sudo apt install jq (Debian, Ubuntu), sudo dnf install jq (Fedora), brew install jq (macOS)"
+    die "jq is required: sudo apt install jq (Debian, Ubuntu), sudo dnf install jq (Fedora), brew install jq (macOS), winget install jqlang.jq (Windows)"
   # The manifest lives there: a dry run would print a plan that the real run cannot carry out.
   if [[ -L $AGENTS_HOME && ! -e $AGENTS_HOME ]]; then die "$AGENTS_HOME is a link to $(readlink "$AGENTS_HOME"), which does not exist: nothing changed. Make that folder, or remove the link, and run again"; fi
+  # install.ps1 (Cursor on native Windows) writes C:\ paths, which never match the /c/ ones of Git Bash.
+  if grep -q '^from [A-Za-z]:\\' "$AGENTS_HOME/$MANIFEST" 2>/dev/null; then
+    die "$AGENTS_HOME/$MANIFEST is the one install.ps1 keeps for Cursor: nothing changed. Cursor is updated by install.ps1, in PowerShell. For Claude Code, use a manifest of its own and re-run: export AGENTS_HOME=\"\$HOME/.agents-claude\""
+  fi
   left_in_cursor
   choose_tools
   if [[ ! -t 0 && $ASSUME_YES != 1 && $DRY_RUN != 1 ]]; then
