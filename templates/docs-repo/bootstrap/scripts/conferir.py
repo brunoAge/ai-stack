@@ -212,8 +212,10 @@ def roda_tudo(raiz, arvore, repo, env, falhas, t0):
     k = kind(raiz)
     lista = checagens(raiz, k, arvore, repo)
     # Lado a lado: cada uma é um processo que espera git e disco, e o hook roda a cada commit; a saída sai na ordem da lista.
+    # Os testes criam commits e tags: sem o ~/.gitconfig da pessoa, porque com commit.gpgsign ou tag.gpgsign eles falham.
+    env_teste = {**env, "GIT_CONFIG_GLOBAL": os.devnull}
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
-        resultados = list(ex.map(lambda cmd: roda(cmd, raiz, env), [cmd for _, cmd in lista]))
+        resultados = list(ex.map(lambda c: roda(c[1], raiz, env_teste if c[0].startswith("testes de ") else env), lista))
     for (nome, _), r in zip(lista, resultados):
         # 5 é o unittest sem nenhum teste: um test_*.py de skill feito só de asserts no nível do módulo, que
         # rodaram ao importar e passaram (um assert que falha vira erro de importação, saída 1).

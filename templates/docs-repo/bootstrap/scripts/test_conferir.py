@@ -115,6 +115,12 @@ class Test(unittest.TestCase):
         self.assertEqual(self.roda("--hook")[0], 0)
 
 
+    def test_so_os_testes_ficam_sem_o_gitconfig_da_pessoa(self):
+        grava(self.raiz, "bootstrap/scripts/test_a.py", TESTE_OK.replace("pass", "import os; self.assertEqual(os.environ.get('GIT_CONFIG_GLOBAL'), os.devnull)"))
+        grava(self.raiz, "bootstrap/scripts/indices.py", "import os, sys; sys.exit('GIT_CONFIG_GLOBAL' in os.environ)\n")
+        rc, err = self.roda()
+        self.assertEqual(rc, 0, err)
+
     def _repo_com_indice(self):
         if not shutil.which("git"):
             self.skipTest("sem git")
