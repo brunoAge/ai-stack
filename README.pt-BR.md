@@ -41,10 +41,10 @@ Cursor CLI, Claude Code e Kiro CLI são opcionais, e nenhuma é o padrão. A má
 
 ### Peças opcionais
 
-Duas peças do Claude Code vêm do jeito de trabalhar do dono deste repo, e nem todo mundo trabalha assim. Estão aqui porque o padrão pode servir a outras pessoas, e desligadas porque cada uma muda como as suas sessões se comportam. O install cita as duas numa linha e só as põe quando você pede:
+Três peças do Claude Code vêm do jeito de trabalhar do dono deste repo, e nem todo mundo trabalha assim. Estão aqui porque o padrão pode servir a outras pessoas, e desligadas porque cada uma muda o que as suas sessões fazem. O install cita as três numa linha e só as põe quando você pede:
 
 ```bash
-./install.sh --only away-mode              # acrescenta uma (ou as duas: --only away-mode,sessoes)
+./install.sh --only away-mode              # acrescenta uma (ou mais: --only away-mode,sessoes)
 ./install.sh                               # as próximas rodadas a mantêm atualizada
 ./install.sh --uninstall --only away-mode  # tira; as próximas rodadas não a trazem de volta
 ```
@@ -53,8 +53,9 @@ Duas peças do Claude Code vêm do jeito de trabalhar do dono deste repo, e nem 
 |---|---|---|---|
 | `away-mode` (modo ausente) | Você deixa uma sessão trabalhando, ela para no primeiro pedido de permissão, e na volta nada andou | Abra a sessão numa worktree do git, em modo auto, passe a tarefa, digite `/away-mode on` e saia. Ela pula o que precisaria do seu ok e lista no fim. Na volta: `/away-mode off`, leia o relatório, revise a branch e faça o push você mesmo ([passo a passo, em inglês](docs/claude-code.md#away-mode)) | Quase nada: o hook só roda num pedido de permissão ou num `git push` |
 | `sessoes` | Uma sessão longa que faz tudo fica lenta e mistura assuntos, e várias abertas à mão são difíceis de acompanhar | Uma sessão principal conversa com você e abre outra em segundo plano para cada tarefa, cada uma na sua pasta ou worktree. Você pede "abre uma sessão naquele repo para fazer X", "como estão as outras?" ou "para aquela", também do celular, pelo [Remote Control](docs/claude-code.md#remote-control) | Cada sessão gasta a cota por conta própria, e as sessões em segundo plano ainda são prévia no Claude Code |
+| `gnome-screen`, **só para GNOME** (não serve em KDE, macOS, Windows nem WSL) | O [controle de tela do próprio Claude Code](https://code.claude.com/docs/en/computer-use) não cobre Linux, e um guia com print de um menu precisa de alguém para abrir o menu e segurar | Você pede "tira um print do menu daquele ícone". Ela mostra os passos, você diz sim e larga o mouse, e ela abre o menu, tira o print e fecha. Não instala serviço, extensão nem pacote além do que o Ubuntu traz | A permissão de print que o GNOME grava vale para todo programa do seu usuário, até você [desfazer](bootstrap/claude-code/skills/gnome-screen/SKILL.md#permission) (tirar a peça não desfaz), e o Claude lê tudo o que está na tela. Não digita texto nem acha janela: para isso há projetos como o [computer-use-linux](https://github.com/agent-sh/computer-use-linux) e o [deskwright](https://pypi.org/project/deskwright/) (não testados aqui), que instalam mais coisa |
 
-Máquina que já tem as duas, de uma versão que as instalava para todos, continua com elas, e a rodada sem `--only` as mantém atualizadas.
+Máquina que já tem `away-mode` ou `sessoes`, de uma versão que as instalava para todos, continua com elas, e a rodada sem `--only` as mantém atualizadas.
 
 ### Antes de rodar
 
@@ -74,7 +75,7 @@ O shell do agente não tem terminal no stdin, então toda pergunta recebe não, 
 | `~/.cursor/rules/`, `~/.cursor/hooks.json` | `workflow-preferences.mdc`, `ponytail.mdc`, as pessoais se escolhidas; uma entrada `rtk hook cursor` no `hooks.json`, o resto fica |
 | `~/.claude/rules/`, `~/.claude/agents/`, `~/.claude/hooks/` | `workflow-preferences.md`, `rm-temp.md`, `ponytail.md`, as pessoais se escolhidas; os cinco subagentes; o hook `rm-fora-do-temp.py` (a guarda do `rm`) e, só com a peça opcional `away-mode`, o `away_mode.py` (o modo ausente, que só age depois de `/away-mode on`) |
 | `~/.claude/CLAUDE.md`, `RTK.md`, `settings.json` | O `CLAUDE.md` só é criado ou ganha a linha `@RTK.md`; no `settings.json`, uma entrada `rtk hook claude`, uma da guarda do `rm` e, só com a peça opcional `away-mode`, duas do modo ausente (`PreToolUse` e `PermissionRequest`; todas com `python3` no `PATH`) e, só se pedidas (`--claude-permissions` ou sim à pergunta), as regras de `bootstrap/claude-code/permissions.json` (libera leitura, pergunta antes do `git push`, nas duas formas, e barra `--output` e `--pre`); o resto fica |
-| `~/.cursor/skills/`, `~/.claude/skills/`, `~/.kiro/skills/` | Na pasta de cada ferramenta escolhida, uma cópia de `update-stack/`, `troglodita/` e das skills dos repos de docs (`new-docs-repo/`, `update-docs-repo/`, `release-template/`), e as do Matt; em `~/.claude/skills/`, também `sessoes/` e `away-mode/`, só do Claude Code e só se você pedir ([Peças opcionais](#peças-opcionais)). Em `~/.agents/skills/` nada novo entra, e o que uma versão antiga da stack pôs lá fica até você mudar de lugar |
+| `~/.cursor/skills/`, `~/.claude/skills/`, `~/.kiro/skills/` | Na pasta de cada ferramenta escolhida, uma cópia de `update-stack/`, `troglodita/` e das skills dos repos de docs (`new-docs-repo/`, `update-docs-repo/`, `release-template/`), e as do Matt; em `~/.claude/skills/`, também `sessoes/`, `away-mode/` e `gnome-screen/`, só do Claude Code e só se você pedir ([Peças opcionais](#peças-opcionais)). Em `~/.agents/skills/` nada novo entra, e o que uma versão antiga da stack pôs lá fica até você mudar de lugar |
 | `~/.kiro/` | `agents/`, `hooks/rtk.json`, `settings/permissions.yaml`, `steering/*.md` |
 | `~/.agents/.ai-stack-manifest` | O manifesto: uma linha por mudança que o install fez (arquivo, hook, linha `@RTK.md`, link), para o uninstall desfazer só essas, e a linha `tools`, com as ferramentas escolhidas. Nada o apaga: o uninstall completo o deixa vazio, e depois de `--only` ele segue com o resto |
 | `<arquivo>.bak` | O seu original, guardado na primeira sobrescrita; cópia antiga que a própria stack gravou (no manifesto e no histórico git do repo) não vira `.bak` |
@@ -110,6 +111,6 @@ Este repo é público. Um hook de pre-push versionado (ligue uma vez por clone: 
 
 ## Claude Code e AGENTS.md
 
-O que o install deixa para cada um configurar no Claude Code (login, modos de permissão, Remote Control, captura de tela) está em [`docs/claude-code.md`](docs/claude-code.md), e a tabela do que cada ferramenta recebe, em [What each tool gets](README.md#what-each-tool-gets) (em inglês).
+O que o install deixa para cada um configurar no Claude Code (login, modos de permissão, Remote Control) está em [`docs/claude-code.md`](docs/claude-code.md), e a tabela do que cada ferramenta recebe, em [What each tool gets](README.md#what-each-tool-gets) (em inglês).
 
 Desde a v2.1.277, o Claude Code lê o `AGENTS.md` do repo sozinho quando não há `CLAUDE.md`; com `CLAUDE.md`, importe-o com a linha `@AGENTS.md` ([memória](https://code.claude.com/docs/en/memory#agents-md)).

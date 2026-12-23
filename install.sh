@@ -71,7 +71,7 @@ CURSOR_ONLY="workflow-preferences model-budget"
 PIECES="cli rtk skills rules"
 # Claude Code extras the owner uses, installed only when named in --only (README, Optional pieces). From
 # then on the manifest lists them, so later runs keep them up to date (want, extra_here).
-EXTRAS="away-mode sessoes"
+EXTRAS="away-mode sessoes gnome-screen"
 RTK_HOOK_PRESENT='.hooks.preToolUse[]? | select(.command == "rtk hook cursor")'
 RTK_HOOK_MERGE='.version //= 1 | .hooks.preToolUse = ((.hooks.preToolUse // []) + [{"command": "rtk hook cursor", "matcher": "Shell"}])'
 RTK_HOOK_REMOVE='.hooks.preToolUse |= map(select(.command != "rtk hook cursor")) | if .hooks.preToolUse == [] then del(.hooks.preToolUse) else . end | if .hooks == {} then del(.hooks) else . end'
@@ -139,8 +139,8 @@ Usage: ./install.sh [options]
                      rules (rules, steering, agents, Ponytail, Kiro permissions,
                      Claude Code's rm guard hook).
                      Optional pieces, for Claude Code, never installed unless named here:
-                     away-mode, sessoes (README, Optional pieces). Once installed, later
-                     runs keep them; --uninstall --only PIECE takes one out.
+                     away-mode, sessoes, gnome-screen (README, Optional pieces). Once
+                     installed, later runs keep them; --uninstall --only PIECE takes one out.
                      A tool alone gets all pieces; a piece alone goes to the chosen tools;
                      both: only that piece for those tools. A tool named here that
                      the machine had not chosen is chosen from then on, like --tools.

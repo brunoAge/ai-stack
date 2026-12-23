@@ -147,9 +147,10 @@ cmp -s "$REPO/bootstrap/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/exe
 cmp -s "$REPO/bootstrap/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md"
 # The optional pieces stay out until they are named; a Claude Code only skill goes to ~/.claude/skills/ alone.
 [[ ! -e $CLAUDE_HOME/skills/sessoes && ! -e $CLAUDE_HOME/skills/away-mode && ! -e $CLAUDE_HOME/$AWAY ]]
-ONLY_PIECES=" away-mode sessoes" copy_stack_files >/dev/null
+ONLY_PIECES=" away-mode sessoes gnome-screen" copy_stack_files >/dev/null
 cmp -s "$REPO/bootstrap/claude-code/skills/sessoes/SKILL.md" "$CLAUDE_HOME/skills/sessoes/SKILL.md"
 cmp -s "$REPO/bootstrap/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
+diff -r "$REPO/bootstrap/claude-code/skills/gnome-screen" "$CLAUDE_HOME/skills/gnome-screen"
 cmp -s "$REPO/bootstrap/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
 # The away-mode skill runs the hook where the install puts it.
 grep -qF '!`python3 ~/.claude/'"$AWAY"' --switch $ARGUMENTS`' "$REPO/bootstrap/claude-code/skills/away-mode/SKILL.md"
@@ -899,6 +900,7 @@ if command -v python3 >/dev/null; then
   # Away mode: the hook's own checks, then its two entries (every git push, every approval prompt), added
   # once next to a foreign hook and undone, so the home comes back as it was.
   python3 "$REPO/bootstrap/claude-code/$AWAY" --selftest >/dev/null
+  python3 "$REPO/bootstrap/claude-code/skills/gnome-screen/gnome_screen.py" --selftest >/dev/null
   (
     export CLAUDE_HOME="$SCRATCH/am/claude" AGENTS_HOME="$SCRATCH/am/agents" ASSUME_YES=1
     mkdir -p "$CLAUDE_HOME/hooks" "$AGENTS_HOME"
@@ -1405,16 +1407,16 @@ for pid in $(jobs -p); do wait "$pid"; done
   xhome "$SCRATCH/x17"
   export PATH="$XPATH"
   out="$(bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null 2>&1)"
-  grep -q "^==> optional pieces not on this machine: away-mode, sessoes (.*; to add: --only away-mode,sessoes)$" <<<"$out"
+  grep -q "^==> optional pieces not on this machine: away-mode, sessoes, gnome-screen (.*; to add: --only away-mode,sessoes,gnome-screen)$" <<<"$out"
   before="$(snapshot "$CLAUDE_HOME")"
-  [[ $before != *away?mode* && $before != *sessoes* && $(cat "$CLAUDE_HOME/settings.json") != *away_mode* ]]
+  [[ $before != *away?mode* && $before != *sessoes* && $before != *gnome?screen* && $(cat "$CLAUDE_HOME/settings.json") != *away_mode* ]]
   bash "$SCRATCH/x/install.sh" --yes --only away-mode </dev/null >/dev/null 2>&1
   [[ -e $CLAUDE_HOME/$AWAY && -e $CLAUDE_HOME/skills/away-mode/SKILL.md && ! -e $CLAUDE_HOME/skills/sessoes ]]
   [[ $(grep -c "away_mode.py" "$CLAUDE_HOME/settings.json") == 2 ]]
   echo old >>"$CLAUDE_HOME/skills/away-mode/SKILL.md"
   out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
   cmp -s "$REPO/bootstrap/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
-  grep -q "^==> optional pieces not on this machine: sessoes (" <<<"$out"
+  grep -q "^==> optional pieces not on this machine: sessoes, gnome-screen (" <<<"$out"
   rm "$CLAUDE_HOME/skills/away-mode/SKILL.md.bak"
   bash "$SCRATCH/x/install.sh" --uninstall --yes --only away-mode </dev/null >/dev/null 2>&1
   [[ $(snapshot "$CLAUDE_HOME") == "$before" ]]

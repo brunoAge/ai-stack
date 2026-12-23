@@ -21,12 +21,12 @@ Why each item exists:
 | `bootstrap/` | The files `install.sh` copies. Under the name the repos born from here give the same folder, so a path reads the same in all of them ([decision](docs/adr/0001-docs-tree-with-copier.md)) |
 | `bootstrap/shared/` | The rules and skills every tool gets, once, so the three tools cannot drift ([Rule formats](#rule-formats)); in no tool's folder, because they belong to none ([decision](docs/adr/0003-tools-chosen-per-machine.md)) |
 | `bootstrap/cursor/` | What only Cursor reads: its hook file, its workflow rule and the model budget |
-| `bootstrap/claude-code/` | What only Claude Code reads: its `CLAUDE.md`, `RTK.md`, its own rules (workflow, rm guard), the five subagents, the rm guard and away mode hooks, its own skills (`sessoes`, `away-mode`, both [optional](#optional-pieces)) and the opt-in permission rules |
+| `bootstrap/claude-code/` | What only Claude Code reads: its `CLAUDE.md`, `RTK.md`, its own rules (workflow, rm guard), the five subagents, the rm guard and away mode hooks, its own skills (`sessoes`, `away-mode`, `gnome-screen`, all [optional](#optional-pieces)) and the opt-in permission rules |
 | `bootstrap/kiro/` | What only Kiro reads: agents, the RTK hook, permissions, its workflow steering file |
 | `templates/docs-repo/` | The docs template, the source copier renders into Template repos and Docs repos ([Docs repos](#docs-repos), and its own [`TEMPLATE-SOURCE.md`](templates/docs-repo/TEMPLATE-SOURCE.md)) |
 | `copier.yml` | Makes this repo a copier template: the questions at birth and what each kind of repo leaves out |
 | `docs/adr/` | The decisions that are hard to reverse, with the trade-offs, so a one-line why elsewhere can point to the long one |
-| `docs/claude-code.md` | The Claude Code setup the install leaves to you (settings, permission modes, Remote Control, screen capture), kept out of `bootstrap/claude-code/` because every `.md` there is copied into `~/.claude/` |
+| `docs/claude-code.md` | The Claude Code setup the install leaves to you (settings, permission modes, Remote Control), kept out of `bootstrap/claude-code/` because every `.md` there is copied into `~/.claude/` |
 | `install.sh` | The one installer for the whole tree: it copies `bootstrap/` into the folders of your tools and records each change, so the uninstall undoes only those |
 | `check.sh` | `install.sh`'s self-check against throwaway homes, with the downloads stubbed out, so a change to the installer can be tested without touching your machine |
 | `GLOSSARY.md` | The terms, defined once, so the README, the skills and the template use the same words |
@@ -69,10 +69,10 @@ Cursor CLI, Claude Code and Kiro CLI are each optional, and none is the default.
 
 ### Optional pieces
 
-Two pieces of Claude Code come from how the owner of this repo works, and not everyone works that way: `away-mode` and `sessoes`. They are here because the pattern can serve other people, and off by default because each one changes how your sessions behave. An install names them in one line and leaves them out until you ask:
+Three pieces of Claude Code come from how the owner of this repo works, and not everyone works that way: `away-mode`, `sessoes` and `gnome-screen` (GNOME desktop only). They are here because the pattern can serve other people, and off by default because each one changes what your sessions do. An install names them in one line and leaves them out until you ask:
 
 ```bash
-./install.sh --only away-mode              # add one (or both: --only away-mode,sessoes)
+./install.sh --only away-mode              # add one (or more: --only away-mode,sessoes)
 ./install.sh                               # later runs keep it up to date
 ./install.sh --uninstall --only away-mode  # take it out; later runs do not bring it back
 ```
@@ -81,8 +81,9 @@ Two pieces of Claude Code come from how the owner of this repo works, and not ev
 |---|---|---|---|
 | [`away-mode`](#away-mode) | You leave a session working, it stops at the first approval prompt, and you come back to find nothing done | Open the session in a git worktree, in auto mode, give it the task, type `/away-mode on` and leave. It skips what would need your approval and lists it at the end. Back at the machine: `/away-mode off`, read the report, review the branch, push it yourself ([step by step](docs/claude-code.md#away-mode)) | Next to nothing: the hook starts only on an approval prompt or a `git push` |
 | [`sessoes`](bootstrap/claude-code/skills/sessoes/SKILL.md) (Portuguese for "sessions") | One long session that does everything gets slow and mixes subjects, and several opened by hand are hard to follow | One main session talks to you and opens another in the background for each task, each in its own folder or worktree. You ask it "open a session in that repo to do X", "how are the others?" or "stop that one", also from the phone through [Remote Control](docs/claude-code.md#remote-control) | Each session spends your quota on its own, and background sessions are a research preview |
+| [`gnome-screen`](bootstrap/claude-code/skills/gnome-screen/SKILL.md), **GNOME only** (not KDE, macOS, Windows or WSL) | Claude Code's own [computer use](https://code.claude.com/docs/en/computer-use) does not cover Linux, so a guide with a print of a menu needs a person to open the menu and hold it | You ask "take a print of that icon's menu". It shows the steps, you say yes and leave the mouse alone, and it opens the menu, takes the screenshot and closes it. No daemon, extension or package beyond what Ubuntu brings | The screenshot permission GNOME stores is for every program of your user, until you [undo it](bootstrap/claude-code/skills/gnome-screen/SKILL.md#permission) (the uninstall does not), and Claude reads all that is on the screen. It does not type text or find windows: for that there are projects such as [computer-use-linux](https://github.com/agent-sh/computer-use-linux) and [deskwright](https://pypi.org/project/deskwright/) (not tested here), which install more |
 
-A machine that already has them, from a version that installed them for everyone, keeps them, and a run without `--only` keeps them up to date.
+A machine that already has `away-mode` or `sessoes`, from a version that installed them for everyone, keeps them, and a run without `--only` keeps them up to date.
 
 ### Before you run it
 
@@ -108,6 +109,7 @@ Everything the install can touch, before you run it, for the tools you chose: th
 | `~/.claude/hooks/rm-fora-do-temp.py` | The [rm guard](#rm-guard) hook | `rules` |
 | `~/.claude/hooks/away_mode.py`, `~/.claude/skills/away-mode/` | Only if you add it ([Optional pieces](#optional-pieces)): the [away mode](#away-mode) hook and its switch | `away-mode` |
 | `~/.claude/skills/sessoes/` | Only if you add it ([Optional pieces](#optional-pieces)): the skill that opens and follows other sessions | `sessoes` |
+| `~/.claude/skills/gnome-screen/` | Only if you add it ([Optional pieces](#optional-pieces)): the skill and its script for screenshots, mouse and keyboard on GNOME. The uninstall leaves the screenshots (`~/.cache/gnome-screen/`) and the permission GNOME stored: [undo it](bootstrap/claude-code/skills/gnome-screen/SKILL.md#permission) first | `gnome-screen` |
 | `~/.claude/CLAUDE.md`, `~/.claude/RTK.md` | A missing `CLAUDE.md` is created with one line, `@RTK.md`. An existing one is never replaced: if it lacks that line, the install asks and appends it, the rest stays. The uninstall takes out only that line | `rtk` |
 | `~/.claude/settings.json` | Adds one `PreToolUse` entry (`rtk hook claude`); the rest of the file stays | `rtk` |
 | `~/.claude/settings.json` | Only on request (`--claude-permissions`, or yes to the question): adds the missing rules of [`bootstrap/claude-code/permissions.json`](bootstrap/claude-code/permissions.json) to `permissions.allow`, `permissions.ask` and `permissions.deny`, each one recorded, so the uninstall takes out only those | `rules` |
@@ -151,7 +153,7 @@ It stays: the CLIs and RTK (each has its own uninstall in its docs), Matt's skil
 |---|---|
 | `-n`, `--dry-run` | Prints every step, with diffs, without writing or downloading. Ponytail is only named, not fetched |
 | `--tools LIST` | The tools this machine uses, comma-separated: `cursor`, `claude`, `kiro`. Only those are configured, and the manifest remembers the choice, so a later run needs no flag; naming a tool later adds it. Without it, the first install asks at a terminal and stops when there is none ([Choose your tools](#choose-your-tools)) |
-| `--only LIST` | Comma-separated parts. Tools: `cursor`, `claude`, `kiro`. Pieces: `cli` (the agent CLIs and copier), `rtk` (RTK, its hooks, `RTK.md`, the `@RTK.md` line in `CLAUDE.md`, Kiro's `rtk.md`), `skills` (Matt's skills, `update-stack`, `troglodita` and the docs repo skills in each tool's skills folder), `rules` (rules, steering, agents, Ponytail, Kiro permissions, Claude Code's rm guard hook). [Optional pieces](#optional-pieces), for Claude Code, installed only when named here: `away-mode`, `sessoes`. A tool alone gets all pieces, a piece alone goes to the chosen tools, both together give only those pieces for those tools: `--only claude,rules` installs only Claude Code's rules and agents. It narrows one run; a tool named here that the machine had not chosen is chosen from then on, like `--tools`. The repo's git hooks (`core.hooksPath .githooks`) are turned on only by a run without `--only` |
+| `--only LIST` | Comma-separated parts. Tools: `cursor`, `claude`, `kiro`. Pieces: `cli` (the agent CLIs and copier), `rtk` (RTK, its hooks, `RTK.md`, the `@RTK.md` line in `CLAUDE.md`, Kiro's `rtk.md`), `skills` (Matt's skills, `update-stack`, `troglodita` and the docs repo skills in each tool's skills folder), `rules` (rules, steering, agents, Ponytail, Kiro permissions, Claude Code's rm guard hook). [Optional pieces](#optional-pieces), for Claude Code, installed only when named here: `away-mode`, `sessoes`, `gnome-screen`. A tool alone gets all pieces, a piece alone goes to the chosen tools, both together give only those pieces for those tools: `--only claude,rules` installs only Claude Code's rules and agents. It narrows one run; a tool named here that the machine had not chosen is chosen from then on, like `--tools`. The repo's git hooks (`core.hooksPath .githooks`) are turned on only by a run without `--only` |
 | `--kiro` | The same as `--tools kiro`, kept for older commands |
 | `--personal-rules` | Installs the [personal rules](#personal-and-core-rules) without asking |
 | `--claude-permissions` | Adds the [Claude Code permission rules](#claude-code-permissions) to `~/.claude/settings.json` without asking. Without it the install shows the diff and asks; no terminal, or `--yes` alone, leaves them out |
@@ -205,6 +207,7 @@ Use one tool, two or all three ([Choose your tools](#choose-your-tools)). Each c
 | [`sessoes`](bootstrap/claude-code/skills/sessoes/SKILL.md) | No | `~/.claude/skills/sessoes/`, if added ([optional](#optional-pieces)) | No | It drives `claude --bg` and `SendMessage`. Cursor's agent also reads `~/.claude/skills/`, so the skill says it is Claude Code only |
 | [rm guard](#rm-guard) | No | Hook and rule | No | The temp folder it trusts is Claude Code's |
 | [Away mode](#away-mode) | No | Hook and skill, if added ([optional](#optional-pieces)) | No | It answers Claude Code's `PermissionRequest` event |
+| [`gnome-screen`](bootstrap/claude-code/skills/gnome-screen/SKILL.md) | No | `~/.claude/skills/gnome-screen/`, if added ([optional](#optional-pieces)) | No | Used only from Claude Code so far; the script itself runs in any shell on GNOME |
 | Permissions | None | [Permission rules](#claude-code-permissions), opt-in | `settings/permissions.yaml`, installed | Kiro's file is the stack's own; Claude Code's go into your `settings.json`, so they are asked for; Cursor's `cli-config.json` also holds the CLI's own state (login, model), so the stack does not write it |
 | Setup guide | This README | [`docs/claude-code.md`](docs/claude-code.md) | [Kiro notes](#kiro) | Claude Code has the most machine-level setup (modes, Remote Control) |
 
@@ -310,7 +313,7 @@ The model slugs in the workflow preferences and agent files are my choices for m
   - [`modelSettings`](https://code.claude.com/docs/en/settings-reference#modelsettings): the effort level per model, under the model's canonical name (`claude-opus-5-6`; the alias matches the entry of the model it points to). Both Opus entries because a level saved for Opus 5.5 does not carry over to 5.6, and since v2.1.354 `opus` means 5.6 only where it is on: on an Enterprise plan an admin turns it on, and until then the alias stays on 5.5 ([changelog](https://code.claude.com/docs/en/changelog)). Per model because in `~/.claude/settings.json` the top-level [`effortLevel`](https://code.claude.com/docs/en/settings-reference#effortlevel) is ignored for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 and newer models. `/effort` writes this key for the model in use; `--effort` and `CLAUDE_CODE_EFFORT_LEVEL` override it.
   - [`CLAUDE_CODE_SUBAGENT_MODEL`](https://code.claude.com/docs/en/env-vars), in `env`: the model of a subagent that gets none another way. The five agents of this stack declare `model`, and the rule has the main session pass `model` to `general-purpose`, both of which win over this variable; it catches the rest (a built-in subagent, a call without `model`), so they do not run on the main session's Opus.
   - [`permissions.defaultMode`](https://code.claude.com/docs/en/settings-reference#permissions-defaultmode): `default` (manual) makes every session start asking before an edit or a command outside the allow rules. Without it, since v2.1.283 an interactive session starts in auto mode, where a classifier approves instead of you ([which mode a session starts in](https://code.claude.com/docs/en/permission-modes#which-mode-a-session-starts-in)). More on the modes in [the Claude Code guide](docs/claude-code.md#permission-modes).
-- What the install leaves to you (the login, `remoteControlAtStartup`, the permission modes, a Remote Control server for sessions opened from the phone, screen capture on GNOME): [`docs/claude-code.md`](docs/claude-code.md).
+- What the install leaves to you (the login, `remoteControlAtStartup`, the permission modes, a Remote Control server for sessions opened from the phone): [`docs/claude-code.md`](docs/claude-code.md).
 
 ### Claude Code permissions
 

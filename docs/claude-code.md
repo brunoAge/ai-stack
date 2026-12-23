@@ -1,6 +1,6 @@
 # Claude Code: what to set up besides the install
 
-What `install.sh` does not do for [Claude Code](https://code.claude.com/docs/en/overview), because it belongs to each person and machine: the login, your own `~/.claude/settings.json`, the permission mode a session starts in, Remote Control, and (optional) screen capture on GNOME. What the install does put in `~/.claude/`: [What changes in your HOME](../README.md#what-changes-in-your-home).
+What `install.sh` does not do for [Claude Code](https://code.claude.com/docs/en/overview), because it belongs to each person and machine: the login, your own `~/.claude/settings.json`, the permission mode a session starts in, and Remote Control. What the install does put in `~/.claude/`: [What changes in your HOME](../README.md#what-changes-in-your-home).
 
 Installers, flags and settings change between versions. Where this guide and the official docs differ, follow the docs; the version each part was checked on is noted.
 
@@ -103,30 +103,11 @@ To open a new session from the phone while no terminal is open on the machine, r
 - Ending a session (`/exit` in an interactive one, `/stop` or `claude stop` in a background one, stopping the service) only makes it offline in the app's list. To remove it from there, archive it in the app or at claude.ai/code (**⋯ > Archive**); the transcript stays on the machine for `claude --resume`.
 - WSL: systemd user services need systemd on in the distribution (`[boot] systemd=true` in `/etc/wsl.conf`, [WSL systemd](https://learn.microsoft.com/en-us/windows/wsl/systemd)); without it, run `claude remote-control` in a terminal you keep open. Not tested here.
 
-## Screen capture on GNOME (optional)
+## Screenshots, mouse and keyboard (GNOME only)
 
-On Ubuntu with GNOME on Wayland, a program cannot take a screenshot by itself. The capture portal ([Screenshot in xdg-desktop-portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)) gives a screenshot without a dialog only to a program with a stored permission, and a program installed outside Flatpak or Snap has none: the request comes back refused. For Claude Code to take a screenshot (of a tray menu for a guide, say), store the permission only while you need it:
+An [optional piece](../README.md#optional-pieces): `./install.sh --only gnome-screen`. On GNOME with Wayland a program cannot take a screenshot by itself: it asks the [capture portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html), and GNOME asks you once. The skill [`gnome-screen`](../bootstrap/claude-code/skills/gnome-screen/SKILL.md) says what your answer stores, how to undo it, and how the mouse and the keyboard work.
 
-```zsh
-gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
-  --method org.freedesktop.impl.portal.PermissionStore.SetPermission screenshot true screenshot '' "['yes']"
-```
-
-The cost: while the permission exists, any process of your user (an install script, an extension, the agent itself) captures the whole screen without notice, as on X11. It does not expire at logout. A capture holds whatever is on screen, and Claude Code reads the image: close what is sensitive first (tokens, cloud consoles, conversations). When done, undo it:
-
-```zsh
-gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
-  --method org.freedesktop.impl.portal.PermissionStore.DeletePermission screenshot screenshot ''
-```
-
-To check: `Lookup` returns `({'': ['yes']}, ...)` with the permission and `NotFound` without it.
-
-```zsh
-gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
-  --method org.freedesktop.impl.portal.PermissionStore.Lookup screenshot screenshot
-```
-
-The permission alone takes no screenshot: something must call the portal's `Screenshot` method and read the file URI from its `Response` signal, for example a short Python script with the system Python's PyGObject (`gi`; a venv, pyenv or conda Python lacks it). This repo does not ship one. Keep the screenshots in one folder with a size limit, since the agent can take many. Not available in WSL, which has no GNOME session. Checked on GNOME 46 with xdg-desktop-portal 1.18.4 (2026-12-18): without the permission the portal refused with response code 2; with it, the whole screen was captured.
+Checked on GNOME 46 with xdg-desktop-portal 1.18.4 (2026-12-23), in a headless session with a virtual monitor: Allow, Deny and no answer to the question, the whole screen, the selector, and a top bar menu opened with a click and closed with `esc`.
 
 ## Ready when
 
