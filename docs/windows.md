@@ -82,7 +82,7 @@ powershell -ExecutionPolicy Bypass -File .\check.ps1
 1. Read the plan of the dry run: `would install`, `would overwrite` and `would remove stale`.
 2. Install. A file it overwrites is kept as `.bak`. Add `-PersonalRules` only if you want the [personal rules](../README.md#personal-and-core-rules).
 3. The check must end with `fail=0`. The skips for bash, shellcheck, `install.sh` and `check.sh` are expected.
-4. Open a new chat in the Cursor app, in the clone. Ask which rules it has loaded: `workflow-preferences` must be one. Ask it to run exactly `git status`: with the RTK hook, a clean clone answers `clean — nothing to commit`. Type `/update-stack`: the skill must be in the list; the agent does not name it by itself, because only a person can start it (**this last one not tested**).
+4. Open a new chat in the Cursor app, in the clone. Ask which rules it has loaded: `workflow-preferences` must be one. Ask it to run exactly `git status`: with the RTK hook, a clean clone answers `clean — nothing to commit`. Type `/update-stack`: the skill must be in the list; the agent does not name it by itself, because only a person can start it.
 
 To update: `git pull`, then the same three commands.
 
