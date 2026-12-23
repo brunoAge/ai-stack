@@ -1,6 +1,6 @@
 ---
 name: update-stack
-description: Brings this machine up to the repo it follows, by running that repo's install.sh as a dry run, showing the plan and applying it after the ok; also updates Matt Pocock's skills and checks for newer pins (Ponytail, Matt's skills, skills CLI, RTK).
+description: Brings this machine up to the repo it follows, by running that repo's install.sh (or install.ps1 on native Windows) as a dry run, showing the plan and applying it after the ok; also updates Matt Pocock's skills and checks for newer pins (Ponytail, Matt's skills, skills CLI, RTK).
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,9 @@ disable-model-invocation: true
 
 Run when the user asks for `/update-stack`. Fetch, show the plan and stop. Write only after an explicit yes from the user, in any language.
 
-`install.sh` does the work: which file goes where, the diffs, the `.bak`, the hook entries, the manifest and the lock of one repo per machine, all tested by `check.sh`. Never copy a stack file, edit a hook config or write the manifest by hand: a second installer in prose drifts from the script, and nothing tests it.
+`install.sh` does the work: which file goes where, the diffs, the `.bak`, the hook entries, the manifest and the lock of one repo per machine, all tested by `check.sh`. On native Windows without bash, `install.ps1` does the Cursor part of that work, and `check.ps1` tests it. Never copy a stack file, edit a hook config or write the manifest by hand: a second installer in prose drifts from the script, and nothing tests it.
+
+On native Windows without bash, do not run `bash install.sh`. Dry run: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun -Tools cursor`, adding `-PersonalRules` when the manifest already lists those personal rules, so the plan shows them. After the ok: the same flags with `-Yes` instead of `-DryRun`. Ask before adding `-PersonalRules` on a machine whose manifest does not list those rules. That installer has no uninstall, no CLI install and no `--claude-permissions`. The bash commands below are for a machine that runs `install.sh`.
 
 Repo: the open workspace, if it is ai-stack or a repo born from it: `install.sh` at its root, and `cursor/rules/workflow-preferences.mdc` at the root or under `bootstrap/`. Another repo's `install.sh` may not know `--dry-run`, so never run it. If it is not, the repo that the `from <path><TAB><repo>` lines of `~/.agents/.ai-stack-manifest` name; without them, ask the user for the path. `~/.agents`, `~/.cursor`, `~/.claude` and `~/.kiro` below are the folders `install.sh` reads (`$AGENTS_HOME`, `$CURSOR_HOME`, `$CLAUDE_HOME`, `$CLAUDE_CONFIG_DIR`, `$KIRO_HOME`). The skills folder of a tool is `skills/` in its folder.
 
@@ -16,7 +18,7 @@ Repo: the open workspace, if it is ai-stack or a repo born from it: `install.sh`
 
 If a fetch fails: stop, name the source and write nothing.
 
-1. **Repo.** `git fetch origin`, when the checkout has an `origin`. `install.sh` installs the working tree, so the checkout must be current first: behind origin, ask for the ok to `git pull --ff-only`, and pull before the dry run. On another branch, or with uncommitted changes to stack files, say that those are the bytes the install would take, and ask.
+1. **Repo.** `git fetch origin`, when the checkout has an `origin`. `install.sh` and `install.ps1` install the working tree, so the checkout must be current first: behind origin, ask for the ok to `git pull --ff-only`, and pull before the dry run. On another branch, or with uncommitted changes to stack files, say that those are the bytes the install would take, and ask.
 2. **Matt.** Clone `https://github.com/mattpocock/skills.git` into a temp dir, at the commit of `MATT_SKILLS` in `install.sh`.
 3. **Ponytail.** Download `PONYTAIL_URL` of `install.sh` into the temp dir.
 
@@ -24,13 +26,13 @@ Done when the three are on disk, or you stopped at the one that failed.
 
 ## 2. Diff
 
-Write nothing in this step. Run `bash install.sh --dry-run` with the flags this machine needs, and keep them for step 3:
+Write nothing in this step. On a machine that runs `install.sh`, run `bash install.sh --dry-run` with the flags this machine needs, and keep them for step 3. On native Windows, run `powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun -Tools cursor` instead, adding `-PersonalRules` when the manifest already lists those personal rules, and keep the same flags for step 3:
 
 - `--personal-rules`, when the manifest lists a rule named in `PERSONAL_RULES` of `install.sh` (one that `bootstrap/org-layer.txt` lists does not count): without it, `--yes` leaves that rule at its old version.
 - `--claude-permissions`, when the manifest has `allow`, `ask` or `deny` lines, for the same reason.
 - No flag for the tools: the manifest remembers the ones this machine chose, and the first line of the plan names them (`tools of this machine: ...`). The tools it lists as left alone stay out; add one (`--tools <name>`) only when the user asks for it.
 
-Three lines of the output stop the update until the user answers:
+Three lines of the `install.sh` output stop the update until the user answers (`install.ps1` stops with `no tool chosen` when `-Tools` is missing):
 
 - `no tool chosen for this machine yet`: nothing was planned. Ask the user which tools they use (the tools on the `PATH` that the message lists are a hint, not the answer), and add `--tools <names>`.
 
@@ -41,7 +43,7 @@ One warning does not stop the update, but goes to the user as it is: `an older v
 
 Report:
 
-- **Files and hooks**: from the dry run, what is new, what changes (with its diff), what is skipped (a symlink), and each `WARNING` that a current version will not be kept. Personal rules that it lists without the flag stay out of the ok: `--yes` does not install them.
+- **Files and hooks**: from the dry run, what is new, what changes (with its diff), what is skipped (a symlink), and each `WARNING` that a current version will not be kept. Personal rules that it lists without the flag stay out of the ok: `--yes` does not install them. On native Windows, `install.ps1` prints `would install`, `would overwrite`, `would remove stale` and `skipped personal rule`, and it prints no diff: name each `would overwrite` path, and say that a differing file stays until `-Yes`. Personal rules listed as `skipped personal rule` stay out unless the dry run used `-PersonalRules`.
 - **Remote installers**: every `would run (after a yes)` line (agent CLIs, RTK, copier, Matt's skills), with its command. `--yes` runs them all, so each one is part of the ok.
 - **Ponytail**: the dry run only names it. Diff the download against the copy of each chosen tool (`~/.cursor/rules/ponytail.mdc`, `~/.claude/rules/ponytail.md`, `~/.kiro/steering/ponytail.md`); Kiro's differs from it in the frontmatter, which the install swaps.
 - **Matt**: `install.sh` copies his whole set into the skills folder of each chosen tool that has no `setup-matt-pocock-skills` in a folder it loads, and never updates it, so the update is the skill's. The clone is the source: a skill is a folder of the clone with a `SKILL.md`, and the stable set is the `skills` array of `.claude-plugin/plugin.json`. Installed = the folders of those names in the skills folder of each chosen tool and in `~/.agents/skills/` (where an older install put them; a link in `~/.claude/skills/` to one of them is that same folder). Three lists: new (in the stable set, not installed for a chosen tool), not in Matt's list (installed, not in the stable set; never removed unless the user asks) and changed (`diff -rq` between the clone and each installed folder; paste the `SKILL.md` diff, name the other files, and say when the copies of two tools differ from each other).
@@ -63,14 +65,14 @@ Done when the user has the report and no file was written.
 After the ok, in this order:
 
 1. **Pins** the user confirmed, in `install.sh`.
-2. **Matt**, only the names in the ok. Changed: replace each installed folder of that name with the clone's (`rm -r <folder> && cp -R <clone folder> <folder>`), in every skills folder that has it. New: `cp -R` the clone's folder into the skills folder of each chosen tool, never into `~/.agents/skills/` nor into a tool the plan lists as left alone. No skills CLI here: the install ran it in a temporary `HOME` and copied from there, so no lock file knows these copies, and the clone at the pinned commit is the same source. Remove one only when the user asks (delete its folder).
-3. **Stack**: `bash install.sh --yes` with the flags of step 2.
+2. **Matt**, only the names in the ok. Changed: replace each installed folder of that name with the clone's (`rm -r <folder> && cp -R <clone folder> <folder>`), in every skills folder that has it. New: `cp -R` the clone's folder into the skills folder of each chosen tool, never into `~/.agents/skills/` nor into a tool the plan lists as left alone. No skills CLI here: the install ran it in a temporary `HOME` and copied from there, so no lock file knows these copies, and the clone at the pinned commit is the same source. Remove one only when the user asks (delete its folder). On native Windows, `install.ps1` clones the pin and copies Matt's skills; skip the `rm`/`cp` commands of this step there.
+3. **Stack**: `bash install.sh --yes` with the flags of step 2. On native Windows: `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes -Tools cursor`, with `-PersonalRules` when the dry run used it.
 4. **Broken links** in the ok: `rm` each one. Only a link, never a real folder.
 
 `--yes` answers every question, so it is not the command for a partial ok. When what stays out is a whole tool or piece, narrow it with `--only`; for a single file or a remote installer, give the user the command to run in their own terminal, `bash install.sh` with the same flags and no `--yes`, which shows each diff and asks one by one.
 
 Stop at the first failing command and say what already reached disk; `these steps failed` at the end of `install.sh` names a remote step, and the rest went in. Delete the temp dir. Do not commit or push.
 
-Done when a new `bash install.sh --dry-run` with the same flags shows nothing left of the ok, or you stopped at the failure and listed what was written.
+Done when a new dry run with the same flags (`bash install.sh --dry-run`, or on native Windows `powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun -Tools cursor`, with `-PersonalRules` when step 3 used it) shows nothing left of the ok, or you stopped at the failure and listed what was written. On native Windows, nothing left means the dry run prints no `would install`, `would overwrite`, or `would remove stale` for the files the ok covered.
 
 Close with what changed on the machine, what changed in the repo working tree, and that this chat still has the old rules loaded until a new chat or session starts. The commit is the user's.

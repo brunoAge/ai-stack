@@ -24,3 +24,16 @@ jobs:
         run: python3 -m unittest discover -s .githooks
       - name: install.sh self-check
         run: bash check.sh
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: install.ps1 and check.ps1
+        shell: powershell
+        run: |
+          powershell -NoProfile -File .\install.ps1 -Yes -Tools cursor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -File .\check.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
