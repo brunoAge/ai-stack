@@ -38,8 +38,9 @@ target with brace expansion (`T/{a,../etc}`) is unresolved, and a glob right in 
 A command run through a wrapper is read as the command it runs: the shell keywords (`then`, `do`,
 `!`, `{`...), `sudo`, `doas`, `pkexec`, `env`, `command`, `builtin`, `exec`, `nohup`, `setsid`, `time`,
 `nice`, `ionice`, `timeout`, `stdbuf`, `noglob`, `xargs`, `busybox` and `rtk`, with their own options
-and option arguments (`sudo -u root rm`, `timeout 5 rm`, `xargs -I{} rm {}`) skipped. `xargs rm` is
-read as an rm without a target, so it is unresolved.
+and option arguments (`sudo -u root rm`, `timeout 5 rm`, `xargs -I{} rm {}`) skipped. So are the RTK
+subcommands that run a command (`rtk proxy rm`, `rtk run -c 'rm x'`). `xargs rm` is read as an rm
+without a target, so it is unresolved.
 
 The body of a heredoc with a quoted delimiter (`<<'EOF'`) is text, not commands, in the forms where
 nothing can run it on the way: `cat` or `tee` with its output in a file (`cat > x <<'EOF'`), `python`, `git` and `gh`
@@ -85,7 +86,7 @@ WRAPPERS = {
     "doas": {"-u", "-C"},
     "pkexec": {"--user"},
     "env": {"-u", "-C", "-S", "--unset", "--chdir", "--split-string"},
-    "command": set(), "builtin": set(), "nohup": set(), "setsid": set(), "noglob": set(), "busybox": set(), "rtk": set(),
+    "command": set(), "builtin": set(), "nohup": set(), "setsid": set(), "noglob": set(), "busybox": set(), "rtk": {"--shell"},
     "exec": {"-a"},
     "time": {"-f", "-o", "--format", "--output"},
     "nice": {"-n", "--adjustment"},
@@ -96,6 +97,7 @@ WRAPPERS = {
               "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"},
 }
 POSITIONAL = {"timeout": 1}  # timeout DURATION COMMAND
+RTK_RUNS = {"proxy", "bypass", "run", "err", "test", "summary"}  # rtk proxy COMMAND
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 HEREDOC = re.compile(r"(?<!<)<<(?P<dash>-?)[ \t]*(?P<q>['\"])(?P<end>\w+)(?P=q)(?![^\s;&|<>()])(?P<tail>[^\n]*)\n")
 TO_FILE = re.compile(r"(?:^|\s)1?>[>|]?\s*(?![>|&\s]|/dev/(?!null\b))\S")
@@ -122,15 +124,19 @@ def strip_wrappers(words: list) -> list:
             if w == "--":
                 i += 1
                 break
+            if name == "rtk" and w.startswith("--command="):
+                return ["eval", w[len("--command="):]]
             if w.startswith("-") and len(w) > 1:
                 i += 2 if w in takes else 1
-            elif "=" in w and name == "env":  # env VAR=value
+            elif "=" in w and name == "env" or w in RTK_RUNS and name == "rtk":  # env VAR=value
                 i += 1
             elif left:
                 left, i = left - 1, i + 1
             else:
                 break
         words = words[i:]
+        if name == "rtk" and words and any(map(str.isspace, words[0])):  # rtk run -c 'rm x'
+            return ["eval", *words]
     return words
 
 
@@ -373,6 +379,14 @@ def _checks() -> None:
                     "env A=1 -u B rm /etc/x", "if rm /etc/x; then :; fi", "sudo nice -n 1 rm /etc/x"):
         assert targets_outside(wrapped, c) == ["/etc/x"], wrapped
     assert targets_outside(f"timeout 5 rm {t}a", c) == [] and targets_outside("sudo -l", c) == []
+    for rtk in ("rtk rm /etc/x", "rtk proxy rm /etc/x", "rtk bypass --skip-env rm /etc/x", "rtk run rm /etc/x", "rtk err rm /etc/x", "rtk test rm /etc/x",
+                "rtk summary rm /etc/x", "rtk proxy sudo rm /etc/x", "sudo rtk proxy rm /etc/x", "rtk proxy bash -c 'rm /etc/x'", "rtk run -c 'ls; rm /etc/x'",
+                "rtk run --shell zsh -c 'rm /etc/x'", "rtk err --shell sh 'rm /etc/x'", "rtk err 'rm -rf' /etc/x",
+                "rtk run -c 'A=1 rm /etc/x'", "rtk err 'S=/etc; rm $S/x'", "rtk run --command='rm /etc/x'", "rtk run --command 'rm /etc/x'"):
+        assert targets_outside(rtk, c) == ["/etc/x"], rtk
+    assert targets_outside("rtk run -c 'rm /home/x/env'", c) == ["/home/x/env"]  # not the wrapper env
+    for rtk in (f"rtk proxy rm -rf '{t}a b'", "rtk proxy grep 'x; rm y' f", "rtk proxy git commit -m 'rm y'", "rtk grep proxy rm", "rtk test cargo test", "sudo test -f rm", "proxy rm x", "sudo 'x; rm y'"):
+        assert targets_outside(rtk, c) == [], rtk
     for joined in ("sudo \\\n  rm /etc/x", "bash -c \\\n 'rm /etc/x'", "r\\\nm /etc/x"):
         assert targets_outside(joined, c) == ["/etc/x"], joined
     for quoted in (r"\rm -rf /etc/x", '"rm" -rf /etc/x', "'rm' -rf /etc/x", "r''m -rf /etc/x"):
