@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs the personal AI coding stack for the tools this machine chose, of Cursor CLI, Claude Code
 # and Kiro CLI: the first run asks which (or takes --tools), the manifest remembers, and a tool that
-# was not chosen is left alone. Runs from ai-stack (tool folders at its root) or from any repo
-# born from it (tool folders under bootstrap/). Safe to re-run: it skips what is already in place and asks
+# was not chosen is left alone. Runs from ai-stack or from any repo born from it: the files are in
+# bootstrap/ in both. Safe to re-run: it skips what is already in place and asks
 # before overwriting a file that differs and before each remote installer. `--dry-run` shows the plan, `--uninstall` undoes it.
 # `./install.sh --help` lists the options.
 set -euo pipefail
@@ -58,15 +58,15 @@ RTK_URL=https://raw.githubusercontent.com/rtk-ai/rtk/b34be37caf3796b69a50952a28e
 # The owner's habits (acronyms in Portuguese, language, time zone, shell, sudo, Cursor model budget); installed only on request.
 # A repo born with the copier answer `drop: personal-rules` has none of them, and a rule its Org layer file lists is not one.
 PERSONAL_RULES="abbreviaturas pt-br horarios shell-zsh sudo-pkexec model-budget"
-# The Org layer file of a Template repo, at the stack root (bootstrap/ in a repo born from ai-stack), so a
+# The Org layer file of a Template repo, at the stack root (bootstrap/), so a
 # Template repo declares its Org layer without an Override of this script: one piece per line,
-# "required <path>" or "optional <path>", the path under the stack root (cursor/skills/aws-login).
+# "required <path>" or "optional <path>", the path under the stack root (shared/skills/aws-login).
 # A rule listed there is the organization's: it installs by default, without the personal rules
 # question, even when its name is in PERSONAL_RULES. Optional means a team may leave the piece out when
 # its repo is born (a `drop` choice in the Template repo's copier.yml); a required piece has no such choice.
 ORG_LAYER=org-layer.txt
-ORG_RULES="" # the rules the Org layer file lists (only cursor/rules/<name>.mdc: the other tools get their rules from there), filled by load_org_layer
-# Rules in cursor/rules/ that only Cursor loads: Claude Code and Kiro have their own workflow-preferences.
+ORG_RULES="" # the rules the Org layer file lists (shared/rules/<name>.md, or a rule of Cursor's own), filled by load_org_layer
+# The rules in cursor/rules/, which only Cursor loads: Claude Code and Kiro have their own workflow-preferences.
 CURSOR_ONLY="workflow-preferences model-budget"
 PIECES="cli rtk skills rules"
 # Claude Code extras the owner uses, installed only when named in --only (README, Optional pieces). From
@@ -78,12 +78,12 @@ RTK_HOOK_REMOVE='.hooks.preToolUse |= map(select(.command != "rtk hook cursor"))
 CLAUDE_RTK_HOOK_PRESENT='.hooks.PreToolUse[]?.hooks[]? | select(.command == "rtk hook claude")'
 CLAUDE_RTK_HOOK_MERGE='.hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude"}]}])'
 CLAUDE_RTK_HOOK_REMOVE='.hooks.PreToolUse |= map(if (.hooks | type) == "array" then (.hooks |= map(select(.command != "rtk hook claude")) | select(.hooks != [])) else . end) | if .hooks.PreToolUse == [] then del(.hooks.PreToolUse) else . end | if .hooks == {} then del(.hooks) else . end'
-# The rm guard (claude-code/hooks/rm-fora-do-temp.py): a Claude Code hook that asks before an rm outside
+# The rm guard (bootstrap/claude-code/hooks/rm-fora-do-temp.py): a Claude Code hook that asks before an rm outside
 # Claude Code's temp folder. Any entry that runs a file of that name counts as present, so an install
 # by hand is not doubled; rm_guard_jq builds the rest, since the command names the file by its path.
 RM_GUARD=hooks/rm-fora-do-temp.py
 RM_GUARD_PRESENT='.hooks.PreToolUse[]?.hooks[]? | select((.command // "") | test("rm-fora-do-temp\\.py"))'
-# Away mode (claude-code/hooks/away_mode.py): while ~/.claude/away-mode exists, it denies every approval
+# Away mode (bootstrap/claude-code/hooks/away_mode.py): while ~/.claude/away-mode exists, it denies every approval
 # prompt (PermissionRequest) and every git push (PreToolUse, with an `if` filter, so no other call starts
 # it). Two entries, recorded apart; present as the rm guard is, by the file name.
 AWAY=hooks/away_mode.py
@@ -94,10 +94,29 @@ log() { printf '==> %s\n' "$*"; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-# stack_root: the folder with the tool folders (cursor/, claude-code/, kiro/), by folder convention:
-# the root in ai-stack, bootstrap/ in a repo born from it.
-stack_root() {
-  if [[ ! -d $REPO/cursor && -d $REPO/bootstrap/cursor ]]; then printf '%s\n' "$REPO/bootstrap"; else printf '%s\n' "$REPO"; fi
+# stack_root: the folder with shared/ (what every tool gets) and the tool folders (cursor/, claude-code/, kiro/).
+stack_root() { printf '%s\n' "$REPO/bootstrap"; }
+
+# left_in_cursor: stops the run when a piece for every tool is still in cursor/, its place before shared/
+# existed, or the Org layer file names one there: a repo that took the update and did not move its own
+# pieces. No step reads them there anymore, so they would leave the machines without a word.
+left_in_cursor() {
+  local stack kind p to todo=""
+  stack="$(stack_root)"
+  while read -r kind p; do
+    [[ " $CURSOR_ONLY " != *" $(basename "$p" .mdc) "* ]] || continue
+    to="${p/#cursor/shared}" && to="${to/%.mdc/.md}"
+    # A file the team added to a skill that already moved: git mv of the folder would nest it in the new one.
+    if [[ $kind == piece && -d $stack/$to ]]; then p+="/*" && to+="/"; fi
+    if [[ $kind == piece ]]; then todo+=$'\n'"  git mv bootstrap/$p bootstrap/$to"; else todo+=$'\n'"  in bootstrap/$ORG_LAYER, change $p to $to"; fi
+  done < <(
+    for p in "$stack"/cursor/skills/* "$stack"/cursor/rules/*.mdc; do
+      if [[ -n $(find "$p" -type f -not -path '*/__pycache__/*' 2>/dev/null) ]]; then printf 'piece %s\n' "${p#"$stack/"}"; fi
+    done
+    if [[ -f $stack/$ORG_LAYER ]]; then awk '{ sub(/#.*/, "") } $2 ~ /^cursor\/(skills|rules)\// { print "line", $2 }' "$stack/$ORG_LAYER"; fi
+  )
+  [[ -z $todo ]] || die "nothing changed: what every tool gets is in bootstrap/shared/ now, and this repo still has pieces of it under bootstrap/cursor/. In $REPO, do this, commit it and run again:
+  mkdir -p bootstrap/shared/rules bootstrap/shared/skills$todo"
 }
 
 usage() {
@@ -129,8 +148,8 @@ Usage: ./install.sh [options]
   --personal-rules   Also install the owner's personal rules (abbreviaturas, pt-br,
                      horarios, shell-zsh, sudo-pkexec, model-budget) without asking.
   --claude-permissions
-                     Also add claude-code/permissions.json (allow read-only commands,
-                     ask before git push, deny --output and --pre) to permissions in
+                     Also add bootstrap/claude-code/permissions.json (allow read-only
+                     commands, ask before git push, deny --output and --pre) to permissions in
                      ~/.claude/settings.json without asking. Part of rules.
   -y, --yes          Answer yes to every question (run the remote installers, overwrite
                      with .bak, add hooks, append @RTK.md to CLAUDE.md, apply the
@@ -161,10 +180,10 @@ already on disk and identical to the repo (an older version's install), so --uni
 remove them; CLAUDE.md, the RTK files and the hook entries are never adopted (RTK's own
 global init writes those too). No terminal answers no; --yes adopts.
 
-Run from ai-stack or from a repo born from it (its tool folders are under bootstrap/): the
-manifest notes which repo the files came from, and an install from another repo lists the files
-it would replace and asks first (--yes does not answer it; --switch-repo does). A machine takes the
-stack from one repo, the closest to its team: that one carries the pieces of the ones above it.
+Run from ai-stack or from a repo born from it: the manifest notes which repo the files came
+from, and an install from another repo lists the files it would replace and asks first (--yes
+does not answer it; --switch-repo does). A machine takes the stack from one repo, the closest
+to its team: that one carries the pieces of the ones above it.
 
 Env: CURSOR_HOME, CLAUDE_HOME (default $CLAUDE_CONFIG_DIR, else ~/.claude), KIRO_HOME point at
 other folders, and AGENTS_HOME (default ~/.agents) at the manifest's; ASSUME_YES=1 is --yes,
@@ -292,7 +311,10 @@ load_org_layer() {
   pieces="$(org_pieces)"
   [[ -n $pieces ]] || return 0
   while read -r kind path; do
-    if [[ $path == cursor/rules/*.mdc ]]; then ORG_RULES+=" $(basename "$path" .mdc)"; fi
+    case $path in
+      shared/rules/*.md) ORG_RULES+=" $(basename "$path" .md)" ;;
+      cursor/rules/*.mdc) ORG_RULES+=" $(basename "$path" .mdc)" ;;
+    esac
     if [[ -e $stack/$path ]]; then
       if [[ $kind == required ]]; then required+=" $path"; else optional+=" $path"; fi
     elif [[ $kind == required ]]; then
@@ -309,7 +331,7 @@ personal_here() {
   local name here="" stack
   stack="$(stack_root)"
   for name in $PERSONAL_RULES; do
-    if [[ -e $stack/cursor/rules/$name.mdc && " $ORG_RULES " != *" $name "* ]]; then here+="${here:+ }$name"; fi
+    if [[ (-e $stack/shared/rules/$name.md || -e $stack/cursor/rules/$name.mdc) && " $ORG_RULES " != *" $name "* ]]; then here+="${here:+ }$name"; fi
   done
   printf '%s\n' "$here"
 }
@@ -486,10 +508,13 @@ render() {
 # as installed at dst: an older copy of the stack, not the user's. No git checkout: false.
 # shortcut: Ponytail is not in the repo, so an older pin's copy counts as the user's; fine until the pin moves often.
 past_version() {
-  local file=$1 origin=$2 dst=$3 sha
+  local file=$1 origin=$2 dst=$3 sha rel was
   [[ -e $file && $origin == "$REPO"/* && -e $REPO/.git ]] && command -v git >/dev/null || return 1
-  # --raw lists the blob before and after each commit that touched origin.
-  for sha in $(git -C "$REPO" log --all --format= --raw --no-abbrev -- "${origin#"$REPO/"}" 2>/dev/null | awk '{print $3; print $4}' | sort -u); do
+  # --raw lists the blob before and after each commit that touched origin, now or at its path before shared/
+  # existed (.md* finds the .mdc of a rule) or, in ai-stack, before bootstrap/ did. Not git log --follow: it
+  # loses a file that the commit of the move also rewrote.
+  rel="${origin#"$REPO/"}" && was="${rel/#bootstrap\/shared/bootstrap/cursor}*"
+  for sha in $(git -C "$REPO" log --all --format= --raw --no-abbrev -- "$rel" "$was" "${was#bootstrap/}" 2>/dev/null | awk '{print $3; print $4}' | sort -u); do
     [[ $sha != 0000000000000000000000000000000000000000 ]] || continue
     git -C "$REPO" cat-file blob "$sha" >"$WORK/past" 2>/dev/null || continue
     if render "$WORK/past" "$dst" | cmp -s "$file" -; then rm -f "$WORK/past"; return 0; fi
@@ -737,7 +762,7 @@ away_mode_jq() {
   AWAY_ASK_REMOVE="${AWAY_PRE_REMOVE//PreToolUse/PermissionRequest}"
 }
 
-# claude_permissions add|remove: the rules of claude-code/permissions.json (permissions.allow,
+# claude_permissions add|remove: the rules of bootstrap/claude-code/permissions.json (permissions.allow,
 # permissions.ask and permissions.deny) in ~/.claude/settings.json. Opt-in, like the personal rules: an
 # allow rule widens what runs without a question, and the file is the user's. Only the rules it lacks
 # are added, each recorded in the manifest as "<list> <settings.json>#<list>:<rule>" (list: allow, ask
@@ -771,8 +796,8 @@ claude_permissions() {
   if [[ -e $file ]]; then json_object "$file"; fi
   # The rules settings.json lacks, per list, in permissions.json's order.
   rules="$(jq -c --slurpfile cur <(if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi) '.permissions | with_entries(.value -= ($cur[0].permissions[.key] // [])) | with_entries(select(.value != []))' "$src")"
-  if [[ $rules == "{}" ]]; then log "the rules of claude-code/permissions.json are present in $file"; return 0; fi
-  if [[ $CLAUDE_PERMS == 0 ]]; then log "rules of claude-code/permissions.json not added (--claude-permissions adds them)"; return 0; fi
+  if [[ $rules == "{}" ]]; then log "the rules of bootstrap/claude-code/permissions.json are present in $file"; return 0; fi
+  if [[ $CLAUDE_PERMS == 0 ]]; then log "rules of bootstrap/claude-code/permissions.json not added (--claude-permissions adds them)"; return 0; fi
   if [[ $CLAUDE_PERMS != 1 && $ASSUME_YES == 1 && $DRY_RUN != 1 ]]; then log "permission rules skipped: --yes does not include them (add --claude-permissions)"; return 0; fi
   if linked "$file"; then warn "add the permission rules yourself to $(readlink -f "$file"): $rules"; return 0; fi
   tmp="$(mktemp "$WORK/perms.XXXXXX")"
@@ -899,7 +924,7 @@ install_matt_skills() {
 # A link to one of Matt's skills is not one: it stays with them.
 old_link() {
   local link="$T_SKILLS/$1"
-  [[ -L $link && $(readlink "$link") == "$AGENTS_HOME/skills/$1" && -d $(stack_root)/cursor/skills/$1 ]] && ours "$link"
+  [[ -L $link && $(readlink "$link") == "$AGENTS_HOME/skills/$1" && -d $(stack_root)/shared/skills/$1 ]] && ours "$link"
 }
 
 # skill_link name: true when the current tool's skills folder has a link of that name: writing through
@@ -920,7 +945,7 @@ skill_link() {
 old_skills_note() {
   local dir old
   [[ -e $AGENTS_HOME/$MANIFEST ]] || return 0
-  for dir in "$(stack_root)"/cursor/skills/*/; do
+  for dir in "$(stack_root)"/shared/skills/*/; do
     old="$AGENTS_HOME/skills/$(basename "$dir")/SKILL.md"
     if [[ -e $old ]] && ours "$old"; then
       warn "an older version of the stack put its skills in $AGENTS_HOME/skills/. They still work there, but are no longer updated. To move them to each tool's own folder: ./install.sh --uninstall --only skills (see it first with --dry-run), then ./install.sh. A tool that this run says it skips, or that this repo has no folder for, would be left without them: solve that first"
@@ -929,14 +954,14 @@ old_skills_note() {
   done
 }
 
-# shared_skills: the skills every tool gets (cursor/skills/), copied into the current tool's own skills
+# shared_skills: the skills every tool gets (shared/skills/), copied into the current tool's own skills
 # folder. Not once into ~/.agents/skills/, as older versions did: Cursor, Kiro and others read that
 # folder by themselves, so a tool this machine did not choose would load them.
 shared_skills() {
   local dir name src stack
   stack="$(stack_root)"
   if foreign "$T_SKILLS/x"; then return 0; fi
-  for dir in "$stack"/cursor/skills/*/; do
+  for dir in "$stack"/shared/skills/*/; do
     dir=${dir%/} # BSD find keeps the slash and prints dir//file
     name="$(basename "$dir")"
     # A tool that reads ~/.agents/skills/ and finds the skill there would load it twice.
@@ -947,7 +972,7 @@ shared_skills() {
       continue
     fi
     while IFS= read -r -d '' src <&3; do
-      skill_link "$name" || copy_file "$src" "$T_SKILLS/${src#"$stack/cursor/skills/"}"
+      skill_link "$name" || copy_file "$src" "$T_SKILLS/${src#"$stack/shared/skills/"}"
     done 3< <(find "$dir" -type f -not -path '*/__pycache__/*' -print0) # a skill's tests leave it in the checkout
   done
 }
@@ -958,9 +983,9 @@ tool_files() {
   local src name stack
   stack="$(stack_root)"
   if want rules; then
-    for src in "$stack"/cursor/rules/*.mdc; do
-      name="$(basename "$src" .mdc)"
-      [[ " $CURSOR_ONLY " != *" $name "* ]] || continue
+    for src in "$stack"/shared/rules/*.md; do
+      [[ -e $src ]] || continue # a repo born without the personal rules may have none
+      name="$(basename "$src" .md)"
       personal_ok "$name" || continue
       tool_do rule "$src" "$name"
     done
@@ -988,9 +1013,9 @@ old_shared_skills() {
   stack="$(stack_root)"
   [[ -d $AGENTS_HOME/skills ]] || return 0
   while IFS= read -r -d '' src <&3; do
-    dst="$AGENTS_HOME/skills/${src#"$stack/cursor/skills/"}"
+    dst="$AGENTS_HOME/skills/${src#"$stack/shared/skills/"}"
     if [[ $MODE == adopt ]] || ours "$dst"; then copy_file "$src" "$dst"; fi
-  done 3< <(find "$stack/cursor/skills" -type f -not -path '*/__pycache__/*' -print0)
+  done 3< <(find "$stack/shared/skills" -type f -not -path '*/__pycache__/*' -print0)
 }
 
 # old_links: the uninstall removes the links an older version made (old_link) from the current tool's
@@ -1076,7 +1101,7 @@ retire_model_slots() {
 #                    (name, binary, official installer, install docs); T_SKILLS, the folder it loads
 #                    skills from; T_SHARED, 1 when it also loads skills from ~/.agents/skills/, else
 #                    empty (a skill found there is not copied to T_SKILLS: the tool would load two).
-#   <name>_rule      src name: installs one shared rule (cursor/rules/, Ponytail) in the tool's format.
+#   <name>_rule      src name: installs one shared rule (shared/rules/, Ponytail) in the tool's format.
 #   <name>_files     The files of its own folder, each through copy_file, which also serves the
 #                    uninstall, the adoption and the repo switch (MODE).
 #   <name>_settings  check|add|remove: its entries in a JSON file of the person (hooks, permissions).
@@ -1093,7 +1118,7 @@ cursor_tool() {
 
 cursor_rule() { copy_file "$1" "$CURSOR_HOME/rules/$2.mdc"; }
 
-# The rules only Cursor loads (CURSOR_ONLY); the shared ones, in the same folder, go to every tool (tool_files).
+# The rules only Cursor loads (CURSOR_ONLY); the shared ones go to every tool (tool_files).
 cursor_files() {
   local name stack
   want rules || return 0
@@ -1125,7 +1150,7 @@ claude_tool() {
   T_SKILLS=$CLAUDE_HOME/skills T_SHARED=""
 }
 
-# Claude Code loads the shared .mdc rules unchanged as .md.
+# Claude Code loads the shared rules unchanged; their frontmatter is Cursor's.
 claude_rule() { copy_file "$1" "$CLAUDE_HOME/rules/$2.md"; }
 
 claude_files() {
@@ -1635,6 +1660,7 @@ main() {
     die "jq is required: sudo apt install jq (Debian, Ubuntu), sudo dnf install jq (Fedora), brew install jq (macOS)"
   # The manifest lives there: a dry run would print a plan that the real run cannot carry out.
   if [[ -L $AGENTS_HOME && ! -e $AGENTS_HOME ]]; then die "$AGENTS_HOME is a link to $(readlink "$AGENTS_HOME"), which does not exist: nothing changed. Make that folder, or remove the link, and run again"; fi
+  left_in_cursor
   choose_tools
   if [[ ! -t 0 && $ASSUME_YES != 1 && $DRY_RUN != 1 ]]; then
     warn "stdin is not a terminal, so every question is answered no: remote installers, files that differ, hooks in existing files, personal rules and the uninstall are skipped. Run --dry-run, show its output to the user, then re-run with --yes."

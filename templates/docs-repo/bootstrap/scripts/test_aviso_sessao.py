@@ -68,11 +68,11 @@ class Test(unittest.TestCase):
         commit("bootstrap/README.md")  # Documento: o install.sh não o copia
         self.assertIsNone(av.maquina_atras(self.filho, "main"))
         commit("bootstrap/claude-code/hooks/h.py")
-        commit("install.sh")
+        commit("bootstrap/shared/skills/s/SKILL.md")
         self.assertIn("2 commit(s) atrás da main", av.maquina_atras(self.filho, "main"))
         self.assertIn("2 commit(s) atrás da main", " ".join(av.avisos(self.filho)))
         git(self.filho, "checkout", "-qb", "outra")  # trabalho num branch não é da main
-        commit("bootstrap/cursor/rules/r.mdc")
+        commit("bootstrap/shared/rules/r.md")
         self.assertIn("2 commit(s)", av.maquina_atras(self.filho, "main"))
         wt = os.path.join(self.casa, "wt")  # sessão numa worktree do mesmo clone
         git(self.filho, "worktree", "add", "-q", "--detach", wt)

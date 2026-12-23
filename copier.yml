@@ -1,7 +1,7 @@
 # ai-stack as the root of the docs tree: `copier copy --trust <this repo> <new repo>` makes a
 # Template repo (kind: template) or a Docs repo (kind: docs). Only templates/docs-repo/ is rendered;
-# its bootstrap/cursor, bootstrap/claude-code, bootstrap/kiro and install.sh are symlinks to this
-# repo's root, so every generated repo carries the stack under bootstrap/ (copier follows a
+# its bootstrap/shared, bootstrap/cursor, bootstrap/claude-code, bootstrap/kiro and install.sh are symlinks
+# to the same paths of this repo's root, so every generated repo carries the stack (copier follows a
 # symlink that stays inside the template repo). Why copier and this layout: docs/adr/0001.
 # copier settings: https://copier.readthedocs.io/en/stable/configuring/
 # One pinned version everywhere, so the answers file and the update merge behave the same.
@@ -30,7 +30,7 @@ _exclude:
   # A Docs repo is never a parent repo: no template machinery, no release skill.
   - "{% if kind == 'docs' %}copier.yml{% endif %}"
   - "{% if kind == 'docs' %}*.tmpl{% endif %}"
-  - "{% if kind == 'docs' %}bootstrap/cursor/skills/release-template{% endif %}"
+  - "{% if kind == 'docs' %}bootstrap/shared/skills/release-template{% endif %}"
   # The release checks of a Template repo, with their tests: a Docs repo has no copier.yml to check and
   # no release to make, and its conferir.py runs only what is there.
   - "{% if kind == 'docs' %}bootstrap/scripts/sem_migracao.py{% endif %}"
@@ -43,14 +43,14 @@ _exclude:
   # the kiro choice: with drop=[] the .tmpl would name a folder that is not there. Without the .tmpl,
   # the child inherits this repo's bootstrap/README.md as it is, already without the Kiro folder.
   - "{% if 'kiro' in drop %}bootstrap/README.md.tmpl{% endif %}"
-  - "{% if 'troglodita' in drop %}bootstrap/cursor/skills/troglodita{% endif %}"
+  - "{% if 'troglodita' in drop %}bootstrap/shared/skills/troglodita{% endif %}"
   # PERSONAL_RULES in install.sh, one line each: an organization that has rules of the same name
   # (its Org layer) drops these and keeps its own, so the owner's changes never merge into them.
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/abbreviaturas.mdc{% endif %}"
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/pt-br.mdc{% endif %}"
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/horarios.mdc{% endif %}"
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/shell-zsh.mdc{% endif %}"
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/sudo-pkexec.mdc{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/abbreviaturas.md{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/pt-br.md{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/horarios.md{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/shell-zsh.md{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/sudo-pkexec.md{% endif %}"
   - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/model-budget.mdc{% endif %}"
 
 kind:
@@ -144,16 +144,17 @@ drop:
     The owner's personal rules (abbreviaturas, pt-br, horarios, shell-zsh, sudo-pkexec, model-budget): personal-rules
   default: []
 
-# A file renamed or removed under templates/docs-repo/ (or cursor/, claude-code/, kiro/,
-# install.sh) needs an entry here, with ai-stack's version, or
+# A file renamed or removed under templates/docs-repo/ (or bootstrap/, install.sh) needs an entry
+# here, with ai-stack's version, or
 # templates/docs-repo/bootstrap/scripts/sem_migracao.py fails the release: without it the child
 # keeps the old file next to the new one (prototype finding). copier runs only the migrations of the
 # template a repo updates from, so this entry never reaches a Template repo's children.
-# templates/docs-repo/copier.yml becomes each Template repo's own, and its `_migrations: []` is on
-# purpose: an entry there needs that Template repo's version, which ai-stack does not know, so the
-# Template repo adds it at its own release, as the CHANGELOG's Migration tells it (v2.0.0, step 2,
-# for the entry below). sem_migracao.py checks that file too and lists the entry it lacks, unless
-# its _exclude leaves the file out. Python, so it runs on Windows
+# templates/docs-repo/copier.yml becomes each Template repo's own, and an entry there cannot have a
+# `version`: it would be that Template repo's, which ai-stack does not know. So either the entry has none
+# (copier then runs it on every update, and it must do nothing the second time, as the move to shared/
+# there), or the Template repo adds it at its own release, as the CHANGELOG's Migration tells it (v2.0.0,
+# step 2, for the v2.0.0 entry below). sem_migracao.py checks that file too and lists the entry it lacks,
+# unless its _exclude leaves the file out. Python, so it runs on Windows
 # (https://copier.readthedocs.io/en/stable/configuring/#migrations):
 #   - version: v1.1.0
 #     when: "{{ _stage == 'before' }}"
@@ -168,3 +169,10 @@ _migrations:
   - version: v2.0.0
     when: "{{ _stage == 'after' and kind == 'docs' }}"
     command: ["{{ _copier_python }}", "-c", "import os, subprocess; [subprocess.run(['git', 'rm', '-q', '--ignore-unmatch', p]) for p in ('bootstrap/scripts/sem_migracao.py', 'bootstrap/scripts/test_sem_migracao.py', 'bootstrap/scripts/obrigatorias.py', 'bootstrap/scripts/test_obrigatorias.py') if os.path.exists(p)]"]
+  # What every tool gets moved from cursor/ to shared/ (docs/adr/0003). Before the update, so a team's
+  # edit goes along with the file and shows as a conflict there, not in a file nobody reads anymore. Only the
+  # paths that came from here (an organization's rule of the same name goes along): the team's own pieces
+  # stay where they are, and install.sh stops with the `git mv` of each one.
+  - version: v3.0.0
+    when: "{{ _stage == 'before' }}"
+    command: ["{{ _copier_python }}", "-c", "import os, subprocess; mv = lambda p, n: (os.makedirs(os.path.dirname(n), exist_ok=True), subprocess.run(['git', 'mv', p, n], check=True)); [mv(p, p.replace('/cursor/', '/shared/').replace('.mdc', '.md')) for p in ('bootstrap/cursor/rules/abbreviaturas.mdc', 'bootstrap/cursor/rules/pt-br.mdc', 'bootstrap/cursor/rules/horarios.mdc', 'bootstrap/cursor/rules/shell-zsh.mdc', 'bootstrap/cursor/rules/sudo-pkexec.mdc', 'bootstrap/cursor/skills/new-docs-repo/SKILL.md', 'bootstrap/cursor/skills/release-template/SKILL.md', 'bootstrap/cursor/skills/troglodita/LICENSE', 'bootstrap/cursor/skills/troglodita/SKILL.md', 'bootstrap/cursor/skills/update-docs-repo/SKILL.md', 'bootstrap/cursor/skills/update-stack/SKILL.md') if os.path.exists(p)]"]

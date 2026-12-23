@@ -24,7 +24,7 @@ _exclude:
   - "copier.yml"
   - ".copier-answers.org.yml"
   - "CHANGELOG.md"
-  - "bootstrap/cursor/skills/release-template"
+  - "bootstrap/shared/skills/release-template"
   # The release checks, with their tests: a Docs repo has no copier.yml to check and no release to make.
   - "bootstrap/scripts/sem_migracao.py"
   - "bootstrap/scripts/test_sem_migracao.py"
@@ -34,14 +34,14 @@ _exclude:
   # in bootstrap/org-layer.txt); a piece every team must keep (`required` there) gets neither.
   # install.sh reads that file: README of ai-stack, Docs repos.
   - "{% if 'kiro' in drop %}bootstrap/kiro{% endif %}"
-  - "{% if 'troglodita' in drop %}bootstrap/cursor/skills/troglodita{% endif %}"
+  - "{% if 'troglodita' in drop %}bootstrap/shared/skills/troglodita{% endif %}"
   # PERSONAL_RULES in install.sh, one line each: an organization that has rules of the same name
   # (its Org layer) drops these and keeps its own, so the owner's changes never merge into them.
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/abbreviaturas.mdc{% endif %}"
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/pt-br.mdc{% endif %}"
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/horarios.mdc{% endif %}"
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/shell-zsh.mdc{% endif %}"
-  - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/sudo-pkexec.mdc{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/abbreviaturas.md{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/pt-br.md{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/horarios.md{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/shell-zsh.md{% endif %}"
+  - "{% if 'personal-rules' in drop %}bootstrap/shared/rules/sudo-pkexec.md{% endif %}"
   - "{% if 'personal-rules' in drop %}bootstrap/cursor/rules/model-budget.mdc{% endif %}"
 
 project_name:
@@ -117,4 +117,10 @@ drop:
 #     when: "{{ _stage == 'before' }}"
 #     command: ["{{ _copier_python }}", "-c", "import os, subprocess; p = 'patterns/a.md'; os.path.exists(p) and subprocess.run(['git', 'mv', p, 'patterns/b.md'], check=True)"]
 # `git mv`, not a plain move: copier merges the team's edits into the renamed file only when git sees the rename.
-_migrations: []
+# An entry that ai-stack wrote has no `version`, which would have to be this repo's: copier runs it on every
+# update, and it does nothing where the old path is gone.
+_migrations:
+  # What every tool gets moved from cursor/ to shared/ (ai-stack v3.0.0). Only the paths that came from
+  # ai-stack (this repo's own rule of the same name goes along): a piece of this repo's own needs an entry of its own, with this repo's version.
+  - when: "{{ _stage == 'before' }}"
+    command: ["{{ _copier_python }}", "-c", "import os, subprocess; mv = lambda p, n: (os.makedirs(os.path.dirname(n), exist_ok=True), subprocess.run(['git', 'mv', p, n], check=True)); [mv(p, p.replace('/cursor/', '/shared/').replace('.mdc', '.md')) for p in ('bootstrap/cursor/rules/abbreviaturas.mdc', 'bootstrap/cursor/rules/pt-br.mdc', 'bootstrap/cursor/rules/horarios.mdc', 'bootstrap/cursor/rules/shell-zsh.mdc', 'bootstrap/cursor/rules/sudo-pkexec.mdc', 'bootstrap/cursor/skills/new-docs-repo/SKILL.md', 'bootstrap/cursor/skills/release-template/SKILL.md', 'bootstrap/cursor/skills/troglodita/LICENSE', 'bootstrap/cursor/skills/troglodita/SKILL.md', 'bootstrap/cursor/skills/update-docs-repo/SKILL.md', 'bootstrap/cursor/skills/update-stack/SKILL.md') if os.path.exists(p)]"]

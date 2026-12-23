@@ -185,8 +185,9 @@ class Test(unittest.TestCase):
             "systems/01-x/s.md:3: <etiqueta>"])
 
     def test_stack_fora(self):
-        """A stack em bootstrap/cursor, claude-code e kiro não é Documento: nem placeholder nem link."""
-        grava(self.raiz, "bootstrap/cursor/skills/x/SKILL.md", "Run `<dest>` and see [x](../../../../nada.md).\n")
+        """A stack em bootstrap/shared, cursor, claude-code e kiro não é Documento: nem placeholder nem link."""
+        grava(self.raiz, "bootstrap/shared/skills/x/SKILL.md", "Run `<dest>` and see [x](../../../../nada.md).\n")
+        grava(self.raiz, "bootstrap/shared/rules/r.md", "`<repo>`\n")
         grava(self.raiz, "bootstrap/kiro/steering/y.md", "`<repo>`\n")
         self.assertEqual([r for r, _ in ix.arquivos_md(self.raiz) if r.startswith("bootstrap/")], [])
         grava(self.raiz, "bootstrap/outro/z.md", "`<repo>`\n")

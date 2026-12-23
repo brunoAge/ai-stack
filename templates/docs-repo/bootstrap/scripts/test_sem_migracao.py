@@ -72,6 +72,20 @@ class Test(unittest.TestCase):
         self.assertIn("LINEAGE.md (de t/LINEAGE.md.jinja)", out)
         self.assertNotIn("README.md", out)  # fora do modelo
 
+    def test_alvo_do_symlink_muda_de_pasta(self):
+        """O alvo do symlink que muda de pasta, com o symlink junto, chega ao filho no mesmo caminho: não pede migração."""
+        link = os.path.join(self.raiz, "t", "bootstrap", "cursor")
+        os.makedirs(os.path.join(self.raiz, "bootstrap"))
+        git(self.raiz, "mv", "cursor", "bootstrap/cursor")
+        os.remove(link)
+        os.symlink("../../bootstrap/cursor", link, target_is_directory=True)
+        git(self.raiz, "add", "-A")
+        git(self.raiz, "commit", "-qm", "mv")
+        self.assertEqual(self.roda()[0], 0)
+        git(self.raiz, "mv", "bootstrap/cursor/rules/r.mdc", "bootstrap/cursor/rules/s.mdc")
+        git(self.raiz, "commit", "-qm", "mv 2")
+        self.assertIn("bootstrap/cursor/rules/r.mdc (de cursor/rules/r.mdc)", self.roda()[1])
+
     def test_virar_jinja_nao_some(self):
         """`a.md` que vira `a.md.jinja` chega ao filho no mesmo caminho: não pede migração."""
         git(self.raiz, "mv", "t/patterns/a.md", "t/patterns/a.md.jinja")

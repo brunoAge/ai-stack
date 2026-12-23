@@ -17,7 +17,7 @@ The set of pieces the repo says a machine has.
 _Avoid_: user rules, and skills the repo does not define
 
 **Tool**:
-An agent the stack can configure: Cursor CLI, Claude Code or Kiro CLI. Each is optional and has its own folder in the repo (`cursor/`, `claude-code/`, `kiro/`) and its own block in `install.sh`.
+An agent the stack can configure: Cursor CLI, Claude Code or Kiro CLI. Each is optional and has its own folder in `bootstrap/` (`cursor/`, `claude-code/`, `kiro/`) and its own block in `install.sh`.
 _Avoid_: IDE, client
 
 **Chosen tool**:
@@ -25,11 +25,11 @@ A tool the person said this machine uses, at the first install's question or wit
 _Avoid_: detected tool, default tool
 
 **Shared rule**:
-A rule in `cursor/rules/` that every tool loads from the same file; Claude Code gets it renamed to `.md`, Kiro as a steering file with `inclusion: always` instead of the Cursor frontmatter.
+A rule in `bootstrap/shared/rules/` that every tool gets from the same file: Cursor renamed to `.mdc`, Claude Code as it is, Kiro as a steering file with `inclusion: always` instead of the Cursor frontmatter.
 _Avoid_: Cursor rule, when the rule is shared
 
 **Cursor-only rule**:
-A rule in `cursor/rules/` that only Cursor loads: `workflow-preferences` (Claude Code and Kiro have their own) and `model-budget` (the `CURSOR_ONLY` list in `install.sh`).
+A rule in `bootstrap/cursor/rules/` that only Cursor loads: `workflow-preferences` (Claude Code and Kiro have their own) and `model-budget` (the `CURSOR_ONLY` list in `install.sh`).
 
 **Workflow preferences**:
 The always-on rule, one per tool, that assigns a model to the main session and to each role and sets the Git conventions. The Cursor one also caps third-party calls at one per task; the owner's budget switch on top of it is the personal rule `model-budget`.
@@ -40,7 +40,7 @@ A named kind of subagent whose model comes from the workflow preferences. In Cla
 _Avoid_: slot
 
 **Personal rule**:
-A rule in `cursor/rules/` that encodes the owner's habits rather than a general practice: `abbreviaturas` (written in Portuguese), `pt-br`, `horarios`, `shell-zsh`, `sudo-pkexec`, `model-budget` (Cursor only) (the `PERSONAL_RULES` list in `install.sh`). Installed only with `--personal-rules` or a yes to the install's question.
+A rule that encodes the owner's habits rather than a general practice: `abbreviaturas` (written in Portuguese), `pt-br`, `horarios`, `shell-zsh`, `sudo-pkexec`, `model-budget` (Cursor only) (the `PERSONAL_RULES` list in `install.sh`). In `bootstrap/shared/rules/`, but for `model-budget`. Installed only with `--personal-rules` or a yes to the install's question.
 _Avoid_: optional rule
 
 **Core rule**:

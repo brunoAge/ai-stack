@@ -101,7 +101,7 @@ def maquina_atras(raiz, padrao):
         return None
     # Só o que o install.sh instala: um Documento de bootstrap/ que mudou não deixa a máquina atrás.
     n = git(raiz, "rev-list", "--count", f"{m.group(2)}..refs/heads/{padrao}", "--", "install.sh",
-            *(f"bootstrap/{p}" for p in ("cursor", "claude-code", "kiro", "org-layer.txt")))
+            *(f"bootstrap/{p}" for p in ("shared", "cursor", "claude-code", "kiro", "org-layer.txt")))
     if n and n != "0":
         return f"A stack desta máquina está {n} commit(s) atrás da {padrao} deste repo: skill update-stack (ou bash install.sh num terminal)."
     return None

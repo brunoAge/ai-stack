@@ -8,7 +8,7 @@ A Template repo (one per organization, say) adds an Org layer to the stack: skil
 
 - The Template repo lists its Org layer in `bootstrap/org-layer.txt`, one piece per line, `required <path>` or `optional <path>`, the path under `bootstrap/`; `#` starts a comment.
 - `required`: the team cannot leave it out. It has no `drop` choice in the Template repo's `copier.yml`, and `install.sh` warns when it is missing. `optional`: the team chooses at birth, through a `drop` choice and an `_exclude` line in that `copier.yml`.
-- A rule in the Org layer lives in `cursor/rules/`, the one place `install.sh` copies rules from to every tool.
+- A rule in the Org layer lives in `shared/rules/`, the one place `install.sh` copies rules from to every tool ([0003](0003-tools-chosen-per-machine.md)). A line that still names `cursor/rules/` or `cursor/skills/`, their place before, stops the run with the new path.
 - Plain text, read line by line in bash: `install.sh` needs only bash, `curl` and `jq` (README, Quick start), so no YAML parser.
 - `obrigatorias.py`, run by `release-template`, fails when a `required` path is also an `_exclude` line, such as one of the `drop` `personal-rules` lines every Template repo inherits.
 

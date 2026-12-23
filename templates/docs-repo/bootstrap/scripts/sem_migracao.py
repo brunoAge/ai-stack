@@ -58,10 +58,10 @@ def excluido(caminho, padroes):
     return False
 
 
-def links(repo, tag, sub):
-    """{alvo: link} dos symlinks sob a subpasta na tag: o que está fora dela e chega ao filho por eles."""
+def links(repo, rev, sub):
+    """{alvo: link} dos symlinks sob a subpasta naquele commit ou árvore: o que está fora dela e chega ao filho por eles."""
     out = {}
-    for linha in git(repo, "ls-tree", "-r", tag, "--", sub).splitlines():
+    for linha in git(repo, "ls-tree", "-r", rev, "--", sub).splitlines():
         meta, caminho = linha.split("\t", 1)
         modo, _, blob = meta.split()
         if modo == "120000":
@@ -112,7 +112,9 @@ def faltando(repo, tag, ate="HEAD"):
         blocos[c], fora[c] = migracoes(t), excluidos(t)
     mapa = links(repo, tag, sub) if sub else {}
     # Um caminho que ainda chega ao filho não sumiu para ele (README.md que virou README.md.jinja).
-    vivos = {destino(c, sub, mapa, sufixo) for c in git(repo, "ls-tree", "-r", "--name-only", ate).splitlines()}
+    # Pelos symlinks de `ate`, não os da tag: um alvo que mudou de pasta com o link chega ao filho no mesmo caminho.
+    mapa_ate = links(repo, ate, sub) if sub else {}
+    vivos = {destino(c, sub, mapa_ate, sufixo) for c in git(repo, "ls-tree", "-r", "--name-only", ate).splitlines()}
     out = []
     for caminho in sumidos(repo, tag, ate):
         dst = destino(caminho, sub, mapa, sufixo)

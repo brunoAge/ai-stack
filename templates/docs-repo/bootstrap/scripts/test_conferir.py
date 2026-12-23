@@ -46,14 +46,14 @@ class Test(unittest.TestCase):
         self.assertIn("Índice desatualizado", err)
 
     def test_testes_das_skills_e_selftest(self):
-        grava(self.raiz, "bootstrap/cursor/skills/x/scripts/test_x.py", TESTE_OK.replace("pass", "self.fail('quebrou')"))
+        grava(self.raiz, "bootstrap/shared/skills/x/scripts/test_x.py", TESTE_OK.replace("pass", "self.fail('quebrou')"))
         grava(self.raiz, "bootstrap/claude-code/hooks/h.py", 'import sys\nsys.exit(0 if sys.argv[1:] == ["--selftest"] else 2)\n')
         grava(self.raiz, "bootstrap/claude-code/hooks/sem.py", "print('sem selftest')\n")
         self.assertEqual(self.nomes("docs"), ["indices.py --check", "testes de bootstrap/scripts/test_a.py",
-                                              "testes de bootstrap/cursor/skills/x/scripts", "bootstrap/claude-code/hooks/h.py --selftest"])
+                                              "testes de bootstrap/shared/skills/x/scripts", "bootstrap/claude-code/hooks/h.py --selftest"])
         rc, err = self.roda()
         self.assertEqual(rc, 1)
-        self.assertIn("testes de bootstrap/cursor/skills/x/scripts: falhou", err)
+        self.assertIn("testes de bootstrap/shared/skills/x/scripts: falhou", err)
 
     def test_scripts_do_template_so_no_template(self):
         for s in ("sem_migracao.py", "obrigatorias.py", "diretorio.py"):
@@ -64,18 +64,18 @@ class Test(unittest.TestCase):
         self.assertEqual(cmd[-2:], ["--ate", "abc123"])
 
     def test_skill_so_de_asserts(self):
-        grava(self.raiz, "bootstrap/cursor/skills/y/test_y.py", "assert 1 + 1 == 2\n")
+        grava(self.raiz, "bootstrap/shared/skills/y/test_y.py", "assert 1 + 1 == 2\n")
         self.assertEqual(self.roda()[0], 0)
-        grava(self.raiz, "bootstrap/cursor/skills/y/test_y.py", "assert 1 + 1 == 300  # outro tamanho: o .pyc do mesmo segundo e tamanho seria reusado\n")
+        grava(self.raiz, "bootstrap/shared/skills/y/test_y.py", "assert 1 + 1 == 300  # outro tamanho: o .pyc do mesmo segundo e tamanho seria reusado\n")
         self.assertEqual(self.roda()[0], 1)
 
     def test_org_layer_required(self):
-        grava(self.raiz, "bootstrap/org-layer.txt", "# comentário\nrequired cursor/rules/a.mdc\noptional cursor/rules/b.mdc\nrequired cursor/skills/s  # obrigatória\n")
-        grava(self.raiz, "bootstrap/cursor/skills/s/SKILL.md", "s\n")
-        self.assertEqual(conferir.obrigatorias_faltando(self.raiz), ["cursor/rules/a.mdc"])
+        grava(self.raiz, "bootstrap/org-layer.txt", "# comentário\nrequired shared/rules/a.md\noptional shared/rules/b.md\nrequired shared/skills/s  # obrigatória\n")
+        grava(self.raiz, "bootstrap/shared/skills/s/SKILL.md", "s\n")
+        self.assertEqual(conferir.obrigatorias_faltando(self.raiz), ["shared/rules/a.md"])
         rc, err = self.roda()
         self.assertEqual(rc, 1)
-        self.assertIn("cursor/rules/a.mdc", err)
+        self.assertIn("shared/rules/a.md", err)
 
     def test_pares_do_template(self):
         se = "{% if kind is defined and kind == 'template' %}"

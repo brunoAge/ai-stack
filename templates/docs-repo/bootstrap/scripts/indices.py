@@ -302,7 +302,7 @@ def solto(x):
 
 
 # A stack de IA de cada ferramenta (install.sh a instala no HOME): config herdada, não Documento.
-STACK = {"bootstrap/cursor", "bootstrap/claude-code", "bootstrap/kiro"}
+STACK = {"bootstrap/shared", "bootstrap/cursor", "bootstrap/claude-code", "bootstrap/kiro"}
 
 
 def arquivos_md(raiz):

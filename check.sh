@@ -57,8 +57,8 @@ snapshot() {
     find . -type f -exec cksum {} + | sort)
 }
 
-# cursor/hooks.json is what a fresh install writes.
-[[ $(jq -S . "$REPO/cursor/hooks.json") == "$(jq -nS "$RTK_HOOK_MERGE")" ]]
+# bootstrap/cursor/hooks.json is what a fresh install writes.
+[[ $(jq -S . "$REPO/bootstrap/cursor/hooks.json") == "$(jq -nS "$RTK_HOOK_MERGE")" ]]
 # The bootstrap/README.md twins differ only in their first line, the template-source comment.
 diff <(tail -n +2 "$REPO/templates/docs-repo/bootstrap/README.md.jinja") <(tail -n +2 "$REPO/templates/docs-repo/bootstrap/README.md.tmpl")
 # The ORG/TIME markers are exactly these, once each: a child's block lives between them, so a parent
@@ -66,11 +66,14 @@ diff <(tail -n +2 "$REPO/templates/docs-repo/bootstrap/README.md.jinja") <(tail 
 for f in AGENTS.md CONTEXT.md README.md; do
   for m in ORG_INI ORG_FIM TIME_INI TIME_FIM; do [[ $(grep -c "<!-- $m" "$REPO/templates/docs-repo/$f.tmpl") == 1 ]]; grep -qx "<!-- $m -->" "$REPO/templates/docs-repo/$f.tmpl"; done
 done
-# The rule lists name files in cursor/rules/, and every flag of --help is in the README.
-for name in $PERSONAL_RULES $CURSOR_ONLY; do [[ -e $REPO/cursor/rules/$name.mdc ]]; done
+# The rule lists name files, and every flag of --help is in the README.
+for name in $PERSONAL_RULES; do [[ -e $REPO/bootstrap/shared/rules/$name.md || " $CURSOR_ONLY " == *" $name "* ]]; done
+for name in $CURSOR_ONLY; do [[ -e $REPO/bootstrap/cursor/rules/$name.mdc ]]; done
 # The copier answer `drop: personal-rules` leaves out every personal rule, at both levels.
 for name in $PERSONAL_RULES; do
-  for f in copier.yml templates/docs-repo/copier.yml; do grep -qF "'personal-rules' in drop %}bootstrap/cursor/rules/$name.mdc{% endif %}" "$REPO/$f"; done
+  rule="shared/rules/$name.md"
+  if [[ " $CURSOR_ONLY " == *" $name "* ]]; then rule="cursor/rules/$name.mdc"; fi
+  for f in copier.yml templates/docs-repo/copier.yml; do grep -qF "'personal-rules' in drop %}bootstrap/$rule{% endif %}" "$REPO/$f"; done
 done
 for flag in $(usage | grep -oE -- '(^| )--?[a-z][a-z-]*' | sort -u); do grep -qF -- "\`$flag\`" "$REPO/README.md"; done
 
@@ -87,7 +90,7 @@ if (set_tools clude) 2>/dev/null; then false; fi
 if (set_tools rules) 2>/dev/null; then false; fi
 if (parse_args --tools) 2>/dev/null; then false; fi
 # Every tool has its facts, and --help lists the tools from TOOLS.
-for t in $TOOLS; do [[ -n $(tool_fact "$t" T_HOME) && -d $REPO/$(tool_fact "$t" T_DIR) && -n $(tool_fact "$t" T_BIN) && -n $(tool_fact "$t" T_SKILLS) ]]; done
+for t in $TOOLS; do [[ -n $(tool_fact "$t" T_HOME) && -d $(stack_root)/$(tool_fact "$t" T_DIR) && -n $(tool_fact "$t" T_BIN) && -n $(tool_fact "$t" T_SKILLS) ]]; done
 [[ $(usage) == *"comma-separated: ${TOOLS// /, }."* ]]
 if (parse_args --bogus) 2>/dev/null; then false; fi
 (parse_args --dry-run --yes --personal-rules --uninstall --only=cursor && [[ $DRY_RUN$ASSUME_YES$PERSONAL$MODE$ONLY_TOOLS == "111uninstall cursor" ]])
@@ -133,23 +136,23 @@ grep -q "would install $CURSOR_HOME/rules/workflow-preferences.mdc" <<<"$out"
 copy_stack_files >/dev/null
 cursor_hook >/dev/null
 claude_hook >/dev/null
-cmp -s "$REPO/cursor/rules/workflow-preferences.mdc" "$CURSOR_HOME/rules/workflow-preferences.mdc"
-cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$CURSOR_HOME/skills/update-stack/SKILL.md"
-cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$CLAUDE_HOME/skills/update-stack/SKILL.md"
+cmp -s "$REPO/bootstrap/cursor/rules/workflow-preferences.mdc" "$CURSOR_HOME/rules/workflow-preferences.mdc"
+cmp -s "$REPO/bootstrap/shared/skills/update-stack/SKILL.md" "$CURSOR_HOME/skills/update-stack/SKILL.md"
+cmp -s "$REPO/bootstrap/shared/skills/update-stack/SKILL.md" "$CLAUDE_HOME/skills/update-stack/SKILL.md"
 # Never the folder several tools read by themselves: a tool the machine did not choose would load them.
 [[ ! -e $AGENTS_HOME/skills && ! -L $CLAUDE_HOME/skills/update-stack ]]
-cmp -s "$REPO/cursor/rules/pt-br.mdc" "$CLAUDE_HOME/rules/pt-br.md"
-cmp -s "$REPO/claude-code/rules/workflow-preferences.md" "$CLAUDE_HOME/rules/workflow-preferences.md"
-cmp -s "$REPO/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
-cmp -s "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md"
+cmp -s "$REPO/bootstrap/shared/rules/pt-br.md" "$CLAUDE_HOME/rules/pt-br.md"
+cmp -s "$REPO/bootstrap/claude-code/rules/workflow-preferences.md" "$CLAUDE_HOME/rules/workflow-preferences.md"
+cmp -s "$REPO/bootstrap/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
+cmp -s "$REPO/bootstrap/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md"
 # The optional pieces stay out until they are named; a Claude Code only skill goes to ~/.claude/skills/ alone.
 [[ ! -e $CLAUDE_HOME/skills/sessoes && ! -e $CLAUDE_HOME/skills/away-mode && ! -e $CLAUDE_HOME/$AWAY ]]
 ONLY_PIECES=" away-mode sessoes" copy_stack_files >/dev/null
-cmp -s "$REPO/claude-code/skills/sessoes/SKILL.md" "$CLAUDE_HOME/skills/sessoes/SKILL.md"
-cmp -s "$REPO/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
-cmp -s "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
+cmp -s "$REPO/bootstrap/claude-code/skills/sessoes/SKILL.md" "$CLAUDE_HOME/skills/sessoes/SKILL.md"
+cmp -s "$REPO/bootstrap/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
+cmp -s "$REPO/bootstrap/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
 # The away-mode skill runs the hook where the install puts it.
-grep -qF '!`python3 ~/.claude/'"$AWAY"' --switch $ARGUMENTS`' "$REPO/claude-code/skills/away-mode/SKILL.md"
+grep -qF '!`python3 ~/.claude/'"$AWAY"' --switch $ARGUMENTS`' "$REPO/bootstrap/claude-code/skills/away-mode/SKILL.md"
 [[ ! -L $CLAUDE_HOME/skills/sessoes && ! -e $AGENTS_HOME/skills/sessoes && ! -e $CURSOR_HOME/skills/sessoes ]]
 # A link of that name (a shared skill, from a repo with its own) is not written through.
 (
@@ -169,11 +172,11 @@ jq -e "$CLAUDE_RTK_HOOK_PRESENT" "$CLAUDE_HOME/settings.json" >/dev/null
 [[ -z $(ls -A "$KIRO_HOME") ]]
 CHOSEN="cursor claude kiro"
 copy_kiro_files >/dev/null
-cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$KIRO_HOME/skills/update-stack/SKILL.md"
-cmp -s "$REPO/kiro/agents/executor.md" "$KIRO_HOME/agents/executor.md"
-cmp -s "$REPO/kiro/hooks/rtk.json" "$KIRO_HOME/hooks/rtk.json"
-cmp -s "$REPO/kiro/settings/permissions.yaml" "$KIRO_HOME/settings/permissions.yaml"
-cmp -s "$REPO/kiro/steering/workflow-preferences.md" "$KIRO_HOME/steering/workflow-preferences.md"
+cmp -s "$REPO/bootstrap/shared/skills/update-stack/SKILL.md" "$KIRO_HOME/skills/update-stack/SKILL.md"
+cmp -s "$REPO/bootstrap/kiro/agents/executor.md" "$KIRO_HOME/agents/executor.md"
+cmp -s "$REPO/bootstrap/kiro/hooks/rtk.json" "$KIRO_HOME/hooks/rtk.json"
+cmp -s "$REPO/bootstrap/kiro/settings/permissions.yaml" "$KIRO_HOME/settings/permissions.yaml"
+cmp -s "$REPO/bootstrap/kiro/steering/workflow-preferences.md" "$KIRO_HOME/steering/workflow-preferences.md"
 [[ $(head -3 "$KIRO_HOME/steering/pt-br.md") == $'---\ninclusion: always\n---' ]]
 [[ $(cat "$KIRO_HOME/steering/pt-br.md") != *alwaysApply* ]]
 grep -q '^# Idioma' "$KIRO_HOME/steering/pt-br.md"
@@ -265,18 +268,18 @@ retire_model_slots </dev/null 2>/dev/null
 # .bak (the user's original), for files and for hook configs.
 (
   ASSUME_YES=1
-  copy_file "$REPO/cursor/rules/horarios.mdc" "$CLAUDE_HOME/rules/horarios.md" </dev/null >/dev/null
-  cmp -s "$REPO/cursor/rules/horarios.mdc" "$CLAUDE_HOME/rules/horarios.md"
+  copy_file "$REPO/bootstrap/shared/rules/horarios.md" "$CLAUDE_HOME/rules/horarios.md" </dev/null >/dev/null
+  cmp -s "$REPO/bootstrap/shared/rules/horarios.md" "$CLAUDE_HOME/rules/horarios.md"
   [[ $(cat "$CLAUDE_HOME/rules/horarios.md.bak") == local ]]
   echo second >"$CLAUDE_HOME/rules/horarios.md"
   # That overwrite loses "second", so the plan and the question say so; no terminal keeps it.
-  out="$(DRY_RUN=1 copy_file "$REPO/cursor/rules/horarios.mdc" "$CLAUDE_HOME/rules/horarios.md" 2>&1)"
+  out="$(DRY_RUN=1 copy_file "$REPO/bootstrap/shared/rules/horarios.md" "$CLAUDE_HOME/rules/horarios.md" 2>&1)"
   grep -q "would ask to overwrite .* will NOT be kept" <<<"$out"
-  ASSUME_YES=0 copy_file "$REPO/cursor/rules/horarios.mdc" "$CLAUDE_HOME/rules/horarios.md" </dev/null >"$SCRATCH/out" 2>&1
+  ASSUME_YES=0 copy_file "$REPO/bootstrap/shared/rules/horarios.md" "$CLAUDE_HOME/rules/horarios.md" </dev/null >"$SCRATCH/out" 2>&1
   grep -q "no terminal, answering no: Overwrite .* will NOT be kept" "$SCRATCH/out"
   [[ $(cat "$CLAUDE_HOME/rules/horarios.md") == second ]]
-  copy_file "$REPO/cursor/rules/horarios.mdc" "$CLAUDE_HOME/rules/horarios.md" </dev/null >/dev/null
-  cmp -s "$REPO/cursor/rules/horarios.mdc" "$CLAUDE_HOME/rules/horarios.md"
+  copy_file "$REPO/bootstrap/shared/rules/horarios.md" "$CLAUDE_HOME/rules/horarios.md" </dev/null >/dev/null
+  cmp -s "$REPO/bootstrap/shared/rules/horarios.md" "$CLAUDE_HOME/rules/horarios.md"
   [[ $(cat "$CLAUDE_HOME/rules/horarios.md.bak") == local ]]
   echo '{"orig":1}' >"$CLAUDE_HOME/settings.json.bak"
   claude_hook </dev/null >/dev/null
@@ -287,15 +290,15 @@ retire_model_slots </dev/null 2>/dev/null
 # CLAUDE.md keeps the user's text: no terminal leaves it alone, a yes appends @RTK.md once (no
 # .bak), and the uninstall takes only that line out.
 printf 'my rules' >"$CLAUDE_HOME/CLAUDE.md"
-claude_md "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md" </dev/null >/dev/null 2>&1
+claude_md "$REPO/bootstrap/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md" </dev/null >/dev/null 2>&1
 [[ $(cat "$CLAUDE_HOME/CLAUDE.md") == 'my rules' ]]
 (
   ASSUME_YES=1
-  claude_md "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md" >/dev/null
-  claude_md "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md" >/dev/null
+  claude_md "$REPO/bootstrap/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md" >/dev/null
+  claude_md "$REPO/bootstrap/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md" >/dev/null
   [[ $(cat "$CLAUDE_HOME/CLAUDE.md") == $'my rules\n@RTK.md' && ! -e $CLAUDE_HOME/CLAUDE.md.bak ]]
   MODE=uninstall
-  claude_md "$REPO/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md" >/dev/null
+  claude_md "$REPO/bootstrap/claude-code/CLAUDE.md" "$CLAUDE_HOME/CLAUDE.md" >/dev/null
   [[ $(cat "$CLAUDE_HOME/CLAUDE.md") == 'my rules' ]]
 )
 
@@ -305,7 +308,7 @@ echo dot >"$SCRATCH/dotfiles/pt-br.md"
 ln -sf "$SCRATCH/dotfiles/pt-br.md" "$CLAUDE_HOME/rules/pt-br.md"
 (
   ASSUME_YES=1
-  out="$(copy_file "$REPO/cursor/rules/pt-br.mdc" "$CLAUDE_HOME/rules/pt-br.md" 2>&1)"
+  out="$(copy_file "$REPO/bootstrap/shared/rules/pt-br.md" "$CLAUDE_HOME/rules/pt-br.md" 2>&1)"
   grep -q 'is a symlink' <<<"$out"
   [[ -L $CLAUDE_HOME/rules/pt-br.md && $(cat "$SCRATCH/dotfiles/pt-br.md") == dot ]]
 )
@@ -355,7 +358,7 @@ echo local >"$CLAUDE_HOME/rules/horarios.md"
 echo mine >"$CLAUDE_HOME/CLAUDE.md"
 # Two links into a dotfiles folder: one differs from the repo (install must not write through it),
 # one matches it (uninstall must not remove or replace it).
-cp "$REPO/cursor/rules/shell-zsh.mdc" "$SCRATCH/dotfiles/shell-zsh.md"
+cp "$REPO/bootstrap/shared/rules/shell-zsh.md" "$SCRATCH/dotfiles/shell-zsh.md"
 ln -s "$SCRATCH/dotfiles/pt-br.md" "$CLAUDE_HOME/rules/pt-br.md"
 ln -s "$SCRATCH/dotfiles/shell-zsh.md" "$CLAUDE_HOME/rules/shell-zsh.md"
 printf '{"model":"opus"}\n' >"$CLAUDE_HOME/settings.json"
@@ -389,7 +392,7 @@ mid="$(snapshot "$SCRATCH")"
 bash "$REPO/install.sh" --uninstall </dev/null >/dev/null 2>&1
 [[ $(snapshot "$SCRATCH") == "$mid" ]]
 bash "$REPO/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
-[[ $(cat "$CLAUDE_HOME/agents/reviewer.md") == "$(cat "$REPO/claude-code/agents/reviewer.md")"$'\n'changed ]]
+[[ $(cat "$CLAUDE_HOME/agents/reviewer.md") == "$(cat "$REPO/bootstrap/claude-code/agents/reviewer.md")"$'\n'changed ]]
 rm -r "$CLAUDE_HOME/agents"
 # The emptied manifest stays, so a second uninstall finds nothing of the stack and changes nothing.
 [[ -e $AGENTS_HOME/$MANIFEST && ! -s $AGENTS_HOME/$MANIFEST ]]
@@ -404,8 +407,8 @@ rm "${AGENTS_HOME:?}/${MANIFEST:?}"
 mkdir -p "$SCRATCH/rtkbin" "$SCRATCH/r/cursor" "$SCRATCH/r/claude" "$SCRATCH/r/agents"
 printf '#!/bin/sh\n[ "$1" = --version ] && echo "rtk 0.0-stub"; exit 0\n' >"$SCRATCH/rtkbin/rtk"
 chmod +x "$SCRATCH/rtkbin/rtk"
-cp "$REPO/claude-code/RTK.md" "$SCRATCH/r/claude/RTK.md"
-cp "$REPO/cursor/hooks.json" "$SCRATCH/r/cursor/hooks.json"
+cp "$REPO/bootstrap/claude-code/RTK.md" "$SCRATCH/r/claude/RTK.md"
+cp "$REPO/bootstrap/cursor/hooks.json" "$SCRATCH/r/cursor/hooks.json"
 printf 'mine\n@RTK.md\n' >"$SCRATCH/r/claude/CLAUDE.md"
 before="$(snapshot "$SCRATCH/r")"
 (
@@ -446,7 +449,7 @@ rm -r "${SCRATCH:?}/r"
   : >"$AGENTS_HOME/$MANIFEST"
   ln -s "$AGENTS_HOME/skills/update-stack" "$CLAUDE_HOME/skills/update-stack"
   ln -s "$AGENTS_HOME/skills/matt" "$CLAUDE_HOME/skills/matt" && record link "$CLAUDE_HOME/skills/matt"
-  copy_file "$REPO/cursor/rules/workflow-preferences.mdc" "$CURSOR_HOME/rules/workflow-preferences.mdc" >/dev/null
+  copy_file "$REPO/bootstrap/cursor/rules/workflow-preferences.mdc" "$CURSOR_HOME/rules/workflow-preferences.mdc" >/dev/null
   out="$(MODE=uninstall ASSUME_YES=1 uninstall 2>&1)"
   grep -q "kept $AGENTS_HOME/$MANIFEST: it still lists" <<<"$out"
   [[ -L $CLAUDE_HOME/skills/update-stack && -L $CLAUDE_HOME/skills/matt && ! -e $CURSOR_HOME/rules ]]
@@ -499,43 +502,62 @@ grep -qF "WARN: npx $SKILLS_CLI add $MATT_SKILLS failed, continuing" "$SCRATCH/o
 [[ $MATT_SKILLS =~ ^mattpocock/skills@[0-9a-f]{40}$ ]] # a full commit: the skills CLI reads a shorter one as a skill name
 grep -q 'WARN: these steps failed: curl -fsSL https://claude.ai/install.sh | bash, curl .*rtk.*, npx .*, fetching' "$SCRATCH/out"
 grep -q "WARN: uv tool install copier==$COPIER_PIN failed, continuing" "$SCRATCH/out"
-cmp -s "$REPO/claude-code/agents/executor.md" "$SCRATCH/f1/agents/executor.md"
+cmp -s "$REPO/bootstrap/claude-code/agents/executor.md" "$SCRATCH/f1/agents/executor.md"
 rm -r "$SCRATCH/f1" "$SCRATCH/downloads"
 
 # Upgrade: v1, then v2 with --yes. The v1 copy the stack itself wrote is no .bak (it is in the repo's
 # git history); the uninstall removes it, Kiro steering included, and gives back only the user's original.
-mkdir -p "$SCRATCH/v" && cp -a "$REPO/cursor" "$REPO/claude-code" "$REPO/kiro" "$REPO/install.sh" "$SCRATCH/v/"
+mkdir -p "$SCRATCH/v" && cp -a "$REPO/bootstrap" "$REPO/install.sh" "$SCRATCH/v/"
 git -C "$SCRATCH/v" init -q && git -C "$SCRATCH/v" add -A && git -C "$SCRATCH/v" -c user.name=t -c user.email=t@t commit -qm v1
 (
   REPO="$SCRATCH/v" ASSUME_YES=1 ONLY_PIECES=" rules" ONLY_TOOLS=" claude kiro" CLAUDE_HOME="$SCRATCH/u/claude" CURSOR_HOME="$SCRATCH/u/cursor" KIRO_HOME="$SCRATCH/u/kiro" AGENTS_HOME="$SCRATCH/u/agents"
   mkdir -p "$CLAUDE_HOME/agents" "$CURSOR_HOME" "$KIRO_HOME" "$AGENTS_HOME"
   echo original >"$CLAUDE_HOME/agents/reviewer.md"
   copy_stack_files && copy_kiro_files
-  echo v2 >>"$REPO/claude-code/agents/executor.md" && echo v2 >>"$REPO/claude-code/agents/reviewer.md" && echo v2 >>"$REPO/cursor/rules/pt-br.mdc"
+  echo v2 >>"$REPO/bootstrap/claude-code/agents/executor.md" && echo v2 >>"$REPO/bootstrap/claude-code/agents/reviewer.md" && echo v2 >>"$REPO/bootstrap/shared/rules/pt-br.md"
   git -C "$REPO" -c user.name=t -c user.email=t@t commit -qam v2
   copy_stack_files && copy_kiro_files
   [[ ! -e $CLAUDE_HOME/agents/executor.md.bak && ! -e $KIRO_HOME/steering/pt-br.md.bak && $(cat "$CLAUDE_HOME/agents/reviewer.md.bak") == original ]]
-  cmp -s "$REPO/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
+  cmp -s "$REPO/bootstrap/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
   # The overwrite recorded executor.md again: still one line.
   [[ -z $(sort "$AGENTS_HOME/$MANIFEST" | uniq -d) ]]
   # A v2 copy the manifest does not list was there before the stack: it is the user's, so v3 gives it a .bak.
   forget "$CLAUDE_HOME/agents/researcher.md"
-  echo v3 >>"$REPO/claude-code/agents/researcher.md" && git -C "$REPO" -c user.name=t -c user.email=t@t commit -qam v3
+  echo v3 >>"$REPO/bootstrap/claude-code/agents/researcher.md" && git -C "$REPO" -c user.name=t -c user.email=t@t commit -qam v3
   copy_stack_files
-  [[ $(cat "$CLAUDE_HOME/agents/researcher.md.bak") == "$(git -C "$REPO" show HEAD~1:claude-code/agents/researcher.md)" ]]
+  [[ $(cat "$CLAUDE_HOME/agents/researcher.md.bak") == "$(git -C "$REPO" show HEAD~1:bootstrap/claude-code/agents/researcher.md)" ]]
   rm "${CLAUDE_HOME:?}/agents/researcher.md.bak"
   # An older copy of an upgrade made before this fix: its .bak is the stack's v1, so it goes too.
-  git -C "$REPO" show HEAD~2:claude-code/agents/executor.md >"$CLAUDE_HOME/agents/executor.md.bak"
+  git -C "$REPO" show HEAD~2:bootstrap/claude-code/agents/executor.md >"$CLAUDE_HOME/agents/executor.md.bak"
   MODE=uninstall uninstall
   # After --only the emptied manifest stays, so a later uninstall still keeps what was there before.
   [[ $(cat "$CLAUDE_HOME/agents/reviewer.md") == original && -z $(find "$SCRATCH/u" -type f ! -name reviewer.md ! -name "$MANIFEST") ]]
   [[ -e $AGENTS_HOME/$MANIFEST && ! -s $AGENTS_HOME/$MANIFEST ]]
 ) </dev/null >/dev/null
 
+# A copy from before the repo moved its files is still the stack's, so no .bak: from cursor/ to bootstrap/shared/
+# in ai-stack, from bootstrap/cursor/ in a repo born from it, also when the same commit rewrote the file.
+(
+  REPO="$SCRATCH/mv" TOOL=""
+  mkdir -p "$REPO/bootstrap/shared/rules" "$REPO/bootstrap/shared/skills/s" "$REPO/bootstrap/cursor/skills/s" "$REPO/cursor/rules" "$REPO/claude-code"
+  git init -q "$REPO"
+  echo rule >"$REPO/cursor/rules/a.mdc" && echo skill >"$REPO/bootstrap/cursor/skills/s/SKILL.md" && echo own >"$REPO/claude-code/RTK.md"
+  git -C "$REPO" add -A && git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm old
+  rm -r "$REPO/cursor" "$REPO/bootstrap/cursor" "$REPO/claude-code" && mkdir "$REPO/bootstrap/claude-code"
+  for f in shared/rules/a.md shared/skills/s/SKILL.md claude-code/RTK.md; do echo new >"$REPO/bootstrap/$f"; done
+  git -C "$REPO" add -A && git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm new
+  past() { echo "$1" >"$SCRATCH/mv/f" && past_version "$SCRATCH/mv/f" "$REPO/bootstrap/$2" "$SCRATCH/mv/f"; }
+  past rule shared/rules/a.md
+  past skill shared/skills/s/SKILL.md
+  past own claude-code/RTK.md
+  if past skill shared/rules/a.md || past mine claude-code/RTK.md; then false; fi
+)
+rm -rf "${SCRATCH:?}/mv"
+
 # Upgrade from a version without the manifest: the first install lists the stack files and links
 # already identical to the stack (now, or at an older commit) and asks once to adopt them. No
 # terminal answers no; --yes adopts, and the uninstall then leaves nothing of the stack.
-mkdir -p "$SCRATCH/a" && cp -a "$REPO/cursor" "$REPO/claude-code" "$REPO/kiro" "$REPO/install.sh" "$SCRATCH/a/"
+mkdir -p "$SCRATCH/a" && cp -a "$REPO/bootstrap" "$REPO/install.sh" "$SCRATCH/a/"
 git -C "$SCRATCH/a" init -q && git -C "$SCRATCH/a" add -A && git -C "$SCRATCH/a" -c user.name=t -c user.email=t@t commit -qm v1
 # Matt's skills are there: Kiro finds them in ~/.agents/skills/, Claude Code in its own folder.
 mkdir -p "$SCRATCH/ah/claude/rules" "$SCRATCH/ah/claude/skills/setup-matt-pocock-skills" "$SCRATCH/ah/agents/skills/setup-matt-pocock-skills" "$SCRATCH/ah/cursor" "$SCRATCH/ah/kiro"
@@ -547,7 +569,7 @@ before="$(snapshot "$SCRATCH/ah")"
   only=(--personal-rules --only 'claude,kiro,rules,skills')
   bash "$SCRATCH/a/install.sh" --yes "${only[@]}" </dev/null >/dev/null 2>&1
   rm "${m:?}" "$CLAUDE_HOME/settings.json" # the older version kept no manifest and added no rm guard entry
-  echo v2 >>"$SCRATCH/a/claude-code/agents/executor.md" && git -C "$SCRATCH/a" -c user.name=t -c user.email=t@t commit -qam v2
+  echo v2 >>"$SCRATCH/a/bootstrap/claude-code/agents/executor.md" && git -C "$SCRATCH/a" -c user.name=t -c user.email=t@t commit -qam v2
   bash "$SCRATCH/a/install.sh" "${only[@]}" </dev/null >"$SCRATCH/out" 2>&1
   grep -q "no terminal, answering no: Adopt these [0-9]* files and links" "$SCRATCH/out"
   # Nothing adopted; the one change is the rm guard entry, in a settings.json made new (no question, as for a missing hooks.json).
@@ -565,21 +587,21 @@ before="$(snapshot "$SCRATCH/ah")"
   grep -qxF "file $KIRO_HOME/skills/update-stack/SKILL.md" "$m"
   grep -qxF "file $KIRO_HOME/steering/ponytail.md" "$m"
   [[ ! -e $CLAUDE_HOME/agents/executor.md.bak ]]
-  cmp -s "$SCRATCH/a/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
+  cmp -s "$SCRATCH/a/bootstrap/claude-code/agents/executor.md" "$CLAUDE_HOME/agents/executor.md"
   bash "$SCRATCH/a/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1
   [[ -e $m && ! -s $m ]] && rm "${m:?}"
 )
 [[ $(snapshot "$SCRATCH/ah") == "$before" ]]
 rm -r "${SCRATCH:?}/a" "${SCRATCH:?}/ah"
 
-# A repo born from this one has the tool folders under bootstrap/ and install.sh at its root. The
+# A repo born from this one has the same bootstrap/ and install.sh at its root. The
 # manifest notes each file's repo; installing from the other one lists what it would replace and,
 # with no terminal, changes nothing.
-mkdir -p "$SCRATCH/g/bootstrap" && cp -a "$REPO/cursor" "$REPO/claude-code" "$REPO/kiro" "$SCRATCH/g/bootstrap/" && cp "$REPO/install.sh" "$SCRATCH/g/"
+mkdir -p "$SCRATCH/g" && cp -a "$REPO/bootstrap" "$REPO/install.sh" "$SCRATCH/g/"
 echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
 (
   export CURSOR_HOME="$SCRATCH/gh/cursor" CLAUDE_HOME="$SCRATCH/gh/claude" KIRO_HOME="$SCRATCH/gh/kiro" AGENTS_HOME="$SCRATCH/gh/agents" PATH="$SCRATCH/pbin:$PATH" # pbin: the fake Ponytail curl
-  mkdir -p "$SCRATCH/g/bootstrap/cursor/skills/update-stack/__pycache__" && echo x >"$SCRATCH/g/bootstrap/cursor/skills/update-stack/__pycache__/x.pyc"
+  mkdir -p "$SCRATCH/g/bootstrap/shared/skills/update-stack/__pycache__" && echo x >"$SCRATCH/g/bootstrap/shared/skills/update-stack/__pycache__/x.pyc"
   out="$(bash "$SCRATCH/g/install.sh" --dry-run --only claude,rules,skills </dev/null 2>&1)"
   grep -q "would install $CLAUDE_HOME/agents/executor.md" <<<"$out"
   # A first install: only a repo others are born from (copier.yml at the root) points at the team's repo.
@@ -619,7 +641,7 @@ echo team >>"$SCRATCH/g/bootstrap/claude-code/agents/executor.md"
   if out="$(bash "$REPO/install.sh" --yes --only cursor,rtk </dev/null 2>&1)"; then false; fi
   grep -qF "      $CLAUDE_HOME/agents/executor.md (from $SCRATCH/g)" <<<"$out"
   # None of the files differs: still another repo, so --yes stops all the same.
-  cp "$SCRATCH/g/bootstrap/claude-code/agents/"{executor,reviewer}.md "$SCRATCH/" && cp "$REPO/claude-code/agents/"{executor,reviewer}.md "$CLAUDE_HOME/agents/"
+  cp "$SCRATCH/g/bootstrap/claude-code/agents/"{executor,reviewer}.md "$SCRATCH/" && cp "$REPO/bootstrap/claude-code/agents/"{executor,reviewer}.md "$CLAUDE_HOME/agents/"
   if out="$(bash "$REPO/install.sh" --yes --only claude,rules </dev/null 2>&1)"; then false; fi
   grep -q 'none of them differs' <<<"$out"
   cp "$SCRATCH/"{executor,reviewer}.md "$CLAUDE_HOME/agents/" && rm "$SCRATCH/"{executor,reviewer}.md
@@ -663,11 +685,15 @@ rm -r "${SCRATCH:?}/t"
 # the org's own horarios installs without the personal rules question, a missing required piece warns,
 # a present optional one installs, a missing optional one is listed as left out, a last line without a newline
 # is read, and a line it cannot read (or a path out of the stack root) stops the run before any write.
-mkdir -p "$SCRATCH/o/bootstrap" && cp -a "$REPO/cursor" "$REPO/claude-code" "$SCRATCH/o/bootstrap/" && cp "$REPO/install.sh" "$SCRATCH/o/"
-for name in $PERSONAL_RULES; do rm "$SCRATCH/o/bootstrap/cursor/rules/$name.mdc"; done
-printf -- '---\nalwaysApply: true\n---\n# Horários da org\n' >"$SCRATCH/o/bootstrap/cursor/rules/horarios.mdc"
-for d in org-skill org-opt; do mkdir -p "$SCRATCH/o/bootstrap/cursor/skills/$d" && echo org >"$SCRATCH/o/bootstrap/cursor/skills/$d/SKILL.md"; done
-printf '# pieces\nrequired cursor/rules/horarios.mdc\nrequired cursor/skills/org-skill/  # a comment\nrequired cursor/skills/gone\noptional cursor/skills/org-opt\noptional cursor/skills/left-out' >"$SCRATCH/o/bootstrap/org-layer.txt"
+mkdir -p "$SCRATCH/o" && cp -a "$REPO/bootstrap" "$REPO/install.sh" "$SCRATCH/o/"
+rm -r "$SCRATCH/o/bootstrap/shared/rules" "$SCRATCH/o/bootstrap/cursor/rules/model-budget.mdc" "$SCRATCH/o/bootstrap/kiro"
+# That repo, before it adds a rule of its own: with no shared rule at all, each tool still gets its own.
+out="$(bash "$SCRATCH/o/install.sh" --dry-run --tools cursor --only rules </dev/null 2>&1)"
+[[ $(grep -c "would install $CURSOR_HOME/rules/" <<<"$out" || true) == 1 && $out != *"rules/*"* ]]
+mkdir "$SCRATCH/o/bootstrap/shared/rules"
+printf -- '---\nalwaysApply: true\n---\n# Horários da org\n' >"$SCRATCH/o/bootstrap/shared/rules/horarios.md"
+for d in org-skill org-opt; do mkdir -p "$SCRATCH/o/bootstrap/shared/skills/$d" && echo org >"$SCRATCH/o/bootstrap/shared/skills/$d/SKILL.md"; done
+printf '# pieces\nrequired shared/rules/horarios.md\nrequired shared/skills/org-skill/  # a comment\nrequired shared/skills/gone\noptional shared/skills/org-opt\noptional shared/skills/left-out' >"$SCRATCH/o/bootstrap/org-layer.txt"
 (
   export CURSOR_HOME="$SCRATCH/oh/cursor" CLAUDE_HOME="$SCRATCH/oh/claude" KIRO_HOME="$SCRATCH/oh/kiro" AGENTS_HOME="$SCRATCH/oh/agents" PATH="$SCRATCH/pbin:$PATH"
   out="$(bash "$SCRATCH/o/install.sh" --dry-run --only claude,rules,skills </dev/null 2>&1)"
@@ -675,25 +701,56 @@ printf '# pieces\nrequired cursor/rules/horarios.mdc\nrequired cursor/skills/org
   grep -q "would install $CLAUDE_HOME/skills/org-skill/SKILL.md" <<<"$out"
   grep -q "would install $CLAUDE_HOME/skills/org-opt/SKILL.md" <<<"$out"
   if grep -qi 'personal rules' <<<"$out"; then false; fi
-  grep -q "the Org layer piece cursor/skills/gone is required but missing" <<<"$out"
-  grep -qF "required: cursor/rules/horarios.mdc cursor/skills/org-skill; optional: cursor/skills/org-opt; left out when this repo was born: cursor/skills/left-out" <<<"$out"
+  grep -q "the Org layer piece shared/skills/gone is required but missing" <<<"$out"
+  grep -qF "required: shared/rules/horarios.md shared/skills/org-skill; optional: shared/skills/org-opt; left out when this repo was born: shared/skills/left-out" <<<"$out"
   bash "$SCRATCH/o/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1
   grep -q '^# Horários da org' "$CLAUDE_HOME/rules/horarios.md"
   mid="$(snapshot "$SCRATCH/oh")"
   cp "$SCRATCH/o/bootstrap/org-layer.txt" "$SCRATCH/o/good"
-  printf '\nrequird cursor/skills/x\n' >>"$SCRATCH/o/bootstrap/org-layer.txt"
+  printf '\nrequird shared/skills/x\n' >>"$SCRATCH/o/bootstrap/org-layer.txt"
   if out="$(bash "$SCRATCH/o/install.sh" --yes </dev/null 2>&1)"; then false; fi
   grep -qF "org-layer.txt:7: expected 'required <path>' or 'optional <path>'" <<<"$out"
-  for bad in /abs ../x cursor/../x cursor/skills/..; do
+  for bad in /abs ../x bootstrap/cursor/../x shared/skills/..; do
     { cat "$SCRATCH/o/good" && printf '\noptional %s\n' "$bad"; } >"$SCRATCH/o/bootstrap/org-layer.txt"
     if out="$(bash "$SCRATCH/o/install.sh" --yes </dev/null 2>&1)"; then false; fi
     grep -qF "org-layer.txt:7: expected" <<<"$out"
   done
   [[ $(snapshot "$SCRATCH/oh") == "$mid" ]]
-  { cat "$SCRATCH/o/good" && printf '\nrequired cursor/skills/a..b\n'; } >"$SCRATCH/o/bootstrap/org-layer.txt"
+  { cat "$SCRATCH/o/good" && printf '\nrequired shared/skills/a..b\n'; } >"$SCRATCH/o/bootstrap/org-layer.txt"
   out="$(bash "$SCRATCH/o/install.sh" --dry-run --only claude,rules </dev/null 2>&1)"
-  grep -q "the Org layer piece cursor/skills/a..b is required but missing" <<<"$out"
+  grep -q "the Org layer piece shared/skills/a..b is required but missing" <<<"$out"
 )
+# The same repo right after the update that brought shared/, its own pieces still in cursor/: every run stops
+# before any write and prints the moves, and once they are done it installs as before. A folder with only a
+# __pycache__ (what a pull leaves of a moved skill) and Cursor's own rule are not in the way.
+(
+  export CURSOR_HOME="$SCRATCH/oh/cursor" CLAUDE_HOME="$SCRATCH/oh/claude" KIRO_HOME="$SCRATCH/oh/kiro" AGENTS_HOME="$SCRATCH/oh/agents" PATH="$SCRATCH/pbin:$PATH"
+  b="$SCRATCH/o/bootstrap"
+  mkdir -p "$b/cursor/skills/moved/__pycache__" && echo x >"$b/cursor/skills/moved/__pycache__/x.pyc"
+  { cat "$SCRATCH/o/good" && printf '\nrequired cursor/rules/workflow-preferences.mdc\n'; } >"$b/org-layer.txt"
+  run=(bash "$SCRATCH/o/install.sh" --only 'claude,rules')
+  echo own >"$b/shared/skills/troglodita/own.txt" # the team's file inside a skill that came from ai-stack
+  "${run[@]}" --yes </dev/null >/dev/null 2>&1
+  mid="$(snapshot "$SCRATCH/oh")"
+  mkdir "$b/cursor/skills/troglodita" && mv "$b/shared/skills/troglodita/own.txt" "$b/cursor/skills/troglodita/"
+  mv "$b/shared/skills/org-skill" "$b/cursor/skills/" && mv "$b/shared/rules/horarios.md" "$b/cursor/rules/horarios.mdc" && rmdir "$b/shared/rules"
+  git init -q "$SCRATCH/o" && git -C "$SCRATCH/o" add -A
+  for flags in --dry-run --yes --uninstall; do
+    if out="$("${run[@]}" "$flags" </dev/null 2>&1)"; then false; fi
+    [[ $(snapshot "$SCRATCH/oh") == "$mid" ]]
+  done
+  moves="$(grep '^  ' <<<"$out")"
+  [[ $moves == $'  mkdir -p bootstrap/shared/rules bootstrap/shared/skills\n  git mv bootstrap/cursor/skills/org-skill bootstrap/shared/skills/org-skill\n  git mv bootstrap/cursor/skills/troglodita/* bootstrap/shared/skills/troglodita/\n  git mv bootstrap/cursor/rules/horarios.mdc bootstrap/shared/rules/horarios.md' ]]
+  (cd "$SCRATCH/o" && eval "$moves")
+  "${run[@]}" --yes </dev/null >/dev/null 2>&1
+  [[ $(snapshot "$SCRATCH/oh") == "$mid" ]]
+  # The Org layer file alone still names the old places: its rule would become a personal one, and its missing piece "left out".
+  printf 'required cursor/rules/horarios.mdc\noptional cursor/skills/org-opt/ # a comment\nrequired cursor/rules/workflow-preferences.mdc\n' >"$b/org-layer.txt"
+  if out="$("${run[@]}" --yes </dev/null 2>&1)"; then false; fi
+  [[ $(grep '^  in ' <<<"$out") == $'  in bootstrap/org-layer.txt, change cursor/rules/horarios.mdc to shared/rules/horarios.md\n  in bootstrap/org-layer.txt, change cursor/skills/org-opt/ to shared/skills/org-opt/' ]]
+  [[ $(snapshot "$SCRATCH/oh") == "$mid" ]]
+)
+rm -rf "${SCRATCH:?}/o/.git"
 rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
 
 # hooks_path: on in the repo of the folder it gets, from any subfolder and any working directory;
@@ -729,7 +786,7 @@ rm -rf "${SCRATCH:?}/g" "${SCRATCH:?}/plain" "${SCRATCH:?}/alheio"
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid
   m="$AGENTS_HOME/$MANIFEST"
   for r in c1 c2; do
-    mkdir -p "$SCRATCH/$r/bootstrap" "$SCRATCH/$r/.githooks" && cp -a "$REPO/cursor" "$REPO/claude-code" "$SCRATCH/$r/bootstrap/" && cp "$REPO/install.sh" "$SCRATCH/$r/"
+    mkdir -p "$SCRATCH/$r/.githooks" && cp -a "$REPO/bootstrap" "$REPO/install.sh" "$SCRATCH/$r/"
     git init -q "$SCRATCH/$r" && git -C "$SCRATCH/$r" add -A && git -C "$SCRATCH/$r" commit -qm 1
   done
   bash "$SCRATCH/c1/install.sh" --yes --only claude,rules </dev/null >/dev/null 2>&1 || true
@@ -776,10 +833,10 @@ rm -rf "${SCRATCH:?}/c" "${SCRATCH:?}/c1" "${SCRATCH:?}/c2" "${SCRATCH:?}/downlo
 # entry, added once next to foreign hooks and undone, so the homes come back as they were.
 if command -v python3 >/dev/null; then
   mkdir -p "$SCRATCH/ctmp"
-  CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/claude-code/hooks/rm-fora-do-temp.py" --selftest >/dev/null
+  CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/bootstrap/claude-code/hooks/rm-fora-do-temp.py" --selftest >/dev/null
   t="$SCRATCH/ctmp/claude-$(id -u)"
   pre() { jq -nc --arg c "$1" --arg d "${2:-/}" '{hook_event_name: "PreToolUse", tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
-    CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/claude-code/hooks/rm-fora-do-temp.py"; }
+    CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/bootstrap/claude-code/hooks/rm-fora-do-temp.py"; }
   [[ -z $(pre "rm -rf $t/s/x") && -z $(pre "S=$t/s; rm -rf \"\$S/x\"") && -z $(pre "git rm x") ]]
   for c in "rm -rf /etc/x" 'rm -rf "$(pwd)/x"' "rm \`pwd\`" "rm -rf $t" 'for f in a; do rm "$f"; done' \
     '\rm -rf /etc/x' '"rm" -rf /etc/x' "'rm' -rf /etc/x" 'sudo -u root rm -rf /etc/x' 'timeout 5 rm /etc/x' 'find . | xargs -0 rm' "r''m -rf /etc/x" 'r\m -rf /etc/x' "cd $t/s && rm -rf ../../../etc" 'pushd /etc && rm x' "bash -c 'rm -rf /etc/x'" "eval 'rm /etc/x'" 'RM=rm; $RM -rf /etc/x' "S='$t/a /etc'; rm -rf \$S"; do
@@ -799,7 +856,7 @@ if command -v python3 >/dev/null; then
     mkdir -p "$CLAUDE_HOME/hooks" "$AGENTS_HOME"
     : >"$AGENTS_HOME/$MANIFEST"
     printf '{"model":"opus","hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]}]}}\n' >"$CLAUDE_HOME/settings.json"
-    cp "$REPO/claude-code/$RM_GUARD" "$CLAUDE_HOME/$RM_GUARD"
+    cp "$REPO/bootstrap/claude-code/$RM_GUARD" "$CLAUDE_HOME/$RM_GUARD"
     before="$(snapshot "$SCRATCH/rg")"
     claude_hook && rm_guard add && rm_guard add
     jq -e '.model == "opus" and .hooks.PreToolUse[0].hooks[0].command == "mine" and (.hooks.PreToolUse | length) == 3' "$CLAUDE_HOME/settings.json"
@@ -834,13 +891,13 @@ if command -v python3 >/dev/null; then
   ) </dev/null >/dev/null
   # Away mode: the hook's own checks, then its two entries (every git push, every approval prompt), added
   # once next to a foreign hook and undone, so the home comes back as it was.
-  python3 "$REPO/claude-code/$AWAY" --selftest >/dev/null
+  python3 "$REPO/bootstrap/claude-code/$AWAY" --selftest >/dev/null
   (
     export CLAUDE_HOME="$SCRATCH/am/claude" AGENTS_HOME="$SCRATCH/am/agents" ASSUME_YES=1
     mkdir -p "$CLAUDE_HOME/hooks" "$AGENTS_HOME"
     : >"$AGENTS_HOME/$MANIFEST"
     printf '{"model":"opus","hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]}]}}\n' >"$CLAUDE_HOME/settings.json"
-    cp "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
+    cp "$REPO/bootstrap/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
     before="$(snapshot "$SCRATCH/am")"
     away_mode add && away_mode add
     jq -e --arg c "python3 $CLAUDE_HOME/$AWAY" '{type: "command", command: $c} as $e | .model == "opus" and (.hooks.PreToolUse | length == 2 and .[1].matcher == "Bash" and .[1].hooks == [$e + {if: "Bash(*git*push*)"}]) and .hooks.PermissionRequest == [{matcher: "*", hooks: [$e]}]' "$CLAUDE_HOME/settings.json"
@@ -889,9 +946,9 @@ fi
   [[ $(DRY_RUN=1 claude_permissions add) == *"would ask to add these permission rules"* ]]
   [[ $(snapshot "$SCRATCH/cp") == "$before" ]]
   CLAUDE_PERMS=1 claude_permissions add >/dev/null
-  want="$(jq '.permissions.allow | length' "$REPO/claude-code/permissions.json")"
-  asks="$(jq '.permissions.ask | length' "$REPO/claude-code/permissions.json")"
-  denies="$(jq '.permissions.deny | length' "$REPO/claude-code/permissions.json")"
+  want="$(jq '.permissions.allow | length' "$REPO/bootstrap/claude-code/permissions.json")"
+  asks="$(jq '.permissions.ask | length' "$REPO/bootstrap/claude-code/permissions.json")"
+  denies="$(jq '.permissions.deny | length' "$REPO/bootstrap/claude-code/permissions.json")"
   # The rules the file already has (rtk gain, git push *) are not doubled, and the stack's go after the user's.
   jq -e --argjson n "$want" --argjson a "$asks" --argjson d "$denies" '.model == "opus" and .permissions.ask[0] == "Bash(git push *)" and (.permissions.ask | length) == $a and .permissions.allow[0:2] == ["Bash(npm test)","Bash(rtk gain)"] and (.permissions.allow | length) == $n + 1 and .permissions.deny[0] == "Bash(curl *)" and (.permissions.deny | length) == $d + 1' "$CLAUDE_HOME/settings.json" >/dev/null
   [[ $(grep -c '^allow ' "$AGENTS_HOME/$MANIFEST") == $((want - 1)) && $(grep -c '^ask ' "$AGENTS_HOME/$MANIFEST") == $((asks - 1)) && $(grep -c '^deny ' "$AGENTS_HOME/$MANIFEST") == "$denies" ]]
@@ -899,14 +956,14 @@ fi
   # No Bash(rtk *): it would let rtk git push and rtk proxy <anything> run (rtk-ai/rtk#4649). No Bash(git remote *): it matches git remote add.
   # Every ask and deny rule in both forms, plain and rtk: the RTK hook rewrites the command, and an ask rule in the plain form misses the rewrite (rtk-ai/rtk#4644).
   jq -e '.permissions | (.allow | index("Bash(rtk *)") == null and index("Bash(git remote *)") == null) and
-    ((.ask + .deny) as $r | ([$r[] | select(startswith("Bash(rtk ") | not) | "Bash(rtk " + .[5:]] - $r) == [] and ([$r[] | select(startswith("Bash(rtk ")) | "Bash(" + .[9:]] - $r) == [])' "$REPO/claude-code/permissions.json" >/dev/null
+    ((.ask + .deny) as $r | ([$r[] | select(startswith("Bash(rtk ") | not) | "Bash(rtk " + .[5:]] - $r) == [] and ([$r[] | select(startswith("Bash(rtk ")) | "Bash(" + .[9:]] - $r) == [])' "$REPO/bootstrap/claude-code/permissions.json" >/dev/null
   [[ $(CLAUDE_PERMS=1 claude_permissions add) == *"are present in"* ]]
   MODE=uninstall ASSUME_YES=1 claude_permissions remove >/dev/null
   [[ $(snapshot "$SCRATCH/cp") == "$before" ]]
   # A missing settings.json: --claude-permissions makes it, and the uninstall removes it.
   mv "$CLAUDE_HOME/settings.json" "$SCRATCH/cp.json"
   CLAUDE_PERMS=1 claude_permissions add >/dev/null
-  cmp -s <(jq -S . "$CLAUDE_HOME/settings.json") <(jq -S . "$REPO/claude-code/permissions.json")
+  cmp -s <(jq -S . "$CLAUDE_HOME/settings.json") <(jq -S . "$REPO/bootstrap/claude-code/permissions.json")
   MODE=uninstall claude_permissions remove >/dev/null
   [[ ! -e $CLAUDE_HOME/settings.json && ! -s $AGENTS_HOME/$MANIFEST ]]
   # Invalid JSON stops it with the file untouched; a symlinked settings.json gets the rules to add by hand, and nothing is written through it.
@@ -928,9 +985,8 @@ rm -r "${SCRATCH:?}/cp" "${SCRATCH:?}/cp.json"
 # their own skills in ~/.agents/skills/ and every agent CLI on the PATH. Stubs: npx notes its
 # arguments, curl serves the fake Ponytail (pbin), copier answers with the pinned version.
 mkdir -p "$SCRATCH/x" "$SCRATCH/xbin"
-cp "$REPO/install.sh" "$SCRATCH/x/"
+cp -a "$REPO/bootstrap" "$REPO/install.sh" "$SCRATCH/x/"
 for t in $TOOLS; do
-  cp -a "$REPO/$(tool_fact "$t" T_DIR)" "$SCRATCH/x/"
   printf '#!/bin/sh\nexit 0\n' >"$SCRATCH/xbin/$(tool_fact "$t" T_BIN)"
 done
 printf '#!/bin/sh\nexit 0\n' >"$SCRATCH/xbin/fake-cli"
@@ -966,7 +1022,7 @@ oldhome() {
     REPO="${XREPO:-$SCRATCH/x}" CHOSEN="$2" ASSUME_YES=1 ONLY_PIECES=" rules rtk away-mode sessoes"
     : >"$AGENTS_HOME/$MANIFEST"
     copy_stack_files && for_tools tool_do settings add && install_ponytail
-    while IFS= read -r -d '' src; do copy_file "$src" "$AGENTS_HOME/skills/${src#"$REPO/cursor/skills/"}"; done < <(find "$REPO/cursor/skills" -type f -print0)
+    while IFS= read -r -d '' src; do copy_file "$src" "$AGENTS_HOME/skills/${src#"$REPO/bootstrap/shared/skills/"}"; done < <(find "$REPO/bootstrap/shared/skills" -type f -print0)
     mkdir "$AGENTS_HOME/skills/setup-matt-pocock-skills"
     for name in update-stack troglodita setup-matt-pocock-skills; do ln -s "$AGENTS_HOME/skills/$name" "$CLAUDE_HOME/skills/$name" && record link "$CLAUDE_HOME/skills/$name"; done
   ) </dev/null >/dev/null 2>&1
@@ -1006,7 +1062,7 @@ for t in $TOOLS; do
     out="$(XDG_STATE_HOME="$SCRATCH/xdg-$t" bash "$SCRATCH/x/install.sh" --yes --personal-rules --tools "$t" </dev/null 2>&1)"
     [[ $(others "$t") == "$before" && ! -e $SCRATCH/xdg-$t ]]
     home="$(tool_fact "$t" T_HOME)"
-    cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$(tool_fact "$t" T_SKILLS)/update-stack/SKILL.md"
+    cmp -s "$REPO/bootstrap/shared/skills/update-stack/SKILL.md" "$(tool_fact "$t" T_SKILLS)/update-stack/SKILL.md"
     [[ -n $(find "$home" -name 'ponytail.md*') && -n $(find "$home" -name 'pt-br.md*') && $(cat "$(tool_fact "$t" T_SKILLS)/mine/SKILL.md") == mine ]]
     grep -qx "tools $t" "$AGENTS_HOME/$MANIFEST"
     if grep -q '//' "$AGENTS_HOME/$MANIFEST"; then false; fi
@@ -1082,13 +1138,13 @@ done
 (
   xhome "$SCRATCH/x3"
   export PATH="$XPATH"
-  cp "$REPO/kiro/agents/researcher.md" "$KIRO_HOME/agents/" # theirs before the stack, though identical to the stack's: not recorded, so it stays
+  cp "$REPO/bootstrap/kiro/agents/researcher.md" "$KIRO_HOME/agents/" # theirs before the stack, though identical to the stack's: not recorded, so it stays
   kiro0="$(snapshot "$KIRO_HOME")"
   bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null >/dev/null 2>&1
   [[ $(snapshot "$KIRO_HOME") == "$kiro0" ]]
   bash "$SCRATCH/x/install.sh" --yes --tools kiro </dev/null >/dev/null 2>&1
   grep -qx "tools claude kiro" "$AGENTS_HOME/$MANIFEST"
-  cmp -s "$REPO/kiro/agents/executor.md" "$KIRO_HOME/agents/executor.md"
+  cmp -s "$REPO/bootstrap/kiro/agents/executor.md" "$KIRO_HOME/agents/executor.md"
   [[ $(cat "$KIRO_HOME/agents/executor.md.bak") == mine && -e $KIRO_HOME/skills/update-stack/SKILL.md ]]
   echo changed >>"$KIRO_HOME/agents/reviewer.md"
   claude1="$(snapshot "$CLAUDE_HOME")"
@@ -1134,7 +1190,7 @@ done
   xhome "$SCRATCH/x7"
   export PATH="$XPATH"
   echo '{' >"$CURSOR_HOME/hooks.json"
-  cp "$REPO/kiro/agents/researcher.md" "$KIRO_HOME/agents/"
+  cp "$REPO/bootstrap/kiro/agents/researcher.md" "$KIRO_HOME/agents/"
   before="$(others claude)"
   bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null >/dev/null 2>&1
   out="$(bash "$SCRATCH/x/install.sh" --uninstall --yes </dev/null 2>&1)"
@@ -1161,7 +1217,7 @@ for into in kiro agents dot; do
     rm -f "$SCRATCH/npx.log"
     out="$(bash "$SCRATCH/x/install.sh" --yes --tools claude </dev/null 2>&1)"
     if [[ $into == dot ]]; then
-      cmp -s "$REPO/cursor/skills/troglodita/SKILL.md" "$SCRATCH/x8/dot/skills/troglodita/SKILL.md" && [[ -e $SCRATCH/x8/dot/rules/workflow-preferences.md && -e $SCRATCH/x8/dot/skills/tdd/SKILL.md ]]
+      cmp -s "$REPO/bootstrap/shared/skills/troglodita/SKILL.md" "$SCRATCH/x8/dot/skills/troglodita/SKILL.md" && [[ -e $SCRATCH/x8/dot/rules/workflow-preferences.md && -e $SCRATCH/x8/dot/skills/tdd/SKILL.md ]]
       if grep -q 'it leads into' <<<"$out"; then false; fi
     else
       [[ $(grep -c "^WARN: skipped $CLAUDE_HOME/skills for Claude Code: it leads into" <<<"$out") == 1 && $(grep -c "^WARN: skipped $CLAUDE_HOME/rules for Claude Code" <<<"$out") == 1 ]]
@@ -1225,8 +1281,8 @@ for row in plain cursor-link claude-link claude-kiro dangling home-link no-kiro 
       dangling) rm -r "$CLAUDE_HOME/rules" && ln -s "$SCRATCH/u-$row/nowhere" "$CLAUDE_HOME/rules" ;;
       # The home of a tool not chosen is a link to the chosen one's: the chosen one is still installed.
       home-link) rm -r "$CURSOR_HOME" && ln -s "$CLAUDE_HOME" "$CURSOR_HOME" ;;
-      no-kiro) rm -r "$XREPO/kiro" ;;
-      no-claude) rm -r "$XREPO/claude-code" ;;
+      no-kiro) rm -r "$XREPO/bootstrap/kiro" ;;
+      no-claude) rm -r "$XREPO/bootstrap/claude-code" ;;
     esac
     # kept: ~/.agents/skills/, the links in each tool's skills folder, and the tools outside the row
     # (a home that is a link is its target, not its content).
@@ -1276,9 +1332,9 @@ for pid in $(jobs -p); do wait "$pid"; done
   grep -qx "tools cursor claude kiro" "$AGENTS_HOME/$MANIFEST"
   # The older version installed the optional pieces on its own: they are not of `skills`, so they stay.
   [[ -e $CLAUDE_HOME/skills/sessoes/SKILL.md && -e $CLAUDE_HOME/skills/away-mode/SKILL.md && -e $CLAUDE_HOME/$AWAY ]]
-  for t in cursor claude kiro; do cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$(tool_fact "$t" T_SKILLS)/update-stack/SKILL.md"; done
+  for t in cursor claude kiro; do cmp -s "$REPO/bootstrap/shared/skills/update-stack/SKILL.md" "$(tool_fact "$t" T_SKILLS)/update-stack/SKILL.md"; done
   # The skill the person changed is theirs: the tools that read it there get no second copy, and are told.
-  cmp -s "$REPO/cursor/skills/troglodita/SKILL.md" "$CLAUDE_HOME/skills/troglodita/SKILL.md"
+  cmp -s "$REPO/bootstrap/shared/skills/troglodita/SKILL.md" "$CLAUDE_HOME/skills/troglodita/SKILL.md"
   [[ ! -e $CURSOR_HOME/skills/troglodita && ! -e $KIRO_HOME/skills/troglodita ]]
   grep -q "^==> Kiro CLI loads the skill troglodita from $AGENTS_HOME/skills/troglodita (yours: delete it to get the stack's copy), so no second copy" <<<"$out"
 )
@@ -1350,7 +1406,7 @@ for pid in $(jobs -p); do wait "$pid"; done
   [[ $(grep -c "away_mode.py" "$CLAUDE_HOME/settings.json") == 2 ]]
   echo old >>"$CLAUDE_HOME/skills/away-mode/SKILL.md"
   out="$(bash "$SCRATCH/x/install.sh" --yes </dev/null 2>&1)"
-  cmp -s "$REPO/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
+  cmp -s "$REPO/bootstrap/claude-code/skills/away-mode/SKILL.md" "$CLAUDE_HOME/skills/away-mode/SKILL.md"
   grep -q "^==> optional pieces not on this machine: sessoes (" <<<"$out"
   rm "$CLAUDE_HOME/skills/away-mode/SKILL.md.bak"
   bash "$SCRATCH/x/install.sh" --uninstall --yes --only away-mode </dev/null >/dev/null 2>&1
@@ -1363,7 +1419,7 @@ for pid in $(jobs -p); do wait "$pid"; done
   sed -i.tmp '\|skills/away-mode/|d' "$AGENTS_HOME/$MANIFEST" && rm "$AGENTS_HOME/$MANIFEST.tmp"
   echo "# old" >>"$CLAUDE_HOME/$AWAY"
   bash "$SCRATCH/x/install.sh" --yes </dev/null >/dev/null 2>&1
-  cmp -s "$REPO/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
+  cmp -s "$REPO/bootstrap/claude-code/$AWAY" "$CLAUDE_HOME/$AWAY"
   [[ -e $CLAUDE_HOME/skills/away-mode/SKILL.md ]]
   # Without Claude Code in the run there is nothing to put it in: it stops, chosen on this machine or not.
   if out="$(bash "$SCRATCH/x/install.sh" --yes --only cursor,sessoes </dev/null 2>&1)"; then false; fi
@@ -1381,7 +1437,7 @@ for pid in $(jobs -p); do wait "$pid"; done
   xhome "$SCRATCH/x13"
   export PATH="$XPATH"
   bash "$SCRATCH/x/install.sh" --yes --tools claude,kiro </dev/null >/dev/null 2>&1
-  mkdir "$SCRATCH/z" && cp -a "$SCRATCH/x/install.sh" "$SCRATCH/x/cursor" "$SCRATCH/x/claude-code" "$SCRATCH/z/"
+  mkdir "$SCRATCH/z" && cp -a "$SCRATCH/x/install.sh" "$SCRATCH/x/bootstrap" "$SCRATCH/z/" && rm -r "$SCRATCH/z/bootstrap/kiro"
   kiro1="$(snapshot "$KIRO_HOME")"
   out="$(bash "$SCRATCH/z/install.sh" --yes --switch-repo </dev/null 2>&1)"
   grep -q "^WARN: this repo has no kiro/" <<<"$out"
@@ -1418,7 +1474,7 @@ rm -r "${SCRATCH:?}/z"
 # It installs and uninstalls like the others, --help lists it, and a machine that did not choose it
 # gets nothing of it beyond the one line that names it.
 [[ $(tail -n 1 "$REPO/install.sh") == 'if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi' ]]
-cp -a "$SCRATCH/x" "$SCRATCH/y" && mkdir "$SCRATCH/y/fake" && echo own >"$SCRATCH/y/fake/own.md"
+cp -a "$SCRATCH/x" "$SCRATCH/y" && mkdir "$SCRATCH/y/bootstrap/fake" && echo own >"$SCRATCH/y/bootstrap/fake/own.md"
 {
   sed '$d' "$REPO/install.sh"
   cat <<'EOF'
@@ -1439,8 +1495,8 @@ EOF
   [[ $(bash "$SCRATCH/y/install.sh" --help) == *"comma-separated: ${TOOLS// /, }, fake."* ]]
   before="$(snapshot "$SCRATCH/x4")"
   bash "$SCRATCH/y/install.sh" --yes --personal-rules --tools fake </dev/null >/dev/null 2>&1
-  cmp -s "$SCRATCH/y/fake/own.md" "$FAKE_HOME/own.md" && cmp -s "$REPO/cursor/rules/pt-br.mdc" "$FAKE_HOME/rules/pt-br.md"
-  cmp -s "$REPO/cursor/skills/update-stack/SKILL.md" "$FAKE_HOME/skills/update-stack/SKILL.md"
+  cmp -s "$SCRATCH/y/bootstrap/fake/own.md" "$FAKE_HOME/own.md" && cmp -s "$REPO/bootstrap/shared/rules/pt-br.md" "$FAKE_HOME/rules/pt-br.md"
+  cmp -s "$REPO/bootstrap/shared/skills/update-stack/SKILL.md" "$FAKE_HOME/skills/update-stack/SKILL.md"
   [[ -e $FAKE_HOME/rules/ponytail.md && ! -e $FAKE_HOME/rules/workflow-preferences.md ]]
   grep -qx "tools fake" "$AGENTS_HOME/$MANIFEST"
   bash "$SCRATCH/y/install.sh" --uninstall --yes </dev/null >/dev/null 2>&1

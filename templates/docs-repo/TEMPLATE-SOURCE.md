@@ -1,6 +1,6 @@
 # Template source: do not copy this folder by hand
 
-This folder is the source of the docs template that ai-stack's root [`copier.yml`](../../copier.yml) renders. It is not a docs repo: the placeholders between angle brackets and the `{{ ... }}` of the answers, the `.jinja` and `.tmpl` files, `{{ _copier_conf.answers_file }}.jinja` and the `bootstrap/cursor`, `bootstrap/claude-code`, `bootstrap/kiro` and `install.sh` symlinks only make sense after copier runs. Create a repo with the `new-docs-repo` skill or `copier copy --trust`, as the root [README](../../README.md#docs-repos) says; why it works this way: [ADR 0001](../../docs/adr/0001-docs-tree-with-copier.md).
+This folder is the source of the docs template that ai-stack's root [`copier.yml`](../../copier.yml) renders. It is not a docs repo: the placeholders between angle brackets and the `{{ ... }}` of the answers, the `.jinja` and `.tmpl` files, `{{ _copier_conf.answers_file }}.jinja` and the `bootstrap/shared`, `bootstrap/cursor`, `bootstrap/claude-code`, `bootstrap/kiro` and `install.sh` symlinks only make sense after copier runs. Create a repo with the `new-docs-repo` skill or `copier copy --trust`, as the root [README](../../README.md#docs-repos) says; why it works this way: [ADR 0001](../../docs/adr/0001-docs-tree-with-copier.md).
 
 What each special file is for:
 
