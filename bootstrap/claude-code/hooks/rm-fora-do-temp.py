@@ -3,8 +3,10 @@
 
 An `rm` whose every target is inside Claude Code's temp folder (where the session and subagent
 scratchpads live) gets no decision from this hook, so Claude Code's own permission check applies as
-usual; any other `rm`, or a target the hook cannot resolve, gets "ask", in every permission mode
-(auto mode included). The hook never approves anything.
+usual; any other `rm` gets "ask", in every permission mode (auto mode included). A target the hook
+cannot resolve gets "deny" with how to write it: Claude reads the reason and sends the command again
+with a path the hook can see, so the person is asked only about a real deletion, and sees its path.
+The hook never approves anything.
 
 The temp folder is the one Claude Code uses: `$CLAUDE_CODE_TMPDIR/claude-<uid>/` when that variable
 is set, else `/tmp/claude-<uid>/` on macOS and `<os.tmpdir()>/claude-<uid>/` on Linux (TMPDIR, TMP,
@@ -15,7 +17,7 @@ The hook reads the command text before it runs, so it knows only what the text s
 a target resolves when the same command sets it first to a literal value (`S=/tmp/claude-1000/x;
 rm -rf "$S"`, `export S=...`) or when it is in the environment; a value with `$`, a command
 substitution, a loop variable (`for f in`) or whitespace (the shell may split it into several
-targets) still asks. A command word that is a variable resolves the same way (`RM=rm; $RM x`). The
+targets) stays unresolved. A command word that is a variable resolves the same way (`RM=rm; $RM x`). The
 script of `bash -c`, `sh -c`, `zsh -c` and `eval`, and a command in backticks, are read as commands too.
 
 A Claude Code worktree (`<repo>/.claude/worktrees/<name>`) also passes, only when its `git status`
@@ -24,22 +26,27 @@ commits stay on its branch, so only uncommitted work could be lost. A dirty or l
 folder that is not a worktree, asks.
 
 A relative target is read from the session's working folder (`cwd` in the hook input); after a
-`cd`, `pushd` or `popd` earlier in the same command, the folder is unknown, so a relative target asks.
+`cd`, `pushd` or `popd` earlier in the same command, the folder is unknown, so a relative target is
+unresolved.
 
 Paths are compared as the system will resolve them: the folder a target sits in goes through its
 symlinks (`T/link/x`, with `T/link` pointing outside, asks), and so does the whole target when it
 ends in `/` or has a glob (`T/link/`, `T/link/*`); removing the link itself (`T/link`) passes. A
-target with brace expansion (`T/{a,../etc}`) asks, and so does a glob right in the temp folder
-(`T/*`, every session's scratchpad).
+target with brace expansion (`T/{a,../etc}`) is unresolved, and a glob right in the temp folder
+(`T/*`, every session's scratchpad) asks.
 
 A command run through a wrapper is read as the command it runs: the shell keywords (`then`, `do`,
 `!`, `{`...), `sudo`, `doas`, `pkexec`, `env`, `command`, `builtin`, `exec`, `nohup`, `setsid`, `time`,
 `nice`, `ionice`, `timeout`, `stdbuf`, `noglob`, `xargs`, `busybox` and `rtk`, with their own options
 and option arguments (`sudo -u root rm`, `timeout 5 rm`, `xargs -I{} rm {}`) skipped. `xargs rm` is
-read as an rm without a target, so it asks.
+read as an rm without a target, so it is unresolved.
 
-Not covered: an rm that another program starts (`find -exec rm`, a script file, a shell function or
-alias), a command word the hook cannot resolve (`$(echo rm) x`, a variable from an earlier call), and
+The body of a heredoc with a quoted delimiter (`<<'EOF'`) is text, not commands, in the forms where
+nothing can run it on the way: `cat` or `tee` with its output in a file (`cat > x <<'EOF'`), `python`, `git` and `gh`
+(`git commit -F - <<'EOF'`). Any other heredoc is read as commands, and so is every one after it.
+
+Not covered: an rm that another program starts (`find -exec rm`, a script file, also one the same
+command writes and runs, a shell function or alias), a command word the hook cannot resolve (`$(echo rm) x`, a variable from an earlier call), and
 other ways to delete (`find -delete`, `git clean`, `truncate`, `unlink`).
 
 Linux, macOS and WSL. Self-check: python3 rm-fora-do-temp.py --selftest
@@ -90,6 +97,14 @@ WRAPPERS = {
 }
 POSITIONAL = {"timeout": 1}  # timeout DURATION COMMAND
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+HEREDOC = re.compile(r"(?<!<)<<(?P<dash>-?)[ \t]*(?P<q>['\"])(?P<end>\w+)(?P=q)(?![^\s;&|<>()])(?P<tail>[^\n]*)\n")
+TO_FILE = re.compile(r"(?:^|\s)1?>[>|]?\s*(?![>|&\s]|/dev/(?!null\b))\S")
+# Kept: quoted text, an escaped character, a # inside a word. Dropped: a joined line, a comment.
+TIDY = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*"|\\[^\n]|(?<=[^\s;&|(])\#)|\\\n|\#[^\n]*""", re.S)
+
+
+class Unseen(str):
+    """A target the hook cannot resolve from the text: Claude can write it so the hook can."""
 
 
 def strip_wrappers(words: list) -> list:
@@ -144,22 +159,58 @@ def clean_worktree(path: str) -> bool:
     return False
 
 
+def tokens(command: str) -> list:
+    """The words and separators in the text; raises ValueError on unbalanced quotes."""
+    lex = shlex.shlex(TIDY.sub(lambda m: m[1] or "", command), posix=True, punctuation_chars=";&|()\n")
+    lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+    return list(lex)
+
+
 def segments(command: str) -> list:
     """The simple commands in the text; `;`, `&&`, `|` and newlines inside quotes do not split."""
-    lex = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n")
-    lex.whitespace, lex.whitespace_split = " \t\r", True
     try:
-        tokens = list(lex)
+        words = tokens(command)
     except ValueError:  # unbalanced quotes: the raw split asks more, never less
-        return [seg.split() for seg in SEP.split(command)]
+        return [seg.split() for seg in SEP.split(TIDY.sub(lambda m: m[1] or "", command))]
     segs, current = [], []
-    for tk in tokens:
+    for tk in words:
         if tk and all(c in ";&|()\n" for c in tk):
             segs.append(current)
             current = []
         else:
             current.append(tk)
     return segs + [current]
+
+
+def only_text(head: str, tail: str) -> bool:
+    """True when the heredoc opened between `head` and `tail` goes to a file, to python, git or gh."""
+    if "<<" in head + tail or any(c in tail for c in "|(`"):
+        return False
+    try:
+        words, _ = tokens(head + " <<"), tokens(tail)
+    except ValueError:
+        return False  # inside a quoted string, or a quote or a \ after it moves the start of the body
+    if words[-1:] != ["<<"]:
+        return False  # inside a comment
+    start = max((i + 1 for i, w in enumerate(words) if w and all(c in ";&|()\n" for c in w)), default=0)
+    if start and words[start - 1][-1] in "()":
+        return False
+    words = strip_wrappers(words[start:])
+    name = os.path.basename(words[0]) if words else ""
+    if name in ("cat", "tee"):  # to a file: on the screen, a pipe or a $(...) around it could run it
+        return bool(TO_FILE.search(" ".join(words[1:]) + " " + re.split("[;&]", tail)[0]))
+    return name in ("git", "gh", "python", "python3")
+
+
+def drop_text(command: str) -> str:
+    """The command without the bodies of its heredocs that are only text, up to the first one that may not be."""
+    out = ""
+    while m := HEREDOC.search(command):
+        end = re.compile(rf"^{chr(9) + '*' if m['dash'] else ''}{m['end']}$", re.M).search(command, m.end())
+        if not end or not only_text(out + command[:m.start()], m["tail"]):
+            break
+        out, command = out + command[:m.start()] + m["tail"], command[end.end():]
+    return out + command
 
 
 def targets_outside(command: str, cwd: str, moved: bool = False) -> list:
@@ -207,18 +258,21 @@ def targets_outside(command: str, cwd: str, moved: bool = False) -> list:
                 continue
             args.append(a)
         if not args:
-            outside.append("(rm without a target)")
+            outside.append(Unseen("(rm without a target)"))
         for a in args:
             # A value with whitespace stays unresolved: unquoted, the shell splits it into several targets.
             a = VAR.sub(lambda m: next((v for v in [env.get(m.group(1) or m.group(2))] if v is not None and not any(c.isspace() for c in v)), m.group(0)), a)
-            if any(c in a for c in "$`") or a.startswith("~"):
-                outside.append(a)
+            if any(c in a for c in "$`"):
+                outside.append(Unseen(a))
                 continue
             if "{" in a and ("," in a or ".." in a):  # brace expansion: the words it makes are not in the text
+                outside.append(Unseen(a))
+                continue
+            if a.startswith("~"):
                 outside.append(a)
                 continue
             if moved and not a.startswith("/"):
-                outside.append(a)
+                outside.append(Unseen(a))
                 continue
             raw = os.path.join(cwd, a)  # not normpath: `link/..` goes up from where the link points
             glob = any(c in a for c in "*?[")
@@ -239,16 +293,24 @@ def main() -> None:
         return  # native Windows: no uid, and the paths are not POSIX
     data = json.load(sys.stdin)
     command = data.get("tool_input", {}).get("command", "")
-    # A cheap filter on the raw text, with the quotes and backslashes the shell drops (`\rm`, `"rm"`, `r''m`)
+    # A cheap filter on the raw text, with the quotes and backslashes the shell drops (`\rm`, `"rm"`, `r''m`, a joined line)
     # taken out first; segments() does the real parsing.
-    if "rm" not in re.sub(r"[\\'\"]", "", command):
+    if "rm" not in re.sub(r"\\\n|[\\'\"]", "", command):
         return
-    outside = targets_outside(command, data.get("cwd") or os.getcwd())
+    outside = targets_outside(drop_text(command), data.get("cwd") or os.getcwd())
+    unseen = [t for t in outside if isinstance(t, Unseen)]
     if outside:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "ask",
-            "permissionDecisionReason": "rm outside " + TEMP + ": " + ", ".join(outside[:5]),
+            "permissionDecision": "deny" if unseen else "ask",
+            "permissionDecisionReason": (
+                "rm guard: nothing ran, because the hook cannot see what this rm deletes: " + ", ".join(unseen[:5])
+                + ". Send the command again with each target as a literal absolute path, or with the variable set to a"
+                f" literal path earlier in the same command without spaces (S={TEMP}<...>; rm -rf \"$S/x\"). For a loop or xargs, list"
+                " the paths first, then name them to rm. If the text only mentions rm, write it to a file with the Write"
+                " tool. Keep the deletion in an rm the hook can read; outside the temp folder it asks the user."
+                " If the path cannot be written so, tell the user what to delete."
+                if unseen else "rm outside " + TEMP + ": " + ", ".join(outside[:5])),
         }}))
 
 
@@ -311,8 +373,37 @@ def _checks() -> None:
                     "env A=1 -u B rm /etc/x", "if rm /etc/x; then :; fi", "sudo nice -n 1 rm /etc/x"):
         assert targets_outside(wrapped, c) == ["/etc/x"], wrapped
     assert targets_outside(f"timeout 5 rm {t}a", c) == [] and targets_outside("sudo -l", c) == []
+    for joined in ("sudo \\\n  rm /etc/x", "bash -c \\\n 'rm /etc/x'", "r\\\nm /etc/x"):
+        assert targets_outside(joined, c) == ["/etc/x"], joined
     for quoted in (r"\rm -rf /etc/x", '"rm" -rf /etc/x', "'rm' -rf /etc/x", "r''m -rf /etc/x"):
         assert targets_outside(quoted, c) == ["/etc/x"], quoted
+    E, R = "<<'EOF'", "rm -rf /etc/x"
+    for text in (f"cat > x.sh {E}\n{R}\nEOF", 'tee -a x.sh <<"EOF" >/dev/null\nrm "$X"\n\nEOF\nls', f"python3 - {E}\nrm $x\nEOF", f"cat {E} >x && bash x\n{R}\nEOF",
+                 "cd /x && cat >>a.md <<-'EOF'\n\tit's `rm x`\n\tEOF", f'git commit -m "$(cat {E}\nfix: {R}\nEOF\n)"', f"cat >x {E}\nEOF",
+                 f"gh pr create -F - {E}\n{R}\nEOF", f"git commit -F - {E}\n{R}\nEOF", f"# don't\nA=$(pwd); cat >x {E}\n{R}\nEOF\ncat >y {E}\n{R}\nEOF"):
+        assert targets_outside(drop_text(text), c) == [], text
+    # What a shell would run, however the heredoc gets to it, and the rm after a body that is text.
+    for run in (f"bash {E}\n{R}\nEOF", f"ssh host {E}\n{R}\nEOF", f"cat {E} | bash\n{R}\nEOF", f"sudo -s {E}\n{R}\nEOF", f"cat {E} | ./run.sh h\n{R}\nEOF",
+                f'bash -c "$(cat {E}\n{R}\nEOF\n)"', f'bash -c \\\n "$(cat {E}\n{R}\nEOF\n)"', f"source <(cat {E}\n{R}\nEOF\n)", f". <(cat {E}\n{R}\nEOF\n)",
+                f"./run.sh h {E}\n{R}\nEOF", f"cat <<EOF\n$({R})\nEOF", f"cat >a <<<'EOF'\n{R}\nEOF", f"cat >a {E}\nrm b\nEOF\n{R}",
+                f"cat >a {E}\na\nEOF\n{R}\ncat >b {E}\nb\nEOF", f"{{ cat {E}\n{R}\nEOF\n}} | bash", f"( cat {E}\n{R}\nEOF\n) | sh", f'bash -c "$(\ncat {E}\n{R}\nEOF\n)"',
+                f'bash -c "true && $(cat {E}\n{R}\nEOF\n)"', f'eval "true; $(cat {E}\n{R}\nEOF\n)"', f"bash <<A; cat >b {E}\n{R}\nA\nEOF", f"$(cat {E}\n{R}\nEOF\n)",
+                f'./run.sh "$(git rev-parse HEAD)" {E}\n{R}\nEOF', f"docker exec -i $(cat id) /bin/ash {E}\n{R}\nEOF", f"./run.sh $(id) python3 {E}\n{R}\nEOF",
+                f"cat {E} \\\n| bash\n{R}\nEOF", f"cat >a {E} \\\n| bash\n{R}\nEOF", f'git commit -m "about {E}"\n{R}\nEOF', f'echo "; cat >a {E}"\n{R}\nEOF', f"# cat >a {E}\n{R}\nEOF",
+                f"cat > >(bash) {E}\n{R}\nEOF", f"{{ cat >&1 {E}\n{R}\nEOF\n}} | sh", f"{{ cat >/dev/stdout {E}\n{R}\nEOF\n}} | sh",
+                f"{{ cat {E}; echo >b\n{R}\nEOF\n}} | sh", f"cat >a {E}\nx\n EOF\nEOF\n{R}", f"cat >a {E}\n{R}",
+                f"cat {E} | ./run.sh > log\n{R}\nEOF", f"cat >a {E} \\\n&& {R}\nb\nEOF", f"cat >a {E}; y=$(\n{R}\n)\nb\nEOF", f"cat >a {E}; y=`\n{R}\n`\nb\nEOF",
+                f'cat >a {E}; echo "\n"; {R}\nb\nEOF', f"cat >a {E}\n EOF\nit's\nEOF\n{R}\necho it's",
+                f"{{ cat >>/dev/stdout {E}\n{R}\nEOF\n}} | sh", f"cat >a {E}x\nb\nEOFx\n{R}\nEOF", f"git status # then {E}\n{R}\nEOF"):
+        assert "/etc/x" in " ".join(targets_outside(drop_text(run), c)), run
+    # A comment ends at its line, a # inside a word starts none, and an escaped backslash joins nothing.
+    for line in (f"git status # note\n{R}", f"echo a\\\\\n{R}", f"# x \\\n{R}", f"echo ${{x#y}}; {R}", f"curl h/#a && {R}", f"ls # don't\n{R}", f"echo $(date)#; {R}"):
+        assert targets_outside(line, c) == ["/etc/x"], line
+    assert targets_outside(f"ls # {R}\n# {R}", c) == []
+    for unseen in ('rm "$D"', "rm `pwd`", "for f in a; do rm $f; done", "ls | xargs rm", "cd /x && rm y", f"rm {t}{{a,b}}"):
+        assert all(isinstance(x, Unseen) for x in targets_outside(unseen, c)), unseen
+    for seen in ("rm /etc/x", "rm ~/x", "rm x.txt", f"rm -rf {t}", f"rm -rf {t}*"):
+        assert not any(isinstance(x, Unseen) for x in targets_outside(seen, c)), seen
     import tempfile
     os.makedirs(t, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=t) as d:

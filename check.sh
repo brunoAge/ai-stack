@@ -846,19 +846,26 @@ if command -v python3 >/dev/null; then
   pre() { jq -nc --arg c "$1" --arg d "${2:-/}" '{hook_event_name: "PreToolUse", tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
     CLAUDE_CODE_TMPDIR="$SCRATCH/ctmp" python3 "$REPO/bootstrap/claude-code/hooks/rm-fora-do-temp.py"; }
   [[ -z $(pre "rm -rf $t/s/x") && -z $(pre "S=$t/s; rm -rf \"\$S/x\"") && -z $(pre "git rm x") ]]
-  for c in "rm -rf /etc/x" 'rm -rf "$(pwd)/x"' "rm \`pwd\`" "rm -rf $t" 'for f in a; do rm "$f"; done' \
-    '\rm -rf /etc/x' '"rm" -rf /etc/x' "'rm' -rf /etc/x" 'sudo -u root rm -rf /etc/x' 'timeout 5 rm /etc/x' 'find . | xargs -0 rm' "r''m -rf /etc/x" 'r\m -rf /etc/x' "cd $t/s && rm -rf ../../../etc" 'pushd /etc && rm x' "bash -c 'rm -rf /etc/x'" "eval 'rm /etc/x'" 'RM=rm; $RM -rf /etc/x' "S='$t/a /etc'; rm -rf \$S"; do
+  for c in "rm -rf /etc/x" "rm -rf $t" '\rm -rf /etc/x' '"rm" -rf /etc/x' "'rm' -rf /etc/x" 'sudo -u root rm -rf /etc/x' 'timeout 5 rm /etc/x' "r''m -rf /etc/x" 'r\m -rf /etc/x' "bash -c 'rm -rf /etc/x'" "eval 'rm /etc/x'" 'RM=rm; $RM -rf /etc/x' $'r\\\nm -rf /etc/x' $'git status # note\nrm /etc/x'; do
     pre "$c" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
   done
-  # Symlinks and brace expansion: what rm reaches, not what the text says.
+  # A target the hook cannot see is refused, with how to write it; one visible target next to it does not turn that into a question.
+  for c in 'rm -rf "$(pwd)/x"' "rm \`pwd\`" 'for f in a; do rm "$f"; done' 'find . | xargs -0 rm' "cd $t/s && rm -rf ../../../etc" 'pushd /etc && rm x' \
+    "S='$t/a /etc'; rm -rf \$S" "rm -rf $t/{a,../etc}" 'rm /etc/x "$D"'; do
+    pre "$c" | jq -e '.hookSpecificOutput | .permissionDecision == "deny" and (.permissionDecisionReason | contains("literal absolute path"))' >/dev/null
+  done
+  # A quoted heredoc is text when it goes to a file, commands when something can run it.
+  [[ -z $(pre "cat > x.sh <<'EOF'"$'\n''rm -rf "$D"'$'\nEOF') ]]
+  pre "{ cat <<'EOF'"$'\nrm -rf /etc/x\nEOF\n} | bash' | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
+  # Symlinks: what rm reaches, not what the text says.
   mkdir -p "$t" && ln -s /etc "$t/link"
-  for c in "rm -rf $t/link/" "rm -rf $t/link/*" "rm -rf $t/link/x" "rm -rf $t/{a,../etc}"; do
+  for c in "rm -rf $t/link/" "rm -rf $t/link/*" "rm -rf $t/link/x"; do
     pre "$c" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
   done
   [[ -z $(pre "rm $t/link") ]]
-  # After a cd in the same command, a relative target asks: the folder it starts from is not the session's.
+  # After a cd in the same command, a relative target is refused: the folder it starts from is not the session's.
   [[ -z $(pre "rm -rf x" "$t/s") ]]
-  pre "cd /etc && rm -rf x" "$t/s" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null
+  pre "cd /etc && rm -rf x" "$t/s" | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null
   (
     export CLAUDE_HOME="$SCRATCH/rg/claude" AGENTS_HOME="$SCRATCH/rg/agents" ASSUME_YES=1
     mkdir -p "$CLAUDE_HOME/hooks" "$AGENTS_HOME"
