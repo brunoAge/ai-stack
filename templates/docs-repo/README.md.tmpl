@@ -36,7 +36,7 @@ Esta seção fica no repo depois do primeiro commit: conta como ele nasceu e com
    git commit -m "chore: copy <Parent repo> <_commit do arquivo de respostas>"
    ```
 
-   O `copier copy` assim faz cada pergunta; com `--defaults` e `-d chave=valor` (como a skill faz), as respostas vão de uma vez. O `--trust` deixa o modelo rodar o código das `_migrations` na máquina ([recursos inseguros](https://copier.readthedocs.io/en/stable/configuring/#unsafe)): só para o ai-stack e os Template repos que nasceram dele. O Parent repo precisa de uma tag de versão (`vX.Y.Z`): o copier copia da última tag e a atualização vai de tag em tag, então sem tag não há base estável para a mescla de três vias. A primeira tag (`v1.0.0`) vem da skill `release-template`. Sem tag o copier ainda copia, do que estiver no branch padrão, e grava um commit solto; quando o Parent repo puser a tag num commit mais antigo, o `copier update` se recusa a ir para ela ("Downgrades are not supported") até sair uma tag mais nova. Por isso a skill `new-docs-repo` recusa Parent repo sem tag.
+   O `copier copy` assim faz cada pergunta; com `--defaults` e `-d chave=valor` (como a skill faz), as respostas vão de uma vez. O `--trust` deixa o modelo rodar o código das `_tasks` e `_migrations` na máquina ([recursos inseguros](https://copier.readthedocs.io/en/stable/configuring/#unsafe)): só para o ai-stack e os Template repos que nasceram dele. O Parent repo precisa de uma tag de versão (`vX.Y.Z`): o copier copia da última tag e a atualização vai de tag em tag, então sem tag não há base estável para a mescla de três vias. A primeira tag (`v1.0.0`) vem da skill `release-template`. Sem tag o copier ainda copia, do que estiver no branch padrão, e grava um commit solto; quando o Parent repo puser a tag num commit mais antigo, o `copier update` se recusa a ir para ela ("Downgrades are not supported") até sair uma tag mais nova. Por isso a skill `new-docs-repo` recusa Parent repo sem tag.
 
    O primeiro commit é a cópia pura porque ele é a base de toda mescla de três vias depois: a edição do time é o que mudou desde os bytes do próprio Parent repo. Ele é a cópia pura; o preenchimento (os passos abaixo) vem no seguinte. Num Template repo, pare aqui: os placeholders e esta seção ficam para os Docs repos que nascem dele.
 
@@ -106,42 +106,10 @@ Por que assim: um só Parent repo para cada repo deixa a atualização num camin
 
 ## Índice
 
-Gerado por `python3 bootstrap/scripts/indices.py` do título e da primeira frase de cada Documento ([regra](patterns/indices.md#regerar)); não edite à mão.
+Gerado por `python3 bootstrap/scripts/indices.py` do título e da primeira frase de cada Documento ([regra](patterns/indices.md#regerar)); não edite à mão.{# The block ships empty and stays so: each repo writes its own (`_tasks` in copier.yml). #}
 
 <!-- GERADO_INI: não edite à mão; rode python3 bootstrap/scripts/indices.py -->
 
-### Padrão
-
-- [Pedido, To-do e decisão em 5W2H](patterns/5w2h.md) — Todo pedido, To-do e decisão diz o quê, por quê e quando; e diz quem, onde, como e quanto quando isso ajuda.
-- [Padrão de documentação para agentes](patterns/agentes.md) — Como uma Sessão grava texto.
-- [Documentação com a stack de IA](patterns/documentacao.md) — Como o time cria Documento com um agente de IA (Claude Code, Cursor ou outro que leia `AGENTS.md`).
-- [Etiquetas registradas](patterns/etiquetas.md) — A lista fechada de Etiquetas do repo: Etiqueta só vale se estiver aqui.
-- [Incidente (opcional)](patterns/incidente.md) — Como o time registra um incidente enquanto ele acontece: o Caso aberto, a Passagem e as Pendências.
-- [Um arquivo por item e os índices gerados](patterns/indices.md) — Como To-do e sistema do Mapa viram um arquivo por item, e como o `indices.py` gera os índices `todo.md`, `systems.md` e a lista de Documentos do README.
-- [Grafo no Obsidian (opcional)](patterns/obsidian.md) — Como ver o grafo de Vínculos deste repo no Obsidian: abra a pasta do clone como vault.
-- [Ponteiro nos outros repos](patterns/ponteiro.md) — Como um repo operacional aponta para este: um `AGENTS.md` curto, instalado na visita a esse repo.
-- [Revisão cega](patterns/revisao-cega.md) — Como um agente novo revisa um Documento antes do commit.
-- [Skills do Matt Pocock (opcional)](patterns/skills-matt.md) — Como o time usa as skills do Matt Pocock numa Sessão de documentação: o setup uma vez por repo e o grill.
-- [Escolhas do time](patterns/time.md) — O que este time escolheu onde o modelo deixa a escolha: quem commita na `main` e as partes opcionais que ele liga.
-
-### Runbook
-
-(nenhum item ainda)
-
-### Guia
-
-(nenhum item ainda)
-
-### Bootstrap
-
-(nenhum item ainda)
-
-### ADR
-
-(nenhum item ainda)
-
-### Caso
-
-(nenhum item ainda)
+(rode `python3 bootstrap/scripts/indices.py`)
 
 <!-- GERADO_FIM -->

@@ -23,7 +23,7 @@ Done when every answer is known and the destination is missing or empty.
 ## 2. Copy
 
 1. `copier --version` prints 9.19.1. Missing or another version: the parent repo's `install.sh` installs the pinned one (`uv tool install copier==9.19.1`).
-2. Run, adding `-d kind=<kind>` only for ai-stack, and `--trust` only when the parent repo is ai-stack or a Template repo born from it (its root has a `LINEAGE.md`, or it is ai-stack): `--trust` lets the template run its `_migrations` code on this machine ([copier security](https://copier.readthedocs.io/en/stable/configuring/#unsafe)), so it goes only to code from the tree:
+2. Run, adding `-d kind=<kind>` only for ai-stack, and `--trust` only when the parent repo is ai-stack or a Template repo born from it (its root has a `LINEAGE.md`, or it is ai-stack): `--trust` lets the template run its `_tasks` and `_migrations` code on this machine ([copier security](https://copier.readthedocs.io/en/stable/configuring/#unsafe)), so it goes only to code from the tree:
 
    ```bash
    copier copy --trust --defaults -d project_name='<name>' -d purpose='<purpose>' -d language=<language> -d 'drop=[<pieces>]' <the Docs repo answers of step 1.4, each as -d key='value'> <parent repo> <destination>
@@ -44,7 +44,7 @@ Done when the listed files are in and committed. Siblings never update each othe
 ## 4. Fill
 
 - Template repo: skip this step. Its placeholders stay for the Docs repos born from it; the next step for it is `release-template` (tag `v1.0.0`).
-- Docs repo: follow "Como usar este modelo" in its `README.md`. Ask the user each value `python3 bootstrap/scripts/indices.py --placeholders` lists; replace them; run the checks of "Como validar" in `AGENTS.md`. When `drop` left out a Document the parent's index lists (an optional piece of the Org layer), `indices.py --check` fails until `python3 bootstrap/scripts/indices.py` rewrites the index: run it before the checks. Commit with the user's ok: `docs: fill the template placeholders`.
+- Docs repo: follow "Como usar este modelo" in its `README.md`. Ask the user each value `python3 bootstrap/scripts/indices.py --placeholders` lists; replace them; run the checks of "Como validar" in `AGENTS.md`. Commit with the user's ok: `docs: fill the template placeholders`.
 
 ## Close
 

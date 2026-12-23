@@ -144,6 +144,13 @@ drop:
     The owner's personal rules (abbreviaturas, pt-br, horarios, shell-zsh, sudo-pkexec, model-budget): personal-rules
   default: []
 
+# The README index is each repo's own: the template ships it empty and the birth fills it. Only the birth:
+# in an update copier runs the tasks in the two versions it compares too, so the parent repo's documents
+# would be in both, and a new one next to a line of the team would conflict (tested with copier 9.19.1).
+_tasks:
+  - when: "{{ _copier_operation == 'copy' }}"
+    command: ["{{ _copier_python }}", "bootstrap/scripts/indices.py"]
+
 # A file renamed or removed under templates/docs-repo/ (or bootstrap/, install.sh) needs an entry
 # here, with ai-stack's version, or
 # templates/docs-repo/bootstrap/scripts/sem_migracao.py fails the release: without it the child

@@ -753,6 +753,13 @@ printf '# pieces\nrequired shared/rules/horarios.md\nrequired shared/skills/org-
 rm -rf "${SCRATCH:?}/o/.git"
 rm -r "${SCRATCH:?}/o" "${SCRATCH:?}/oh"
 
+# The README index ships empty and only a repo's birth fills it (_tasks, copier.yml): a line here, or the task
+# in an update, brings back a conflict for each Document added next to one of the team.
+if sed -n '/GERADO_INI/,/GERADO_FIM/p' "$REPO/templates/docs-repo/README.md.tmpl" | grep '^- '; then false; fi
+for f in copier.yml templates/docs-repo/copier.yml; do
+  [[ $(grep -A1 '^_tasks:' "$REPO/$f") == *"when: \"{{ _copier_operation == 'copy' }}\"" ]]
+done
+
 # hooks_path: on in the repo of the folder it gets, from any subfolder and any working directory;
 # never in a repo without .githooks/, in a dry run, over another core.hooksPath, nor in the repo the
 # shell is in when install.sh lives elsewhere.
