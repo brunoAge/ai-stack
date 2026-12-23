@@ -10,7 +10,7 @@ Measured on 2026-12-23 on one machine: Windows 11 Pro 10.0.26300, Windows PowerS
 |---|---|---|
 | Cursor: rules, skills, Ponytail, RTK hook | `install.ps1` | Works |
 | Claude Code itself | Official installer | Works, after a `PATH` fix ([step 4](#4-claude-code)) |
-| The stack for Claude Code | `install.sh` in Git Bash | Works in scratch folders; not tested on a real profile ([step 5](#5-the-stack-for-claude-code)) |
+| The stack for Claude Code | `install.sh` in Git Bash | Works in scratch folders, also next to a Cursor install; not tested on a real profile ([step 5](#5-the-stack-for-claude-code)) |
 | `rm` guard hook | Its file goes in with the rules | No protection on native Windows, by design |
 | Kiro, copier | By hand ([README](../README.md#windows-powershell)) | Not tested |
 
@@ -38,8 +38,10 @@ Only the jq and Python commands were run in this test; the other programs were a
 Then **open a new terminal**: a program that was already running, an agent included, keeps the old `PATH`. Check each one:
 
 ```powershell
-git --version; rtk --version; jq --version; node --version; npx.cmd --version; python3 --version
+git --version; rtk --version; jq --version; node --version; npx.cmd --version
 ```
+
+**RTK and `ls`.** In PowerShell, `rtk ls` and `rtk tree` fail ([Known problems](#known-problems)), and the RTK hook sends the agent to them. To make the hook leave both alone, open the file that the first line of `rtk config` names (`rtk config --create` creates it) and, under its `[hooks]`, set `exclude_commands = ["ls", "tree"]`. It holds for your whole user: in Git Bash, where `rtk ls` works, `ls` is no longer shortened either.
 
 **`python3` may be fake.** Without Python, Windows still has a `python3` in `...\Microsoft\WindowsApps` that only points to the Microsoft Store: it prints `Python was not found` and exits 49. There is nothing to uninstall: install Python and the same command starts to work. The [Python docs](https://docs.python.org/3/using/windows.html) recommend the Python Install Manager; the older `.exe` installer is deprecated since 3.14.
 
@@ -100,17 +102,17 @@ In a new terminal, run `claude --version` and `claude doctor`, then `claude` onc
 
 ```bash
 export AGENTS_HOME="$HOME/.agents-claude"
-bash install.sh --dry-run --tools claude --only rules,skills
-bash install.sh --yes --tools claude --only rules,skills
+bash install.sh --dry-run --tools claude --only rules,skills,rtk
+bash install.sh --yes --tools claude --only rules,skills,rtk
 ```
 
-1. **`AGENTS_HOME` gives Claude Code a manifest of its own.** With Cursor installed by `install.ps1`, the shared one makes `install.sh` stop: it says `C:\...`, and Git Bash sees the same clone as `/c/...`. Do not answer with `--switch-repo`. Set the variable in every later run too, updates and the uninstall included: without it, `--yes` stops and writes nothing.
-2. Read the plan of the dry run before the second command. Add `--claude-permissions` or `--personal-rules` only if you want them.
+1. **`AGENTS_HOME` gives Claude Code a manifest of its own.** The one of `install.ps1`, for Cursor, says `C:\...`, and Git Bash sees the same clone as `/c/...`. Set the variable in every later run too, updates and the uninstall included: without it, `install.sh` finds Cursor's manifest, stops and changes nothing.
+2. Read the plan of the dry run before the second command. Add `--claude-permissions` or `--personal-rules` only if you want them. Without `rtk` on the `PATH`, take `,rtk` out: that piece adds the RTK hook, and with no RTK there it would run RTK's own install script, which nobody tested on Windows.
 3. Open a new `claude` session: `/memory` must show `workflow-preferences`, `ponytail` and `rm-temp`, and `/agents` the 5 agents.
 
-Measured in scratch folders, each piece on its own: exit 0, 3 rules, 5 agents, 1 hook file and 44 skill folders; a second run changes nothing; the uninstall leaves only Matt's 39 skills, as on Linux. **Not tested**: the install on a real profile, the separate manifest next to a real Cursor install, step 3, and the `cli` and `rtk` pieces.
+Measured in scratch folders: exit 0, 3 rules, 5 agents, 1 hook file, 44 skill folders and, with `rtk`, `CLAUDE.md`, `RTK.md` and the RTK hook in `settings.json`; a second run changes nothing; the uninstall leaves only Matt's 39 skills, as on Linux, and gives back a `CLAUDE.md` and a `settings.json` that were there before. In one scratch home with both tools, neither install changed the files of the other, and the uninstall of Claude Code left Cursor as it was. **Not tested**: the install on a real profile, step 3, and the `cli` piece beyond a dry run. The RTK hook was also tried in a real Claude Code session, from a scratch settings file: `git status` ran as `rtk git status`.
 
-To update, do not use the `update-stack` skill for this part: on native Windows it runs `install.ps1`, which updates only Cursor. In Git Bash, run `git pull`, then the same three commands.
+To update: in Git Bash, `git pull`, then the same three commands. Or `/update-stack`, which updates this part and Cursor, each with its own plan and ok (tested up to the plan).
 
 **The `rm` guard.** Without a real `python3`, `install.sh` warns and leaves the hook entry out, which is fine here. Python is optional: on native Windows the hook exits without doing anything, so it is not a guard against `rm` either way.
 
@@ -122,8 +124,8 @@ To undo: `AGENTS_HOME="$HOME/.agents-claude" bash install.sh --uninstall`.
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| In PowerShell, `rtk ls` fails: `Binary 'ls' not found on PATH` (in Git Bash it works) | Windows has no `ls.exe`; in PowerShell `ls` is an alias. The RTK hook turns the agent's `ls` into `rtk ls` | Use `Get-ChildItem`. The stack has no rule for this |
-| `rtk tree` prints a "too many parameters" error and exits 0 | RTK passes Unix options to the `tree` of Windows | Use `Get-ChildItem` |
+| In PowerShell, `rtk ls` fails (`Binary 'ls' not found on PATH`) and `rtk tree` prints an error and exits 0 | Windows has no `ls` program, and its `tree` does not take the Unix options RTK passes. The RTK hook turns the agent's `ls` and `tree` into those commands | Tell the RTK hook to leave `ls` and `tree` alone ([step 1](#1-prerequisites)) |
+| The RTK hook does nothing in `agent`, and `agent --version` says grok | That program (2.0.25 in the test) leaves the hooks of `~/.cursor/hooks.json` off by default; `agent inspect` says so | Set the environment variable `GROK_CURSOR_HOOK_ENTRIES=1` before you run it: it turns on every hook of that file |
 | `install.sh` in Git Bash leaves `~/.claude/settings.json` with CRLF line endings, and the diff it shows can mark every line of a file that used LF | The Windows jq writes CRLF | Nothing: the JSON is valid and the uninstall works |
 | `check.sh` stops at a test about a skill that is a link | `ln -s` in Git Bash makes a copy by default | Use `check.ps1`. `MSYS=winsymlinks:lnk bash check.sh` goes further, up to a test that replaces a file with a link (`ln -sf`), which Git Bash does not do; the full check needs Linux, macOS or WSL |
 | The leak guard does not run on `git push` | Cursor can point `core.hooksPath` of the clone at `~\.cursor\agent-hooks\...`, a folder without `pre-push` | Before a push, see `git config core.hooksPath`; it must be `.githooks` ([Leak guard](../README.md#leak-guard)). The guard itself runs on Windows with the Python of step 1 |
