@@ -24,10 +24,10 @@ The second one opens the menu of a top bar icon, takes the screenshot and closes
 
 At the first `capture`, GNOME asks the person "Allow Applications to Take Screenshots?". `pick` never needs it.
 
-- **Allow** is stored for every program of the user, with no expiry: from then on any of them captures the whole screen without notice. Tell the person that before they answer, and offer to undo it when the work is done, and before this skill is uninstalled: the uninstall does not undo it.
-- **Deny** is stored too: the next captures fail with `refused by the portal` and no question. With no answer in 25 s it fails the same way, and nothing is stored.
+- **Allow** is stored for every program of the user, with no expiry: until it is undone, any of them captures the whole screen without notice. Tell the person that before they answer. **When the work that needed the screenshots ends, undo it yourself, with no need to ask, and say you did**: the next work asks again.
+- **Deny** is stored too: the next captures fail with `refused by the portal` and no question. With no answer in 25 s it fails the same way, and nothing is stored. Undo a Deny only if the person asks.
 
-This undoes either answer, so the next capture asks again. Run it with the person's ok:
+This undoes either answer:
 
 ```bash
 gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
