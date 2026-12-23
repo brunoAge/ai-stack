@@ -1,6 +1,6 @@
 # RTK - Rust Token Killer
 
-**Usage**: Token-optimized CLI proxy (cuts up to 90% of bash output)
+**Usage**: CLI proxy that shortens the output of shell commands
 
 ## Meta Commands (always use rtk directly)
 
@@ -8,7 +8,7 @@
 rtk gain              # Show token savings analytics
 rtk gain --history    # Show command usage history with savings
 rtk discover          # Analyze Claude Code history for missed opportunities
-rtk proxy <cmd>       # Execute raw command without filtering (for debugging)
+rtk proxy <cmd>       # Execute raw command without filtering (for debugging); also named `rtk bypass` since 1.0
 ```
 
 ## Installation Verification

@@ -53,8 +53,9 @@ PONYTAIL_URL=https://raw.githubusercontent.com/DietrichGebert/ponytail/2a1fe842d
 # RTK: the installer script at the commit of the release tag, and the release it installs. The installer
 # reads RTK_VERSION instead of asking GitHub for the latest release, and refuses a binary whose SHA-256
 # is not the one in that release's checksums.txt. Bump both together, after reading RTK's changelog.
-RTK_PIN=v0.45.0
-RTK_URL=https://raw.githubusercontent.com/rtk-ai/rtk/b34be37caf3796b69a50952a28e60e32b5daad43/install.sh
+# install_rtk asks for the Apache-2.0 edition (RTK_EDITION=oss; README, Pins and versions).
+RTK_PIN=v1.4.0
+RTK_URL=https://raw.githubusercontent.com/rtk-ai/rtk/53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56/install.sh
 # The owner's habits (acronyms in Portuguese, language, time zone, shell, sudo, Cursor model budget); installed only on request.
 # A repo born with the copier answer `drop: personal-rules` has none of them, and a rule its Org layer file lists is not one.
 PERSONAL_RULES="abbreviaturas pt-br horarios shell-zsh sudo-pkexec model-budget"
@@ -661,7 +662,7 @@ install_rtk() {
     log "RTK present ($(rtk --version))"
   else
     log "installing RTK (https://github.com/rtk-ai/rtk)"
-    run_installer "$RTK_URL" sh "RTK_VERSION=$RTK_PIN"
+    run_installer "$RTK_URL" sh "RTK_VERSION=$RTK_PIN" RTK_EDITION=oss
   fi
 }
 

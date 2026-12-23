@@ -348,7 +348,7 @@ grep -q 'no terminal, answering no: Install Matt Pocock' <<<"$out"
 rm "$SCRATCH/downloads"
 # RTK: the installer at a full commit, told which release to install (it checks the binary's SHA-256).
 [[ $RTK_URL =~ ^https://raw.githubusercontent.com/rtk-ai/rtk/[0-9a-f]{40}/install.sh$ && $RTK_PIN =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-[[ $(have_rtk() { return 1; }; DRY_RUN=1 install_rtk) == *"would run (after a yes): curl -fsSL $RTK_URL | RTK_VERSION=$RTK_PIN sh" ]]
+[[ $(have_rtk() { return 1; }; DRY_RUN=1 install_rtk) == *"would run (after a yes): curl -fsSL $RTK_URL | RTK_VERSION=$RTK_PIN RTK_EDITION=oss sh" ]]
 
 # Install with --yes, then uninstall: the homes come back byte for byte, foreign files included
 # (the tool homes themselves are never removed).
