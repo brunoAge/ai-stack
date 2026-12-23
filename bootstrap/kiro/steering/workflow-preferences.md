@@ -96,6 +96,26 @@ build, say why each candidate does not serve. The user decides.
 Why: from memory, the agent misses a feature released after its training, and each piece created is
 one more to maintain.
 
+# Requests, to-dos and decisions
+
+A request, to-do, card, pull request or request for a decision that you write for a person says:
+
+- **What**: the action, starting with a verb.
+- **Why**: the reason, and what happens, and to whom, if it is not done.
+- **When**: the date, or the event that starts it, and the reason. "No deadline" is an answer only
+  when someone decided it.
+
+Add who, where, how and how much only when they help. An answer nobody gave you, a date included,
+is written as `to be defined`, in the language of the text, with who can answer it: never make one
+up. In a pull request, these three open the body, above what a skill's template adds, and "when"
+says what waits for the merge, or that nothing does.
+
+A format the repo already has (its pull request template, its ADRs) wins. An instruction the user
+gives you in the chat is not such a request: do it, and ask only what changes the work.
+
+Why: a request with no reason and no date goes to the end of the queue, and its impact shows up
+days later.
+
 # Git: branches and commits
 
 Always use [Conventional Commits](https://www.conventionalcommits.org/):

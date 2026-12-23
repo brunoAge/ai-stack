@@ -1,13 +1,13 @@
 # TODO
 
-Later work, one line each; not scheduled.
+Later work: what, why and, when an event starts it, when. The others have no deadline, by decision: nothing waits for them.
 
-- CI for generated repos: `indices.py --check`, the link check and `copier check-update` on each push.
-- Eval cases per skill: 5-10 inputs with the expected outcome, rerun after each change to the skill.
-- CODEOWNERS for inherited paths versus Team layer paths in generated repos.
-- rulesync prototype, to generate each tool's rule format from one source.
-- Windows: Claude Code, Kiro and copier on native PowerShell, after a report from a second machine.
-- `install.ps1` uninstall. The Windows installer writes through a skills-folder junction; `install.sh` does not.
-- Non-dev profile, shaped by the first non-dev user's report.
-- English docs template, on demand.
-- Measure whether the 5 subagent roles pay off: ~20 real tasks with a rubric versus the main session alone (Anthropic reports ~15x tokens for multi-agent and little gain on coupled coding tasks).
+- CI for generated repos: `indices.py --check`, the link check and `copier check-update` on each push. Why: today the checks run only in the local pre-commit hook, which a clone without `core.hooksPath` skips, and only a Claude Code session says that the parent repo has a newer tag.
+- Eval cases per skill: 5-10 inputs with the expected outcome, rerun after each change to the skill. Why: nothing tests a skill's text, so a change that makes it worse shows up only in use.
+- CODEOWNERS for inherited paths versus Team layer paths in generated repos. Why: an edit to an inherited file becomes an Override and comes back as a merge at each Template update, and today no reviewer is called for it.
+- rulesync prototype, to generate each tool's rule format from one source. Why: `workflow-preferences` exists once per tool, so a section all three share is written three times and one copy can fall behind.
+- Windows: Claude Code, Kiro and copier on native PowerShell. Why: `install.ps1` configures only Cursor, and the rest is manual. When: after a report from a second machine, because until then the steps would be a guess.
+- `install.ps1` uninstall. Why: on Windows the files come out by hand, and the manifest also lists files that were there before the install. It also writes through a skills folder that is a link into `~/.agents`, which `install.sh` skips.
+- Non-dev profile. Why: the rules and skills assume someone who codes. When: after the first non-dev user's report, which shapes it.
+- English docs template. Why: the template's text is in pt-BR, whatever Document language the repo picks. When: when someone asks for it.
+- Measure whether the 5 subagent roles pay off: ~20 real tasks with a rubric versus the main session alone. Why: they may cost more than they return (Anthropic reports ~15x tokens for multi-agent and little gain on coupled coding tasks).
