@@ -37,7 +37,11 @@
       "Bash(git push)",
       "Bash(git push *)",
       "Bash(rtk git push)",
-      "Bash(rtk git push *)"
+      "Bash(rtk git push *)",
+      "Bash(git -* push)",
+      "Bash(git -* push *)",
+      "Bash(rtk git -* push)",
+      "Bash(rtk git -* push *)"
     ],
     "deny": [
       "Bash(git diff *--output*)",

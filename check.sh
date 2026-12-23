@@ -969,6 +969,8 @@ fi
   jq -e --argjson n "$want" --argjson a "$asks" --argjson d "$denies" '.model == "opus" and .permissions.ask[0] == "Bash(git push *)" and (.permissions.ask | length) == $a and .permissions.allow[0:2] == ["Bash(npm test)","Bash(rtk gain)"] and (.permissions.allow | length) == $n + 1 and .permissions.deny[0] == "Bash(curl *)" and (.permissions.deny | length) == $d + 1' "$CLAUDE_HOME/settings.json" >/dev/null
   [[ $(grep -c '^allow ' "$AGENTS_HOME/$MANIFEST") == $((want - 1)) && $(grep -c '^ask ' "$AGENTS_HOME/$MANIFEST") == $((asks - 1)) && $(grep -c '^deny ' "$AGENTS_HOME/$MANIFEST") == "$denies" ]]
   if grep -qF -e 'allow:Bash(rtk gain)' -e 'ask:Bash(git push *)' "$AGENTS_HOME/$MANIFEST"; then false; fi
+  # A push with git options before it (git -C <dir> push) asks too: Bash(git push *) misses it.
+  jq -e '.permissions.ask | index("Bash(git -* push)") != null and index("Bash(git -* push *)") != null' "$REPO/bootstrap/claude-code/permissions.json" >/dev/null
   # No Bash(rtk *): it would let rtk git push and rtk proxy <anything> run (rtk-ai/rtk#4649). No Bash(git remote *): it matches git remote add.
   # Every ask and deny rule in both forms, plain and rtk: the RTK hook rewrites the command, and an ask rule in the plain form misses the rewrite (rtk-ai/rtk#4644).
   jq -e '.permissions | (.allow | index("Bash(rtk *)") == null and index("Bash(git remote *)") == null) and
