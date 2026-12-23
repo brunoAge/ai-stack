@@ -10,7 +10,7 @@ Measured on 2026-12-23 on one machine: Windows 11 Pro 10.0.26300, Windows PowerS
 |---|---|---|
 | Cursor: rules, skills, Ponytail, RTK hook | `install.ps1` | Works |
 | Claude Code itself | Official installer | Works, after a `PATH` fix ([step 4](#4-claude-code)) |
-| The stack for Claude Code | `install.sh` in Git Bash | Works in scratch folders, also next to a Cursor install; not tested on a real profile ([step 5](#5-the-stack-for-claude-code)) |
+| The stack for Claude Code | `install.sh` in Git Bash | Works, also next to a Cursor install ([step 5](#5-the-stack-for-claude-code)) |
 | `rm` guard hook | Its file goes in with the rules, not turned on | No protection on native Windows, by design |
 | Kiro, copier | By hand ([README](../README.md#windows-powershell)) | Not tested |
 
@@ -110,7 +110,7 @@ bash install.sh --yes --tools claude --only rules,skills,rtk
 2. Read the plan of the dry run before the second command. Add `--claude-permissions` or `--personal-rules` only if you want them. Without `rtk` on the `PATH`, take `,rtk` out: that piece adds the RTK hook, and with no RTK there it would run RTK's own install script, which nobody tested on Windows.
 3. Open a new `claude` session: `/memory` must show `workflow-preferences`, `ponytail` and `rm-temp`, and `/agents` the 5 agents.
 
-Measured in scratch folders: exit 0, 3 rules, 5 agents, 1 hook file, 44 skill folders and, with `rtk`, `CLAUDE.md`, `RTK.md` and the RTK hook in `settings.json`; a second run changes nothing; the uninstall leaves only Matt's 39 skills, as on Linux, and gives back a `CLAUDE.md` and a `settings.json` that were there before. In one scratch home with both tools, neither install changed the files of the other, and the uninstall of Claude Code left Cursor as it was. **Not tested**: the install on a real profile, step 3, and the `cli` piece beyond a dry run. The RTK hook was also tried in a real Claude Code session, from a scratch settings file: `git status` ran as `rtk git status`.
+Measured in scratch folders: exit 0, 3 rules, 5 agents, 1 hook file, 44 skill folders and, with `rtk`, `CLAUDE.md`, `RTK.md` and the RTK hook in `settings.json`; a second run changes nothing; the uninstall leaves only Matt's 39 skills, as on Linux, and gives back a `CLAUDE.md` and a `settings.json` that were there before. In one scratch home with both tools, neither install changed the files of the other, and the uninstall of Claude Code left Cursor as it was. On a real profile with Cursor: the same counts, a second run changed nothing, Cursor's files stayed as they were, and a new Claude Code session had the rules, the 5 agents and `git status` running as `rtk git status` (seen with `claude -p`, not on the `/memory` and `/agents` screens). **Not tested**: the uninstall on a real profile, and the `cli` piece beyond a dry run.
 
 To update: in Git Bash, `git pull`, then the same three commands. Or `/update-stack`, which updates this part and Cursor, each with its own plan and ok (tested in scratch folders).
 
@@ -125,7 +125,8 @@ To undo: `AGENTS_HOME="$HOME/.agents-claude" bash install.sh --uninstall`.
 | Symptom | Cause | What to do |
 |---|---|---|
 | In PowerShell, `rtk ls` fails (`Binary 'ls' not found on PATH`) and `rtk tree` prints an error and exits 0 | Windows has no `ls` program, and its `tree` does not take the Unix options RTK passes. The RTK hook turns the agent's `ls` and `tree` into those commands | Tell the RTK hook to leave `ls` and `tree` alone ([step 1](#1-prerequisites)) |
-| The RTK hook does nothing in `agent`, and `agent --version` says grok | That program (2.0.25 in the test) leaves the hooks of `~/.cursor/hooks.json` off by default; `agent inspect` says so | Install the `rtk` piece for Claude Code ([step 5](#5-the-stack-for-claude-code)): grok runs that hook too (tried with the settings file in a project). Without it, set the environment variable `GROK_CURSOR_HOOK_ENTRIES=1`, which turns on every hook of the Cursor file |
+| The RTK hook does nothing in `agent`, and `agent --version` says grok | That program (2.0.25 in the test) leaves the hooks of `~/.cursor/hooks.json` off by default; `agent inspect` says so | Install the `rtk` piece for Claude Code ([step 5](#5-the-stack-for-claude-code)): grok runs that hook too. Without it, set the environment variable `GROK_CURSOR_HOOK_ENTRIES=1`, which turns on every hook of the Cursor file |
+| grok loads `ponytail` and `workflow-preferences` twice | It reads both `~/.cursor/rules` and `~/.claude/rules`, each with its tool's version | Nothing to do: it costs some context |
 | The Cursor CLI, started from Git Bash, blocks every command | It can import the hooks of Claude Code and run them in the wrong shell, when there is no `~/.cursor/hooks.json` ([report](https://forum.cursor.com/t/168129), August 2026; not tested here) | Start it from PowerShell, and install RTK before step 3, so that `install.ps1` writes that file |
 | `install.sh` in Git Bash leaves `~/.claude/settings.json` with CRLF line endings, and the diff it shows can mark every line of a file that used LF | The Windows jq writes CRLF | Nothing: the JSON is valid and the uninstall works |
 | `check.sh` stops at a test about a skill that is a link | `ln -s` in Git Bash makes a copy by default | Use `check.ps1`. `MSYS=winsymlinks:lnk bash check.sh` goes further, up to a test that replaces a file with a link (`ln -sf`), which Git Bash does not do; the full check needs Linux, macOS or WSL |
