@@ -910,6 +910,10 @@ if command -v python3 >/dev/null; then
     MODE=install
     mkdir -p "$SCRATCH/rg/nopy" && ln -s "$(command -v jq)" "$SCRATCH/rg/nopy/jq"
     [[ $(PATH="$SCRATCH/rg/nopy" rm_guard add 2>&1) == *"python3 is not on the PATH"* && ! -e $CLAUDE_HOME/settings.json ]]
+    # Nor in Git Bash, where another agent would fail on its /c/ path and block every command.
+    for os in msys cygwin; do # Git for Windows 2.56 says cygwin
+      [[ $(OSTYPE=$os rm_guard add 2>&1) == *"not for native Windows"* && $(OSTYPE=$os away_mode add 2>&1) == *"not for native Windows"* && ! -e $CLAUDE_HOME/settings.json ]]
+    done
     # Nor with one that does not run, as the Microsoft Store shortcut on Windows.
     mkdir -p "$SCRATCH/rg/fakepy" && printf '#!/bin/sh\nexit 49\n' >"$SCRATCH/rg/fakepy/python3" && chmod +x "$SCRATCH/rg/fakepy/python3"
     [[ $(PATH="$SCRATCH/rg/fakepy:$PATH" rm_guard add 2>&1) == *"python3 on the PATH does not run"* && ! -e $CLAUDE_HOME/settings.json ]]

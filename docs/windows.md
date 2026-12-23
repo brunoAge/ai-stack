@@ -11,7 +11,7 @@ Measured on 2026-12-23 on one machine: Windows 11 Pro 10.0.26300, Windows PowerS
 | Cursor: rules, skills, Ponytail, RTK hook | `install.ps1` | Works |
 | Claude Code itself | Official installer | Works, after a `PATH` fix ([step 4](#4-claude-code)) |
 | The stack for Claude Code | `install.sh` in Git Bash | Works in scratch folders, also next to a Cursor install; not tested on a real profile ([step 5](#5-the-stack-for-claude-code)) |
-| `rm` guard hook | Its file goes in with the rules | No protection on native Windows, by design |
+| `rm` guard hook | Its file goes in with the rules, not turned on | No protection on native Windows, by design |
 | Kiro, copier | By hand ([README](../README.md#windows-powershell)) | Not tested |
 
 ## 1. Prerequisites
@@ -31,7 +31,7 @@ winget install --id OpenJS.NodeJS.LTS --exact
 | RTK | The RTK hook | Optional. Install it before step 3: without `rtk` on the `PATH`, `install.ps1` leaves the hook out |
 | jq | `install.sh` | Not needed for Cursor only |
 | Node.js (`npx`) | Matt's skills through `install.sh` | Not needed for Cursor only: `install.ps1` clones the repo with Git |
-| Python 3.9 or later, as `python3` | The leak guard before a push, the scripts of the docs repos and the Claude Code hooks | Optional: the `rm` guard does nothing on native Windows. See below |
+| Python 3.9 or later, as `python3` | The leak guard before a push and the scripts of the docs repos | Optional: Cursor and Claude Code do not need it. See below |
 
 Only the jq and Python commands were run in this test; the other programs were already there, and their winget IDs were checked. The Node.js installer may ask for administrator rights.
 
@@ -112,9 +112,9 @@ bash install.sh --yes --tools claude --only rules,skills,rtk
 
 Measured in scratch folders: exit 0, 3 rules, 5 agents, 1 hook file, 44 skill folders and, with `rtk`, `CLAUDE.md`, `RTK.md` and the RTK hook in `settings.json`; a second run changes nothing; the uninstall leaves only Matt's 39 skills, as on Linux, and gives back a `CLAUDE.md` and a `settings.json` that were there before. In one scratch home with both tools, neither install changed the files of the other, and the uninstall of Claude Code left Cursor as it was. **Not tested**: the install on a real profile, step 3, and the `cli` piece beyond a dry run. The RTK hook was also tried in a real Claude Code session, from a scratch settings file: `git status` ran as `rtk git status`.
 
-To update: in Git Bash, `git pull`, then the same three commands. Or `/update-stack`, which updates this part and Cursor, each with its own plan and ok (tested up to the plan).
+To update: in Git Bash, `git pull`, then the same three commands. Or `/update-stack`, which updates this part and Cursor, each with its own plan and ok (tested in scratch folders).
 
-**The `rm` guard.** Without a real `python3`, `install.sh` warns and leaves the hook entry out, which is fine here. Python is optional: on native Windows the hook exits without doing anything, so it is not a guard against `rm` either way.
+**The `rm` guard.** On native Windows this hook does nothing, so `install.sh` in Git Bash copies its file and does not turn it on: nothing guards against `rm` here. The same goes for the hooks of the optional `away-mode`. Why not turn them on anyway: other agents run the hooks of `~/.claude/settings.json` too, and there the Git Bash path of the file fails and blocks every command (measured with grok 2.0.25).
 
 A clone from before this guide was added has none of the Windows fixes in `install.sh`: there, Matt's skills go to the real `~\.claude\skills` whatever `CLAUDE_HOME` says, and the `rules` piece stops half way. Update it first.
 
@@ -125,7 +125,8 @@ To undo: `AGENTS_HOME="$HOME/.agents-claude" bash install.sh --uninstall`.
 | Symptom | Cause | What to do |
 |---|---|---|
 | In PowerShell, `rtk ls` fails (`Binary 'ls' not found on PATH`) and `rtk tree` prints an error and exits 0 | Windows has no `ls` program, and its `tree` does not take the Unix options RTK passes. The RTK hook turns the agent's `ls` and `tree` into those commands | Tell the RTK hook to leave `ls` and `tree` alone ([step 1](#1-prerequisites)) |
-| The RTK hook does nothing in `agent`, and `agent --version` says grok | That program (2.0.25 in the test) leaves the hooks of `~/.cursor/hooks.json` off by default; `agent inspect` says so | Set the environment variable `GROK_CURSOR_HOOK_ENTRIES=1` before you run it: it turns on every hook of that file |
+| The RTK hook does nothing in `agent`, and `agent --version` says grok | That program (2.0.25 in the test) leaves the hooks of `~/.cursor/hooks.json` off by default; `agent inspect` says so | Install the `rtk` piece for Claude Code ([step 5](#5-the-stack-for-claude-code)): grok runs that hook too (tried with the settings file in a project). Without it, set the environment variable `GROK_CURSOR_HOOK_ENTRIES=1`, which turns on every hook of the Cursor file |
+| The Cursor CLI, started from Git Bash, blocks every command | It can import the hooks of Claude Code and run them in the wrong shell, when there is no `~/.cursor/hooks.json` ([report](https://forum.cursor.com/t/168129), August 2026; not tested here) | Start it from PowerShell, and install RTK before step 3, so that `install.ps1` writes that file |
 | `install.sh` in Git Bash leaves `~/.claude/settings.json` with CRLF line endings, and the diff it shows can mark every line of a file that used LF | The Windows jq writes CRLF | Nothing: the JSON is valid and the uninstall works |
 | `check.sh` stops at a test about a skill that is a link | `ln -s` in Git Bash makes a copy by default | Use `check.ps1`. `MSYS=winsymlinks:lnk bash check.sh` goes further, up to a test that replaces a file with a link (`ln -sf`), which Git Bash does not do; the full check needs Linux, macOS or WSL |
 | The leak guard does not run on `git push` | Cursor can point `core.hooksPath` of the clone at `~\.cursor\agent-hooks\...`, a folder without `pre-push` | Before a push, see `git config core.hooksPath`; it must be `.githooks` ([Leak guard](../README.md#leak-guard)). The guard itself runs on Windows with the Python of step 1 |

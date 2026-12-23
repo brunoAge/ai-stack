@@ -825,6 +825,10 @@ claude_permissions() {
 # run, not only looked up: Windows has a python3 on the PATH that only points to the Microsoft Store.
 python3_ok() {
   local why="is not on the PATH"
+  # shortcut: no Python hook on native Windows. Other agents also run the hooks of ~/.claude/settings.json (grok
+  # does) and, outside Git Bash, python3 cannot open the /c/ path: it exits 2, which blocks every command of theirs.
+  # Write the path with cygpath -m when someone needs away mode there; the rm guard does nothing on Windows.
+  if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then log "$1 not added: not for native Windows"; return 1; fi
   if command -v python3 >/dev/null; then
     if python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then return 0; fi
     why="on the PATH does not run, or is older than 3.9"
