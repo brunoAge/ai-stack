@@ -95,7 +95,7 @@ Arquivo que falta é criado, igual fica, diferente mostra o diff e só é sobres
 
 Upgrade de versão sem manifesto: o primeiro install lista os arquivos e links da stack já iguais ao repo (ou a uma versão antiga dele) e pergunta uma vez se os adota, para o uninstall poder tirá-los; responda não se algum já era seu antes da stack. Sem terminal, não; com `--yes`, sim. `CLAUDE.md`, `RTK.md`, o `rtk.md` e o `hooks/rtk.json` do Kiro e as entradas de hook nunca são adotados (o `rtk init -g` também os grava): esses, tire à mão. Do `CLAUDE.md` sai só a linha `@RTK.md`; dos hooks, só a entrada do RTK. Ficam as CLIs, o RTK e as skills do Matt. Rode de um checkout git: sem `.git`, arquivo de versão antiga fica.
 
-No Windows nativo não há uninstall. O `install.ps1` anota no manifesto cada arquivo das skills do Matt, e também um arquivo que já estava idêntico: não apague cada caminho do manifesto como se este install o tivesse criado. Tire à mão só o que quiser remover ([Windows](#windows)).
+No Windows nativo não há uninstall da parte do Cursor. O `install.ps1` anota no manifesto cada arquivo das skills do Matt, e também um arquivo que já estava idêntico: não apague cada caminho do manifesto como se este install o tivesse criado. Tire à mão só o que quiser remover ([Windows](#windows)).
 
 ## Fluxo dos agentes
 
@@ -107,14 +107,16 @@ Este repo é a raiz de uma árvore de repos de documentação (termos no [gloss�
 
 ## Windows
 
-No Windows nativo o `install.sh` está no repo, mas precisa de bash. Use PowerShell. O `install.ps1` configura só o Cursor. Não instala Claude Code, Kiro nem CLI, e não tem uninstall. Mantém um `rtk` que já existe e não aplica o `RTK_PIN` do `install.sh`. O cabeçalho de [`install.ps1`](install.ps1) tem o resto.
+O passo a passo completo, dos pré-requisitos aos problemas conhecidos, está em [`docs/windows.md`](docs/windows.md) (em inglês).
+
+O `install.sh` precisa de bash. No Windows nativo, o Cursor entra pelo PowerShell, com o `install.ps1`, e os arquivos da stack para o Claude Code entram pelo Git Bash, com o `install.sh`. O `install.ps1` configura só o Cursor. Não instala Claude Code, Kiro nem CLI, e não tem uninstall. Mantém um `rtk` que já existe e não aplica o `RTK_PIN` do `install.sh`. O cabeçalho de [`install.ps1`](install.ps1) tem o resto.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes -Tools cursor
 powershell -ExecutionPolicy Bypass -File .\check.ps1
 ```
 
-Claude Code, Kiro e copier continuam manuais. Os passos estão na seção [Windows (PowerShell)](README.md#windows-powershell) do README.
+Os programas em si (Claude Code, Kiro e copier) são instalados à mão. Os passos estão na seção [Windows (PowerShell)](README.md#windows-powershell) do README.
 
 ## Trava de vazamento
 

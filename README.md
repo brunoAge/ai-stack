@@ -27,6 +27,7 @@ Why each item exists:
 | `copier.yml` | Makes this repo a copier template: the questions at birth and what each kind of repo leaves out |
 | `docs/adr/` | The decisions that are hard to reverse, with the trade-offs, so a one-line why elsewhere can point to the long one |
 | `docs/claude-code.md` | The Claude Code setup the install leaves to you (settings, permission modes, Remote Control), kept out of `bootstrap/claude-code/` because every `.md` there is copied into `~/.claude/` |
+| `docs/windows.md` | The full setup on native Windows, step by step, with what works, what does not and the known problems |
 | `install.sh` | The one installer for the whole tree: it copies `bootstrap/` into the folders of your tools and records each change, so the uninstall undoes only those |
 | `install.ps1` | The native Windows installer for Cursor only: rules, skills, Ponytail, Matt's skills and, when `rtk` is on the `PATH`, the Cursor hook. No CLI install, no RTK download, no uninstall ([Windows (PowerShell)](#windows-powershell)) |
 | `check.sh` | `install.sh`'s self-check against throwaway homes, with the downloads stubbed out, so a change to the installer can be tested without touching your machine |
@@ -117,8 +118,8 @@ Everything the install can touch, before you run it, for the tools you chose: th
 | `~/.claude/CLAUDE.md`, `~/.claude/RTK.md` | A missing `CLAUDE.md` is created with one line, `@RTK.md`. An existing one is never replaced: if it lacks that line, the install asks and appends it, the rest stays. The uninstall takes out only that line | `rtk` |
 | `~/.claude/settings.json` | Adds one `PreToolUse` entry (`rtk hook claude`); the rest of the file stays | `rtk` |
 | `~/.claude/settings.json` | Only on request (`--claude-permissions`, or yes to the question): adds the missing rules of [`bootstrap/claude-code/permissions.json`](bootstrap/claude-code/permissions.json) to `permissions.allow`, `permissions.ask` and `permissions.deny`, each one recorded, so the uninstall takes out only those | `rules` |
-| `~/.claude/settings.json` | Adds one `PreToolUse` entry that runs the rm guard (`python3 <CLAUDE_HOME>/hooks/rm-fora-do-temp.py`), only when `python3` is on the `PATH`; an entry that already runs a file of that name counts as present. The rest of the file stays | `rules` |
-| `~/.claude/settings.json` | Only with the optional piece `away-mode`: adds two entries that run it (`python3 <CLAUDE_HOME>/hooks/away_mode.py`), one for approval prompts (`PermissionRequest`) and one for `git push` (`PreToolUse`, with an `if` filter), only when `python3` is on the `PATH`; they do nothing until you turn away mode on. The rest of the file stays | `away-mode` |
+| `~/.claude/settings.json` | Adds one `PreToolUse` entry that runs the rm guard (`python3 <CLAUDE_HOME>/hooks/rm-fora-do-temp.py`), only when `python3` is on the `PATH` and runs; an entry that already runs a file of that name counts as present. The rest of the file stays | `rules` |
+| `~/.claude/settings.json` | Only with the optional piece `away-mode`: adds two entries that run it (`python3 <CLAUDE_HOME>/hooks/away_mode.py`), one for approval prompts (`PermissionRequest`) and one for `git push` (`PreToolUse`, with an `if` filter), only when `python3` is on the `PATH` and runs; they do nothing until you turn away mode on. The rest of the file stays | `away-mode` |
 | `~/.cursor/skills/`, `~/.claude/skills/`, `~/.kiro/skills/` | In each chosen tool's folder, a copy of `update-stack/`, `troglodita/` and the docs repo skills (`new-docs-repo/`, `update-docs-repo/`, `release-template/`), and Matt's skills (the skills CLI fetches them into a temporary `HOME`, using npm's cache there, and the install copies them from it; a skill folder already there is kept). A skill folder there that is a symlink is skipped, and so is a folder that is a symlink into another tool's ([Choose your tools](#choose-your-tools)). On native Windows, `install.ps1` writes through `~\.cursor\skills` when that folder is a reparse point. | `skills` |
 | `~/.agents/skills/` | `install.sh` writes nothing there. The stack's skills an older version put there, and its links to them in `~/.claude/skills/`, stay as they are until you move them (`--uninstall --only skills`, then the install). On native Windows, if `~\.cursor\skills` is a junction or directory symlink, including one that points at `~\.agents\skills`, `install.ps1` writes through that link | `skills` |
 | `~/.kiro/` | `agents/` (five agents), `hooks/rtk.json`, `settings/permissions.yaml`, `steering/*.md` (rules, Ponytail, `rtk.md`) | `rules`, `rtk` |
@@ -151,7 +152,7 @@ It undoes only what the install recorded in `~/.agents/.ai-stack-manifest` (unde
 
 It stays: the CLIs and RTK (each has its own uninstall in its docs), Matt's skills (nothing records them, since only a new fetch could tell a copy you changed: delete their folders in the tool's skills folder; for a set an older version installed, `npx --yes skills@1.9.0 remove <names> -g -y`, and a second `--uninstall` then removes their dangling links), `model-slots.mdc.bak`, and the files you changed. Older versions are recognized through the repo's git history, so run it from a git checkout: from a copy without `.git`, a file installed by an older version differs from the current one and is kept.
 
-On native Windows there is no uninstall. `install.ps1` records each Matt skill file in the manifest, and it also records a file that was already identical: do not delete every path the manifest lists as if this install created it. Remove by hand only what you want gone ([Windows (PowerShell)](#windows-powershell)).
+On native Windows there is no uninstall for the Cursor part. `install.ps1` records each Matt skill file in the manifest, and it also records a file that was already identical: do not delete every path the manifest lists as if this install created it. Remove by hand only what you want gone ([Windows (PowerShell)](#windows-powershell)).
 
 ## Options
 
@@ -245,7 +246,7 @@ A tool is its folder plus one block in `install.sh`: no shared step of the scrip
 
 No machine gets the new tool by itself: it shows up in the "left alone" line, and `--tools <tool>` adds it.
 
-On Windows without WSL, `install.sh` does not run: [Windows (PowerShell)](#windows-powershell) uses `install.ps1` for Cursor. In WSL the install runs as on Linux.
+On Windows without WSL, `install.ps1` sets up Cursor, and `install.sh`, in Git Bash, Claude Code: [`docs/windows.md`](docs/windows.md). In WSL the install runs as on Linux.
 
 ### Personal and core rules
 
@@ -421,16 +422,18 @@ Checks of the template: `python3 -m unittest discover -s templates/docs-repo/boo
 
 ## Windows (PowerShell)
 
-`install.sh` and `check.sh` need bash. On native Windows, without WSL, use PowerShell. `install.ps1` configures Cursor only. It does not install Claude Code, Kiro, or a CLI, and it has no uninstall. It keeps an existing `rtk` and does not apply `RTK_PIN` from `install.sh`. The header of [`install.ps1`](install.ps1) has the rest.
+The full setup, from the prerequisites to the known problems: [`docs/windows.md`](docs/windows.md).
+
+`install.sh` and `check.sh` need bash. On native Windows, without WSL, Cursor goes in from PowerShell, with `install.ps1`, and the stack's files for Claude Code from Git Bash, with `install.sh`. `install.ps1` configures Cursor only. It does not install Claude Code, Kiro, or a CLI, and it has no uninstall. It keeps an existing `rtk` and does not apply `RTK_PIN` from `install.sh`. The header of [`install.ps1`](install.ps1) has the rest.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes -Tools cursor
 powershell -ExecutionPolicy Bypass -File .\check.ps1
 ```
 
-Claude Code, Kiro and copier stay manual:
+The programs themselves (Claude Code, Kiro and copier) are installed by hand:
 
-1. **Claude Code** (optional): `irm https://claude.ai/install.ps1 | iex`, then `claude --version` ([setup](https://code.claude.com/docs/en/setup)). Git for Windows gives it Git Bash for its Bash tool; without it, it uses PowerShell. Windows: not reported yet.
+1. **Claude Code** (optional): `irm https://claude.ai/install.ps1 | iex`, then `claude --version` ([setup](https://code.claude.com/docs/en/setup)). Git for Windows gives it Git Bash for its Bash tool; without it, it uses PowerShell. Tested on Windows 11; the `PATH` fix it may need, and the stack's files for it, through `install.sh` in Git Bash: [`docs/windows.md`](docs/windows.md#4-claude-code).
 2. **Kiro CLI** (optional): the official docs list Windows 11 (PowerShell) as supported ([installation](https://kiro.dev/docs/getting-started/installation/), [CLI 2.0](https://kiro.dev/changelog/cli/2-0/)); take the PowerShell command from the installation page. Windows: not reported yet.
 3. **copier** (for docs repos): [uv](https://docs.astral.sh/uv/getting-started/installation/) (`powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`), then `uv tool install copier==9.19.1`. copier clones ai-stack, whose template links the stack folders with symlinks: turn on Windows Developer Mode and run `git config --global core.symlinks true` first, or create the repo in WSL, cloned inside the Linux file system (`~/git/...`), not under `/mnt/c` (slower, and the scripts lose their executable bit; `.gitattributes` keeps LF there whatever `core.autocrlf` says). Then `/new-docs-repo` as on Linux. Windows: not reported yet.
 

@@ -795,8 +795,11 @@ claude_permissions() {
     return 0
   fi
   if [[ -e $file ]]; then json_object "$file"; fi
-  # The rules settings.json lacks, per list, in permissions.json's order.
-  rules="$(jq -c --slurpfile cur <(if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi) '.permissions | with_entries(.value -= ($cur[0].permissions[.key] // [])) | with_entries(select(.value != []))' "$src")"
+  # The rules settings.json lacks, per list, in permissions.json's order. Both files go in by stdin: the
+  # Windows jq cannot open the /proc path of <(...), and an argument would show settings.json, which may
+  # hold a token, in the process list.
+  rules="$({ if [[ -e $file ]]; then cat "$file"; else echo '{}'; fi; cat "$src"; } |
+    jq -cs '.[0].permissions as $cur | .[1].permissions | with_entries(.value -= ($cur[.key] // [])) | with_entries(select(.value != []))')"
   if [[ $rules == "{}" ]]; then log "the rules of bootstrap/claude-code/permissions.json are present in $file"; return 0; fi
   if [[ $CLAUDE_PERMS == 0 ]]; then log "rules of bootstrap/claude-code/permissions.json not added (--claude-permissions adds them)"; return 0; fi
   if [[ $CLAUDE_PERMS != 1 && $ASSUME_YES == 1 && $DRY_RUN != 1 ]]; then log "permission rules skipped: --yes does not include them (add --claude-permissions)"; return 0; fi
@@ -818,32 +821,40 @@ claude_permissions() {
   rm -f "$tmp"
 }
 
+# python3_ok hook: true when python3 runs and is 3.9 or later; else says that hook was not added. It is
+# run, not only looked up: Windows has a python3 on the PATH that only points to the Microsoft Store.
+python3_ok() {
+  local why="is not on the PATH"
+  if command -v python3 >/dev/null; then
+    if python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then return 0; fi
+    why="on the PATH does not run, or is older than 3.9"
+  fi
+  warn "python3 $why: $1 not added to $CLAUDE_HOME/settings.json. Install Python 3.9 or later, then re-run."
+  return 1
+}
+
 # rm_guard add|remove: the rm guard entry in ~/.claude/settings.json, added after its file is in
-# place. It runs python3, so without python3 on the PATH it is not added (it would fail on every
+# place. It runs python3, so without a working one it is not added (it would fail on every
 # shell command).
 rm_guard() {
   local file="$CLAUDE_HOME/settings.json"
   rm_guard_jq
   if [[ $1 == remove ]]; then
     remove_hook "$file" "$RM_GUARD_EXACT" "$RM_GUARD_REMOVE" "$RM_GUARD_MERGE" "rm guard hook" "$file#rm-guard"
-  elif ! command -v python3 >/dev/null; then
-    warn "python3 is not on the PATH: rm guard hook not added to $file. Install Python 3.9 or later, then re-run."
-  elif [[ -e $CLAUDE_HOME/$RM_GUARD || $DRY_RUN == 1 ]]; then
+  elif python3_ok "rm guard hook" && [[ -e $CLAUDE_HOME/$RM_GUARD || $DRY_RUN == 1 ]]; then
     add_hook "$file" "$RM_GUARD_PRESENT" "$RM_GUARD_MERGE" "rm guard hook" "$file#rm-guard"
   fi
 }
 
 # away_mode add|remove: the two away mode entries in ~/.claude/settings.json, added after the hook file
-# is in place and only with python3 on the PATH, as rm_guard does. Without the marker the hook does nothing.
+# is in place and only with a working python3, as rm_guard does. Without the marker the hook does nothing.
 away_mode() {
   local file="$CLAUDE_HOME/settings.json"
   away_mode_jq
   if [[ $1 == remove ]]; then
     remove_hook "$file" "$AWAY_ASK_EXACT" "$AWAY_ASK_REMOVE" "$AWAY_ASK_MERGE" "away mode prompt hook" "$file#away-mode-prompt"
     remove_hook "$file" "$AWAY_PRE_EXACT" "$AWAY_PRE_REMOVE" "$AWAY_PRE_MERGE" "away mode tool hook" "$file#away-mode-tool"
-  elif ! command -v python3 >/dev/null; then
-    warn "python3 is not on the PATH: away mode hooks not added to $file. Install Python 3.9 or later, then re-run."
-  elif [[ -e $CLAUDE_HOME/$AWAY || $DRY_RUN == 1 ]]; then
+  elif python3_ok "away mode hooks" && [[ -e $CLAUDE_HOME/$AWAY || $DRY_RUN == 1 ]]; then
     # The old entry of the stack goes and the new one comes in one change, so a no leaves the old one working.
     if [[ -e $file ]] && ours "$file#away-mode-tool" && jq -e "$AWAY_OLD" "$file" >/dev/null; then
       add_hook "$file" false "$AWAY_PRE_REMOVE | $AWAY_PRE_MERGE" "narrower away mode tool hook (it ran on every call)" "$file#away-mode-tool"
@@ -909,7 +920,8 @@ install_matt_skills() {
     log "installing Matt Pocock skills (https://github.com/mattpocock/skills)"
     mkdir -p "$WORK/matt"
     # -u: the CLI follows CLAUDE_CONFIG_DIR (its skills) and XDG_STATE_HOME (its lock file) out of the temporary HOME.
-    if env -u CLAUDE_CONFIG_DIR -u XDG_STATE_HOME HOME="$WORK/matt" npx --yes "$SKILLS_CLI" add "$MATT_SKILLS" -g -a claude-code --copy -y && [[ -d $WORK/matt/.claude/skills/setup-matt-pocock-skills ]]; then
+    # USERPROFILE: on Windows, Node takes the home folder from it, not from HOME.
+    if env -u CLAUDE_CONFIG_DIR -u XDG_STATE_HOME HOME="$WORK/matt" USERPROFILE="$WORK/matt" npx --yes "$SKILLS_CLI" add "$MATT_SKILLS" -g -a claude-code --copy -y && [[ -d $WORK/matt/.claude/skills/setup-matt-pocock-skills ]]; then
       for_tools matt_copy
     else
       failed "npx $SKILLS_CLI add $MATT_SKILLS"

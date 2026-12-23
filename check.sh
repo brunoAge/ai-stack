@@ -46,7 +46,7 @@ CHOSEN="cursor claude" # the sourced functions skip choose_tools, which sets it 
 # set. It notes its arguments and its HOME in npx.log.
 fake_npx() {
   mkdir -p "$1"
-  printf '#!/bin/sh\necho "$*" >>"%s/npx.log"\necho "HOME=$HOME" >>"%s/npx.log"\n[ -z "${XDG_STATE_HOME:-}" ] || mkdir -p "$XDG_STATE_HOME/skills"\nfor s in setup-matt-pocock-skills tdd; do mkdir -p "$HOME/.claude/skills/$s" && echo "$s" >"$HOME/.claude/skills/$s/SKILL.md"; done\n' "$SCRATCH" "$SCRATCH" >"$1/npx"
+  printf '#!/bin/sh\necho "$*" >>"%s/npx.log"\necho "HOME=$HOME" >>"%s/npx.log"\n[ "${USERPROFILE:-}" = "$HOME" ] || echo "USERPROFILE is not HOME" >>"%s/npx.log"\n[ -z "${XDG_STATE_HOME:-}" ] || mkdir -p "$XDG_STATE_HOME/skills"\nfor s in setup-matt-pocock-skills tdd; do mkdir -p "$HOME/.claude/skills/$s" && echo "$s" >"$HOME/.claude/skills/$s/SKILL.md"; done\n' "$SCRATCH" "$SCRATCH" "$SCRATCH" >"$1/npx"
   chmod +x "$1/npx"
 }
 
@@ -897,6 +897,9 @@ if command -v python3 >/dev/null; then
     MODE=install
     mkdir -p "$SCRATCH/rg/nopy" && ln -s "$(command -v jq)" "$SCRATCH/rg/nopy/jq"
     [[ $(PATH="$SCRATCH/rg/nopy" rm_guard add 2>&1) == *"python3 is not on the PATH"* && ! -e $CLAUDE_HOME/settings.json ]]
+    # Nor with one that does not run, as the Microsoft Store shortcut on Windows.
+    mkdir -p "$SCRATCH/rg/fakepy" && printf '#!/bin/sh\nexit 49\n' >"$SCRATCH/rg/fakepy/python3" && chmod +x "$SCRATCH/rg/fakepy/python3"
+    [[ $(PATH="$SCRATCH/rg/fakepy:$PATH" rm_guard add 2>&1) == *"python3 on the PATH does not run"* && ! -e $CLAUDE_HOME/settings.json ]]
     # An entry written by hand for the same file counts as present, and the uninstall keeps it.
     MODE=install
     printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"python3 ~/.claude/hooks/rm-fora-do-temp.py"}]}]}}\n' >"$CLAUDE_HOME/settings.json"
@@ -1093,7 +1096,7 @@ for t in $TOOLS; do
     done
     # Matt's skills, whichever the tool: the skills CLI fetches them into a temporary HOME, not the
     # person's, and the chosen tool alone gets a copy; a skill of that name already there stays.
-    [[ $(cat "$SCRATCH/npx.log") == "--yes $SKILLS_CLI add $MATT_SKILLS -g -a claude-code --copy -y"$'\n'"HOME="* && $(cat "$SCRATCH/npx.log") != *"HOME=$HOME"* ]]
+    [[ $(cat "$SCRATCH/npx.log") == "--yes $SKILLS_CLI add $MATT_SKILLS -g -a claude-code --copy -y"$'\n'"HOME="* && $(cat "$SCRATCH/npx.log") != *"HOME=$HOME"* && $(cat "$SCRATCH/npx.log") != *"USERPROFILE is not HOME"* ]]
     [[ $(cat "$(tool_fact "$t" T_SKILLS)/tdd/SKILL.md") == tdd && ! -e $HOME/.claude && ! -e $HOME/.agents ]]
     rm -r "$(tool_fact "$t" T_SKILLS)/setup-matt-pocock-skills" && echo mine >"$(tool_fact "$t" T_SKILLS)/tdd/SKILL.md"
     bash "$SCRATCH/x/install.sh" --yes --only skills </dev/null >/dev/null 2>&1
