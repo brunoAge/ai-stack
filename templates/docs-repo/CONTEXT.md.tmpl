@@ -53,7 +53,11 @@ _Avoid_: deixar na raiz do repo operacional
 
 **Evidência**:
 Arquivo que prova o que um Runbook ou Caso afirma (saída de comando, log, export, captura de tela). Fica fora do git: no card ou num lugar de acesso restrito. O Documento aponta para ela.
-_Avoid_: anexo no repo, saída de comando colada no Documento
+_Avoid_: Anexo (é o que o Documento usa, e vai no git), saída de comando colada no Documento
+
+**Anexo**:
+Arquivo em git que um Documento mostra ou manda baixar (imagem, script, certificado). Mora na pasta daquele Documento, em `anexos/` da prateleira ([Anexos](patterns/agentes.md#anexos)).
+_Avoid_: Evidência (prova um fato e fica fora do git), arquivo solto na prateleira
 
 **Vigente**:
 A parte do repo de docs que afirma o estado atual do time. Parte-se em prateleiras: Bootstrap, Padrão, Runbook, Guia, Mapa e ADRs de plataforma.

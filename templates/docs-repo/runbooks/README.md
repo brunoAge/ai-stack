@@ -7,4 +7,4 @@ Runbook é o recorte do Vigente que se abre quando a atividade acontece, inclusi
 - Etiqueta e Vínculo: [`patterns/agentes.md`](../patterns/agentes.md#etiqueta-e-vínculo).
 - Antes do commit: o [Caminho mínimo](../AGENTS.md#caminho-mínimo); se o time liga, Revisão cega com a checklist de Runbook e Ensaio ([`patterns/revisao-cega.md`](../patterns/revisao-cega.md), [`patterns/agentes.md`](../patterns/agentes.md#ensaio)).
 - Depois de executar: uma linha no Histórico (data, ambiente, resultado, card) e, se conferiu o oficial, o `Verificado em`. O passo que não bateu se corrige no Runbook, no mesmo dia.
-- Imagem do Runbook: crie `runbooks/img/<runbook>/` quando precisar. Comando, saída e config vão em bloco de código, não em imagem.
+- Imagem ou outro arquivo do Runbook: em `runbooks/anexos/<runbook>/` ([Anexos](../patterns/agentes.md#anexos)). Comando, saída e config vão em bloco de código, não em imagem.

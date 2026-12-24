@@ -39,6 +39,17 @@ Grave um ADR só se os três forem verdade: difícil de reverter, surpreendente 
 
 Só Guia vira Publicação. Destino: {{ publish_to }}. A Sessão publica um Guia por vez, e só depois que {{ owner }} aprova a prévia da página. O resto do Vigente, Caso e Rascunho não entram na Publicação. Outro time não é leitor deste git: a interface dele é a Publicação ou o handoff que o time cola.
 
+## Anexos
+
+O arquivo que um Documento mostra ou manda baixar (imagem, script, certificado) mora em `<prateleira>/anexos/<documento>/`, a pasta com o nome do `.md`: o `guias/vpn.md` usa `guias/anexos/vpn/menu.png`. O teste de um script fica na mesma pasta que o script, e o `conferir.py` não o roda: rode-o ao mudar o script. Vale em `patterns/`, `runbooks/`, `guias/` e `adr/`.
+
+Por quê: a lista da prateleira fica só com Documentos, e a pasta diz de qual deles é cada arquivo, também quando houver dezenas. Uma pasta ao lado de cada `.md` misturaria as duas coisas na lista; o `.md` dentro da pasta quebraria os links para ele.
+
+- Dois Documentos usam o mesmo arquivo: ele mora com um, e o outro aponta. Um Guia leva a própria cópia, porque quem lê a Publicação não tem este repo.
+- Print que mostra onde clicar é Anexo; print que prova um fato é [Evidência](../CONTEXT.md#tipos-de-texto) e fica fora do git.
+- Fora da regra: `bootstrap/`, onde script e configuração são o próprio conteúdo, e o Caso, que já tem pasta própria ([`cases/`](../cases/README.md)).
+- O `indices.py --check` acusa o arquivo solto e a pasta que ficou sem Documento. Renomeou ou apagou o `.md`: faça o mesmo com a pasta.
+
 ## Links em Documentos vigentes
 
 Ao escrever ou atualizar um Documento, cada ferramenta ou produto nomeado leva o link oficial (repo do projeto e/ou documentação do vendor). Cópia neste repo é Snapshot do time; a fonte que muda é o upstream. Sem link só se for artefato interno sem upstream.

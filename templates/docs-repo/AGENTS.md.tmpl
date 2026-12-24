@@ -27,7 +27,7 @@ Onde corrigir uma frase errada: no repo em que ela nasceu. A correção chega aq
 
 ### Como validar
 
-Na raiz: `python3 bootstrap/scripts/conferir.py`, o mesmo que o hook `.githooks/pre-commit` roda a cada commit (índices e links, os testes de `bootstrap/scripts/` e das skills, os selftests dos hooks{% if kind is defined and kind == 'template' %}, `sem_migracao.py` e `obrigatorias.py`{% endif %}, as peças `required` da Org layer; o hook barra também marcador de conflito esquecido), e o passo 3 do [Caminho mínimo](#caminho-mínimo), que o `conferir.py` deixa de fora por não ser defeito ([Scripts](bootstrap/README.md#scripts)). Antes de uma Promotion, no clone do Parent repo: `python3 bootstrap/scripts/nao_sobe.py --lineage <este repo>/LINEAGE.md main..HEAD` (quando o Parent repo é o ai-stack, o script fica em `templates/docs-repo/bootstrap/scripts/`).
+Na raiz: `python3 bootstrap/scripts/conferir.py`, o mesmo que o hook `.githooks/pre-commit` roda a cada commit (índices, links e Anexos, os testes de `bootstrap/scripts/` e das skills, os selftests dos hooks{% if kind is defined and kind == 'template' %}, `sem_migracao.py` e `obrigatorias.py`{% endif %}, as peças `required` da Org layer; o hook barra também marcador de conflito esquecido), e o passo 3 do [Caminho mínimo](#caminho-mínimo), que o `conferir.py` deixa de fora por não ser defeito ([Scripts](bootstrap/README.md#scripts)). Antes de uma Promotion, no clone do Parent repo: `python3 bootstrap/scripts/nao_sobe.py --lineage <este repo>/LINEAGE.md main..HEAD` (quando o Parent repo é o ai-stack, o script fica em `templates/docs-repo/bootstrap/scripts/`).
 
 ### Onde gravar
 
@@ -117,7 +117,7 @@ Comandos na raiz. A regra de cada item (dono, prefixo, campos): [`patterns/indic
 | ADR | `cp adr/0000-modelo.md adr/<NNNN>-<slug>.md` |
 | Caso | o esqueleto de [`cases/README.md`](cases/README.md#esqueleto-de-um-caso) em `cases/<AAAA>/<slug>.md` |
 
-Depois: Etiqueta e Vínculo (slug novo: registre a Etiqueta em [`patterns/etiquetas.md`](patterns/etiquetas.md), no mesmo commit; Documento sem produto: apague do molde o frontmatter `tags:` inteiro), `python3 bootstrap/scripts/indices.py` e os passos de antes do commit. A primeira frase depois do título diz o que o Documento cobre: ela vai para o índice do README.
+Depois: Etiqueta e Vínculo (slug novo: registre a Etiqueta em [`patterns/etiquetas.md`](patterns/etiquetas.md), no mesmo commit; Documento sem produto: apague do molde o frontmatter `tags:` inteiro), a imagem ou outro arquivo que ele usa em `<prateleira>/anexos/<documento>/` ([Anexos](patterns/agentes.md#anexos)), `python3 bootstrap/scripts/indices.py` e os passos de antes do commit. A primeira frase depois do título diz o que o Documento cobre: ela vai para o índice do README.
 
 **Achar Documento, To-do ou sistema:** [`patterns/indices.md`](patterns/indices.md#achar).
 

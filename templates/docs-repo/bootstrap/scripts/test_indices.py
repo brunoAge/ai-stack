@@ -212,6 +212,27 @@ class Test(unittest.TestCase):
         grava(self.raiz, "patterns/a.md", "# A\n")
         self.assertEqual(roda("--raiz", self.raiz, "--check"), 0)
 
+    def test_anexos_fora(self):
+        for arq in ("guias/vpn.md", "guias/README.md.tmpl", "guias/anexos/vpn/menu.png", "guias/anexos/vpn/sub/a.sh", "adr/0001-x.md", "adr/.gitkeep", "guias/.obsidian/app.json",
+                    "adr/anexos/0001-x/d.svg", "bootstrap/certs/ca.pem", "cases/2026/c/caso.md", "cases/2026/c/i.csv"):
+            grava(self.raiz, arq, "# T\n")
+        os.makedirs(os.path.join(self.raiz, "runbooks/anexos/vazia"))  # o git não guarda pasta vazia
+        self.assertEqual(ix.anexos_fora(self.raiz), [])
+        for arq in ("guias/solta.png", "guias/anexos/solta.sh", "runbooks/img/r/1.jpg", "runbooks/anexos/velho/1.png", "runbooks/anexos/velho/sub/2.png"):
+            grava(self.raiz, arq, "x")
+        self.assertEqual([r for r, _ in ix.anexos_fora(self.raiz)],
+                         ["runbooks/anexos/velho/", "runbooks/img/r/1.jpg", "guias/solta.png", "guias/anexos/solta.sh"])
+        grava(self.raiz, "patterns/eks.md", "# EKS\n\n## To-do\n")  # alvos dos links do setUp
+        grava(self.raiz, "runbooks/r.md", "# R\n")
+        grava(self.raiz, "systems.md", MARCAS.replace("manual", "manual\n\n## Legado"))
+        err = io.StringIO()
+        self.assertEqual(roda("--raiz", self.raiz, err=err), 0)  # sem --check, só avisa
+        self.assertIn("Anexo fora do lugar: guias/solta.png: mova com git mv para guias/anexos/<documento>/", err.getvalue())
+        self.assertEqual(roda("--raiz", self.raiz, "--check"), 1)
+        for arq in ("guias/solta.png", "guias/anexos/solta.sh", "runbooks/img/r/1.jpg", "runbooks/anexos/velho/1.png", "runbooks/anexos/velho/sub/2.png"):
+            os.remove(os.path.join(self.raiz, arq))
+        self.assertEqual(roda("--raiz", self.raiz, "--check"), 0)
+
     def test_campo_faltando(self):
         grava(self.raiz, "todo/eks-c.md", "- **Padrão:** x\n")
         with self.assertRaises(SystemExit):

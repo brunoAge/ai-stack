@@ -2,7 +2,7 @@
 
 Narrativas datadas de uma atividade, só depois da Portaria. Não são o estado vigente. Não entram na Publicação.
 
-Um Caso é um arquivo `cases/AAAA/<slug>.md`, ou uma pasta `cases/AAAA/<slug>/` quando tem mais de um arquivo. Só existe se a narrativa for única e o Documento da conclusão já existir (ou nascer no mesmo movimento). Quando vira Caso: [Portaria](../patterns/agentes.md#portaria). Etiqueta e Vínculo: [`patterns/agentes.md`](../patterns/agentes.md#etiqueta-e-vínculo).
+Um Caso é um arquivo `cases/AAAA/<slug>.md`, ou uma pasta `cases/AAAA/<slug>/` quando tem mais de um arquivo, com a narrativa em `caso.md` (é ele que o índice do README acha). Só existe se a narrativa for única e o Documento da conclusão já existir (ou nascer no mesmo movimento). Quando vira Caso: [Portaria](../patterns/agentes.md#portaria). Etiqueta e Vínculo: [`patterns/agentes.md`](../patterns/agentes.md#etiqueta-e-vínculo).
 
 ## Esqueleto de um Caso
 

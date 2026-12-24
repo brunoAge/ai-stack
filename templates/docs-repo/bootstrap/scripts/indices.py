@@ -349,6 +349,30 @@ def links_quebrados(raiz):
     return out
 
 
+# Sem bootstrap/: lá, script e configuração são o próprio conteúdo. Regra: patterns/agentes.md, Anexos.
+COM_ANEXOS = ("patterns", "runbooks", "guias", "adr")
+
+
+def anexos_fora(raiz):
+    """(caminho, o que fazer) de cada arquivo que não é .md fora de <prateleira>/anexos/<documento>/, e de cada pasta de anexos/ sem o <documento>.md."""
+    out = []
+    for prat in COM_ANEXOS:
+        orfas = set()
+        for pasta, dirs, arqs in os.walk(os.path.join(raiz, prat)):
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            partes = os.path.relpath(pasta, os.path.join(raiz, prat)).split(os.sep)
+            if partes[0] == "anexos" and len(partes) > 1:
+                if arqs and partes[1] not in orfas and not os.path.isfile(os.path.join(raiz, prat, partes[1] + ".md")):
+                    orfas.add(partes[1])
+                    out.append((f"{prat}/anexos/{partes[1]}/", f"não existe {prat}/{partes[1]}.md; a pasta tem o nome do Documento que a usa"))
+                continue
+            for nome in sorted(arqs):
+                if not nome.endswith((".md", ".md.tmpl")) and not nome.startswith("."):
+                    rel = "/".join([prat] + [x for x in partes if x != "."] + [nome])
+                    out.append((rel, f"mova com git mv para {prat}/anexos/<documento>/"))
+    return out
+
+
 def placeholders(raiz):
     """(arquivo, linha, placeholder) de cada `<...>` fora de bloco de código, de comentário HTML, de moldes e do trecho entre as linhas `<!-- MODELO_INI` e `<!-- MODELO_FIM`.
     Conta o placeholder sozinho entre crases e o solto no texto; caminho com placeholder no meio (`todo/<dono>-x.md`) é notação e não conta.
@@ -419,7 +443,7 @@ def aplica(caminho, gerado):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--check", action="store_true", help="só confere; sai 1 se um índice está velho ou um link relativo está quebrado")
+    p.add_argument("--check", action="store_true", help="só confere; sai 1 se um índice está velho, um link relativo está quebrado ou um Anexo está fora do lugar")
     p.add_argument("--placeholders", action="store_true", help="só lista placeholders <...> esquecidos; sai 1 se achar")
     p.add_argument("--raiz", default=".", help="raiz do repo (padrão: pasta atual)")
     a = p.parse_args(argv)
@@ -444,9 +468,12 @@ def main(argv=None):
     quebrados = links_quebrados(a.raiz)
     for rel, n, url in quebrados:
         print(f"Link quebrado: {rel}:{n}: {url}", file=sys.stderr)
+    fora = anexos_fora(a.raiz)
+    for rel, conserto in fora:
+        print(f"Anexo fora do lugar: {rel}: {conserto}", file=sys.stderr)
     if a.check and velhos:
         print("Índice desatualizado: " + ", ".join(velhos) + ". Rode python3 bootstrap/scripts/indices.py", file=sys.stderr)
-    if a.check and (velhos or quebrados):
+    if a.check and (velhos or quebrados or fora):
         return 1
     print(("Atualizado: " + ", ".join(velhos)) if velhos else "Índices em dia.")
     return 0

@@ -8,7 +8,7 @@ no commit, não a pasta de trabalho):
 
 Lê o `Kind` do `LINEAGE.md` e roda o que vale para o repo, na ordem:
 
-- `indices.py --check` (índices em dia e links relativos);
+- `indices.py --check` (índices em dia, links relativos e Anexos no lugar);
 - os testes de `bootstrap/scripts/` e de cada outra pasta de `bootstrap/` com `test_*.py` (as das skills);
 - `--selftest` de cada hook em `bootstrap/*/hooks/*.py` que o aceita;
 - num Template repo, `sem_migracao.py` e `obrigatorias.py`, quando existem;
