@@ -11,14 +11,29 @@ Installers, flags and settings change between versions. Where this guide and the
 
 ## Settings
 
-Your file is `~/.claude/settings.json` ([settings](https://code.claude.com/docs/en/settings)); `install.sh` only adds its hook entries and, on request, the [permission rules](../README.md#claude-code-permissions). The model and effort keys the workflow rule assumes are in the README ([Claude Code notes](../README.md#claude-code)). Two more that this guide relies on:
+Your file is `~/.claude/settings.json` ([settings](https://code.claude.com/docs/en/settings)); `install.sh` only adds its hook entries and, on request, the [permission rules](../README.md#claude-code-permissions). The model and effort keys the workflow rule assumes are in the README ([Claude Code notes](../README.md#claude-code)). Two more that this guide relies on, and one that protects the machine:
 
 | Key | Value | Why |
 |---|---|---|
 | `permissions.defaultMode` | `"default"` | Every session starts in manual mode ([Permission modes](#permission-modes)) |
 | `remoteControlAtStartup` | `true` | Every interactive session connects to [Remote Control](https://code.claude.com/docs/en/remote-control) at start, so you can follow it and answer from the phone or claude.ai/code without typing `/remote-control` ([setting](https://code.claude.com/docs/en/settings-reference#remotecontrolatstartup)) |
+| `env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | `"4"` | At most 4 subagents run at once in a session ([Subagents at once](#subagents-at-once)) |
 
 An allow list is personal: add only the commands you run, and do not copy someone else's. Without RTK, file reads, `ls`, `grep` and the read-only forms of `git` already run without a prompt in your working directories ([read-only commands](https://code.claude.com/docs/en/permissions#read-only-commands)), with checks for flags that write (`git log --output=<file>`). With the RTK hook they become `rtk ...` commands, outside that set, so the stack's rules allow them in the plain form, which RTK reads, and deny the flags that write or run something in both forms ([why](../README.md#claude-code-permissions)). A `Bash(git log *)` of your own skips the built-in checks too: add it only with those deny rules. Do not add `Bash(rtk *)`: it allows `rtk git push` and `rtk proxy <any command>`. An ask rule for a command RTK rewrites goes in both forms (`Bash(git push *)` and `Bash(rtk git push *)`), since the plain form alone misses the rewrite ([rtk-ai/rtk#4644](https://github.com/rtk-ai/rtk/issues/4644)).
+
+## Subagents at once
+
+```json
+{ "env": { "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "4" } }
+```
+
+- **Why.** Since v2.1.349 a session may run 64 subagents at once, or 32 with 4 GB of memory or less ([limit](https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit)). Each one can start builds and tests of its own, so the machine can run out of memory or CPU well below that limit.
+- **Why 4.** The docs give no number for subagents. For agent teams, a similar feature, they say to [start with 3 to 5](https://code.claude.com/docs/en/agent-teams#choose-an-appropriate-team-size). Pick yours by the memory and CPU your builds and tests take.
+- **What happens at the limit.** The Agent tool refuses the next subagent (`Concurrent subagent limit reached`) until one ends.
+- **Not covered.** Ultracode sessions are exempt, resumed subagents and `/subtask` forks count but are not blocked, and agent team teammates and workflow agents do not count. The limit is per session: two sessions open can run 8. Each workflow run has its own limit, [`CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS`](https://code.claude.com/docs/en/env-vars) (16 by default, fewer with few CPUs).
+- **It limits agents, not what they run.** One session with no subagent can still stall the machine by starting several container-based test runs at once. Cap that in the test script: take a lock (`flock`), count the copies already up and wait until yours fit.
+
+Read from the docs and the changelog on 2.1.358; not measured here.
 
 ## Permission modes
 
