@@ -48,6 +48,10 @@ jobs:
             # internal example, a sample e-mail, the owner's name in LICENSE), so scanning it would
             # always fail.
             range=(HEAD ^v1.3.2)
+            # Nor what main has, already public and scanned when it got there: a match in one commit of
+            # main would fail every new branch and tag. The full ref name, so a branch or tag called
+            # origin/main cannot stand in for it.
+            [ "$GITHUB_REF" = refs/heads/main ] || range+=(^refs/remotes/origin/main)
           fi
           git rev-list "${range[@]}" >"$RUNNER_TEMP/revs"
           # A pushed annotated tag: its object too (name, tagger, message). With fetch-depth 0, checkout
