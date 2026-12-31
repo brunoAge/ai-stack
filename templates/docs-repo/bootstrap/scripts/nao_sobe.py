@@ -131,6 +131,7 @@ PERMITIDOS = [re.compile(p) for p in (
     # O e-mail que o GitHub dá a cada conta para os commits, feito para ser público:
     # https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address
     r"(?:\d+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com",
+    r"noreply@github\.com",  # o committer que o GitHub põe no merge e na edição feitos pelo site
 )]
 MARCA = "nao-sobe: ok"
 DE_FORMATO = {n for n, _ in FORMATOS}  # o que estes acham, a MARCA dispensa; um nome, não
