@@ -234,8 +234,9 @@ class TestArvore(unittest.TestCase):
         self.assertNotIn("acme", out)
         texto = ("Co-Authored-By: Claude <noreply@anthropic.com>\nfulano@example.com git@example.com a@b.example.org\n"
                  "user.email=t@t.invalid x@host.test\nprintf '\\n@RTK.md' @CLAUDE.local.md\n"
-                 "git@github.com:o/r.git git@ssh.bitbucket.org:o/r.git\n")
+                 "git@github.com:o/r.git git@ssh.bitbucket.org:o/r.git\ncommitter GitHub <noreply@github.com>\n")
         self.assertEqual(self.arvore(texto)[0], 0)
+        self.assertEqual(self.arvore("maria.noreply@github.com\n")[0], 1)  # nao-sobe: ok
 
     def test_chave_aws_token_e_chave_privada(self):
         # Montadas na execução, para o arquivo não trazer um token inteiro (o scan deste repo e o do GitHub o barrariam).
