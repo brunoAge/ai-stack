@@ -28,6 +28,7 @@ Why each item exists:
 | `docs/adr/` | The decisions that are hard to reverse, with the trade-offs, so a one-line why elsewhere can point to the long one |
 | `docs/claude-code.md` | The Claude Code setup the install leaves to you (settings, permission modes, Remote Control), kept out of `bootstrap/claude-code/` because every `.md` there is copied into `~/.claude/` |
 | `docs/windows.md` | The full setup on native Windows, step by step, with what works, what does not and the known problems |
+| `docs/wsl.md` | The standard for WSL: `/tmp` on the disk, because in memory an agent's temporary files can fill it and take the memory of everything else |
 | `install.sh` | The one installer for the whole tree: it copies `bootstrap/` into the folders of your tools and records each change, so the uninstall undoes only those |
 | `install.ps1` | The native Windows installer for Cursor only: rules, skills, Ponytail, Matt's skills and, when `rtk` is on the `PATH`, the Cursor hook. No CLI install, no RTK download, no uninstall ([Windows (PowerShell)](#windows-powershell)) |
 | `check.sh` | `install.sh`'s self-check against throwaway homes, with the downloads stubbed out, so a change to the installer can be tested without touching your machine |
@@ -246,7 +247,7 @@ A tool is its folder plus one block in `install.sh`: no shared step of the scrip
 
 No machine gets the new tool by itself: it shows up in the "left alone" line, and `--tools <tool>` adds it.
 
-On Windows without WSL, `install.ps1` sets up Cursor, and `install.sh`, in Git Bash, Claude Code: [`docs/windows.md`](docs/windows.md). In WSL the install runs as on Linux.
+On Windows without WSL, `install.ps1` sets up Cursor, and `install.sh`, in Git Bash, Claude Code: [`docs/windows.md`](docs/windows.md). In WSL the install runs as on Linux; keep `/tmp` on the disk there: [`docs/wsl.md`](docs/wsl.md).
 
 ### Personal and core rules
 
