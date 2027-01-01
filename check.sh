@@ -773,6 +773,16 @@ if sed -n '/GERADO_INI/,/GERADO_FIM/p' "$REPO/templates/docs-repo/README.md.tmpl
 for f in copier.yml templates/docs-repo/copier.yml; do
   [[ $(grep -A1 '^_tasks:' "$REPO/$f") == *"when: \"{{ _copier_operation == 'copy' }}\"" ]]
 done
+# The other task stops a copy whose stack folders came as text files (a git without symlinks).
+(
+  guard="$(sed -n 's/^  - command: //p' "$REPO/copier.yml" | jq -r '.[2]')"
+  mkdir -p "$SCRATCH/sym/bootstrap" && cd "$SCRATCH/sym"
+  echo ../../../bootstrap/shared >bootstrap/shared
+  if out="$(python3 -c "$guard" 2>&1)"; then false; fi
+  [[ $out == *"core.symlinks true"* ]]
+  rm bootstrap/shared && mkdir bootstrap/shared && python3 -c "$guard"
+)
+rm -r "${SCRATCH:?}/sym"
 
 # hooks_path: on in the repo of the folder it gets, from any subfolder and any working directory;
 # never in a repo without .githooks/, in a dry run, over another core.hooksPath, nor in the repo the

@@ -150,6 +150,9 @@ drop:
 _tasks:
   - when: "{{ _copier_operation == 'copy' }}"
     command: ["{{ _copier_python }}", "bootstrap/scripts/indices.py"]
+  # A git without symlinks (Windows, by default) checks the template's links out as text files: copier would
+  # deliver a repo without the stack and exit 0. On updates too, before copier changes the repo.
+  - command: ["{{ _copier_python }}", "-c", "import os, sys; os.path.isdir('bootstrap/shared') or sys.exit('ai-stack: git checked the symlinks of the template out as text files, so this copy has no stack. On Windows, turn on Developer Mode, run: git config --global core.symlinks true, and run copier again; or run it on Linux, macOS or WSL.')"]
 
 # A file renamed or removed under templates/docs-repo/ (or bootstrap/, install.sh) needs an entry
 # here, with ai-stack's version, or
