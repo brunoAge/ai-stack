@@ -107,7 +107,7 @@ Este repo é a raiz de uma árvore de repos de documentação (termos no [gloss�
 
 ## Windows
 
-O passo a passo completo, dos pré-requisitos aos problemas conhecidos, está em [`docs/windows.md`](docs/windows.md) (em inglês). No WSL (Subsistema do Windows para Linux), siga os passos do Linux e deixe a `/tmp` no disco, e não na memória: [`docs/wsl.md`](docs/wsl.md) (em inglês).
+O passo a passo completo, dos pré-requisitos aos problemas conhecidos, está em [`docs/windows.md`](docs/windows.md) (em inglês). No WSL (Subsistema do Windows para Linux), siga os passos do Linux, deixe a `/tmp` no disco, e não na memória, e use o Docker Desktop 4.101.0 ou mais novo: [`docs/wsl.md`](docs/wsl.md) (em inglês).
 
 O `install.sh` precisa de bash. No Windows nativo, o Cursor entra pelo PowerShell, com o `install.ps1`, e os arquivos da stack para o Claude Code entram pelo Git Bash, com o `install.sh`. O `install.ps1` configura só o Cursor. Não instala Claude Code, Kiro nem CLI, e não tem uninstall. Mantém um `rtk` que já existe e não aplica o `RTK_PIN` do `install.sh`. O cabeçalho de [`install.ps1`](install.ps1) tem o resto.
 
