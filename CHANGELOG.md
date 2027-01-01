@@ -40,7 +40,9 @@ Stack on the machine:
 
 ### Migration
 
-1. **Docs repo born from ai-stack.** `/update-docs-repo`. In a conflict about a `Verificado em` date in `patterns/`, keep the parent's side; in `systems.md`, the date is the team's. Then run `python3 bootstrap/scripts/indices.py --check` and, for each file it names, `git mv` it and fix the links to it. Paths inside scripts and in `copier.yml` are not checked: search for them.
+Follow [this version's `update-docs-repo`](bootstrap/shared/skills/update-docs-repo/SKILL.md), not the one installed on the machine: until the machine takes v3.0.0, that is the old skill, and in a file the migration moved it says to keep the `before updating` side, which loses the new text.
+
+1. **Docs repo born from ai-stack.** Run that skill's steps. In a conflict about a `Verificado em` date in `patterns/`, keep the parent's side; in `systems.md`, the date is the team's. Then run `python3 bootstrap/scripts/indices.py --check` and, for each file it names, `git mv` it and fix the links to it. Paths inside scripts and in `copier.yml` are not checked: search for them.
 2. **Template repo.** The same, with `--answers-file .copier-answers.org.yml`, and then its own pieces: run `bash install.sh --dry-run`, do each `git mv` it prints and change the lines of `bootstrap/org-layer.txt`. For each of its own pieces that moved, add a `_migrations` entry with its next version to its `copier.yml`; ai-stack's entry for the inherited ones comes in that file. Then `/release-template` (a major).
 3. **Docs repo of a Template repo.** As step 1, with that Template repo's new tag, once step 2 is released.
 4. **Each machine.** `bash install.sh` in the repo it follows, then the two commands it names for the old skills, if it names them.
