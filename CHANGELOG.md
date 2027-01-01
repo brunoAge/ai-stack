@@ -2,6 +2,53 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v3.0.0 (2027-01-01)
+
+Major: the rules and skills every tool shares moved to `bootstrap/shared/`, the files a document uses moved to `<shelf>/anexos/<document>/`, and each machine now chooses its tools. Migration below.
+
+Docs repos:
+
+- Creating or updating a repo with a git that has no symlinks (Windows, by default) now stops with an error that says what to turn on. Before, copier exited 0 and delivered a repo without the stack: `install.sh` and the folders of `bootstrap/` came as one-line text files.
+- New pattern `patterns/5w2h.md`: a request, a to-do and a decision say what, why and when. Old to-dos stay valid.
+- `indices.py --check` (the pre-commit hook runs it) fails on a file that is not a document, loose in `patterns/`, `runbooks/`, `guias/` or `adr/`, and on a folder of `anexos/` whose document is gone.
+- The README index ships empty and a task fills it when the repo is born, so a new document of the parent repo no longer conflicts with one of the team.
+- The `Verificado em` dates come filled by the parent repo: a new Docs repo goes from 7 placeholders to 2, both in `patterns/time.md`.
+- In a Template repo, `conferir.py` fails when `X.md` and `X.md.tmpl` say different things.
+- `aviso_sessao.py` also says when the stack on the machine is behind the repo; `install.sh` records the installed commit in the manifest.
+- `update-docs-repo` merges a moved file again from its old path. Before, such a file could keep the old text without a warning.
+- The template's tests no longer fail for a person who signs commits or tags.
+
+Stack on the machine:
+
+- Cursor, Claude Code and Kiro are each optional, chosen per machine with `--tools` or at the first install's question, and remembered ([decision](docs/adr/0003-tools-chosen-per-machine.md)). A machine already installed answers nothing: the tools it has files of count as chosen.
+- Skills go to each chosen tool's own folder, not to `~/.agents/skills/`. The old copies stay and are no longer updated, and the install names the two commands that move them.
+- `away-mode`, `sessoes` and the new `gnome-screen` (screenshots and mouse on GNOME) are optional, off on a new machine: `./install.sh --only <piece>`. A machine that has one keeps it. Away mode now starts only on an approval prompt or a `git push`.
+- Native Windows: `install.ps1` for Cursor, `install.sh` in Git Bash for Claude Code ([`docs/windows.md`](docs/windows.md)). WSL: [`docs/wsl.md`](docs/wsl.md).
+- `rm` guard: a target it cannot read is refused with how to write it, instead of a question; text that only mentions `rm` passes; an `rm` run through `rtk proxy` and the like is seen.
+- Permissions: `git -C <dir> push` asks (Claude Code); `git remote set-url` and the like ask, and `--output` is denied (Kiro).
+- Rules: say what, why and when in requests, to-dos and decisions; suggest a search before creating a new piece. Cursor uses the latest Grok, not a pinned version.
+- RTK pinned at 1.4.0, the Apache-2.0 edition.
+- `/update-stack` runs `install.sh` instead of repeating its steps.
+
+### Breaking
+
+- `bootstrap/cursor/rules/{abbreviaturas,horarios,pt-br,shell-zsh,sudo-pkexec}.mdc`: now `bootstrap/shared/rules/<name>.md`. `model-budget.mdc` and `workflow-preferences.mdc` stay in `bootstrap/cursor/rules/`.
+- `bootstrap/cursor/skills/<name>/`: now `bootstrap/shared/skills/<name>/`.
+- The migration moves these files, the team's edits included. It does not move a repo's own rules and skills, nor the paths in its `bootstrap/org-layer.txt`: until they move, `install.sh` stops before any write and prints each `git mv` and each line to change.
+- A file loose in a shelf fails the next commit, until it goes to `<shelf>/anexos/<document>/`.
+- A skill or a permission rule that names a script by `~/.agents/skills/<name>/...` breaks: make the path relative to the skill's folder.
+
+### Migration
+
+1. **Docs repo born from ai-stack.** `/update-docs-repo`. In a conflict about a `Verificado em` date in `patterns/`, keep the parent's side; in `systems.md`, the date is the team's. Then run `python3 bootstrap/scripts/indices.py --check` and, for each file it names, `git mv` it and fix the links to it. Paths inside scripts and in `copier.yml` are not checked: search for them.
+2. **Template repo.** The same, with `--answers-file .copier-answers.org.yml`, and then its own pieces: run `bash install.sh --dry-run`, do each `git mv` it prints and change the lines of `bootstrap/org-layer.txt`. For each of its own pieces that moved, add a `_migrations` entry with its next version to its `copier.yml`; ai-stack's entry for the inherited ones comes in that file. Then `/release-template` (a major).
+3. **Docs repo of a Template repo.** As step 1, with that Template repo's new tag, once step 2 is released.
+4. **Each machine.** `bash install.sh` in the repo it follows, then the two commands it names for the old skills, if it names them.
+
+On Windows without symlinks, the update from v2.x fails half way with an `AssertionError` from copier, before the new check exists: in a tree that was clean, undo it with `git reset --hard` and delete the new `patterns/5w2h.md`, which git does not track yet; or update on Linux, macOS or WSL.
+
+Rehearsed on clones of two real repos: 12 conflict hunks in 9 files in a Docs repo, 11 in 6 files in a Template repo. In each, three of the files are moved ones, which step 5 of `update-docs-repo` merges again.
+
 ## v2.1.1 (2026-12-21)
 
 Patch: nothing to migrate.
