@@ -2,6 +2,17 @@
 
 Versions of ai-stack as the parent repo of Template repos and Docs repos (tags `vX.Y.Z`; `update-docs-repo` goes to the latest). Written by the `release-template` skill.
 
+## v3.0.1 (2027-01-01)
+
+Patch: nothing to migrate.
+
+- Docs repos on native Windows (no WSL): the pre-commit hook refused every commit, because the self-check of the `rm` guard calls `os.getuid()`, which Windows does not have. There it now checks only that the hook decides nothing, which is all it promises on native Windows.
+- `conferir.py` skipped the tests of `bootstrap/scripts/` on Windows without saying so. It now runs them, and they pass there, so a commit takes longer (about 20 s on the machine measured).
+- A Windows repo that fixed these files by hand as Overrides can drop them with this update: if one comes back as a conflict, keep the `after updating` side.
+- [`docs/windows.md`](docs/windows.md#6-copier-for-docs-repos) has the steps to create a docs repo with copier on native Windows (Developer Mode, `core.symlinks`, uv), measured on Windows 11.
+
+Linux, macOS and WSL: every check of the `rm` guard still runs, and nothing else changes.
+
 ## v3.0.0 (2027-01-01)
 
 Major: the rules and skills every tool shares moved to `bootstrap/shared/`, the files a document uses moved to `<shelf>/anexos/<document>/`, and each machine now chooses its tools. Migration below.
