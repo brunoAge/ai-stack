@@ -12,7 +12,8 @@ Measured on 2026-12-23 on one machine: Windows 11 Pro 10.0.26300, Windows PowerS
 | Claude Code itself | Official installer | Works, after a `PATH` fix ([step 4](#4-claude-code)) |
 | The stack for Claude Code | `install.sh` in Git Bash | Works, also next to a Cursor install ([step 5](#5-the-stack-for-claude-code)) |
 | `rm` guard hook | Its file goes in with the rules, not turned on | No protection on native Windows, by design |
-| Kiro, copier | By hand ([README](../README.md#windows-powershell)) | Not tested |
+| copier, for docs repos | uv, Developer Mode and `core.symlinks` ([step 6](#6-copier-for-docs-repos)) | Works: a Docs repo was created |
+| Kiro | By hand ([README](../README.md#windows-powershell)) | Not tested |
 
 ## 1. Prerequisites
 
@@ -125,6 +126,28 @@ To update: in Git Bash, `git pull`, then the same three commands. Or `/update-st
 A clone from before this guide was added has none of the Windows fixes in `install.sh`: there, Matt's skills go to the real `~\.claude\skills` whatever `CLAUDE_HOME` says, and the `rules` piece stops half way. Update it first.
 
 To undo: `AGENTS_HOME="$HOME/.agents-claude" bash install.sh --uninstall`.
+
+## 6. copier, for docs repos
+
+Only to create or update a [docs repo](../README.md#docs-repos). Measured on 2027-01-01 on Windows 11 build 26300, with uv 0.14.0, copier 9.19.1 and Python 3.15.3.
+
+1. **Turn on Developer Mode**, which lets a normal user create symbolic links: Settings > System > Advanced > For developers > **Developer Mode** (before Windows 11 25H2, the page is called "For developers"). It asks for an administrator ([Microsoft](https://learn.microsoft.com/en-us/windows/advanced-settings/developer-mode)). Leave Device Portal and Device discovery off: copier does not need them.
+2. In PowerShell, make Git create the links, and install uv and copier:
+
+   ```powershell
+   git config --global core.symlinks true
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+
+   Then, in a new terminal:
+
+   ```powershell
+   uv tool install copier==9.19.1
+   copier --version
+   ```
+
+3. A clone of ai-stack made before this keeps `core.symlinks=false` in its own configuration, and its links are text files. Use the GitHub URL as the parent repo, or clone again.
+4. Create the repo with `/new-docs-repo`. Its pre-commit hook runs `conferir.py`, which passes on native Windows.
 
 ## Known problems
 
