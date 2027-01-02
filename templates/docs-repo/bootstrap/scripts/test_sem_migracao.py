@@ -1,4 +1,4 @@
-import contextlib, io, os, shutil, subprocess, tempfile, unittest
+import contextlib, io, os, subprocess, tempfile, unittest
 import sem_migracao as sm
 
 MIGRA = "_migrations:\n  - version: v1.1.0\n    command: [python3, -c, \"import os; os.replace('patterns/a.md', 'patterns/b.md')\"]\n"
@@ -19,8 +19,9 @@ class Test(unittest.TestCase):
     """Um repo como o ai-stack: o modelo em t/, a stack na raiz, ligada por symlink."""
 
     def setUp(self):
-        self.raiz = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.raiz)
+        tmp = tempfile.TemporaryDirectory()  # apaga também os objetos do git, só leitura no Windows
+        self.addCleanup(tmp.cleanup)
+        self.raiz = tmp.name
         git(self.raiz, "init", "-q")
         grava(self.raiz, "copier.yml", "_subdirectory: t\n_templates_suffix: .jinja\n_migrations: []\nname: {type: str}\n")
         grava(self.raiz, "t/copier.yml", "_templates_suffix: .tmpl\n_migrations: []\n")
@@ -110,8 +111,9 @@ class Exclude(unittest.TestCase):
     """Um Template repo sem subpasta: o que está no _exclude não pede migração."""
 
     def test_caminho_no_exclude_nao_pede_migracao(self):
-        raiz = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, raiz)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        raiz = tmp.name
         git(raiz, "init", "-q")
         grava(raiz, "copier.yml", '_exclude:\n  - ".git"\n  - "pessoas"\n  - "{% if x %}patterns/c.md{% endif %}"\n_migrations: []\n')
         for c in ("pessoas/fulano.md", "patterns/b.md", "patterns/c.md"):

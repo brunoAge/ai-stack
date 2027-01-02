@@ -11,8 +11,9 @@ class Test(unittest.TestCase):
     """Parent repo e origin como repos locais (file://), sem rede: o filho clonado do origin, com o arquivo de respostas."""
 
     def setUp(self):
-        self.base = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.base)
+        tmp = tempfile.TemporaryDirectory()  # apaga também os objetos do git, só leitura no Windows
+        self.addCleanup(tmp.cleanup)
+        self.base = tmp.name
         # O manifesto de verdade desta máquina não entra no teste.
         self.casa = os.path.join(self.base, "agents")
         os.makedirs(self.casa)

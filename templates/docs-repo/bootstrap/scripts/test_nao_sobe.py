@@ -9,10 +9,17 @@ def git(raiz, *args):
     subprocess.run(["git", "-C", raiz, "-c", "user.name=t", "-c", "user.email=t@t.invalid", *args], check=True, capture_output=True)
 
 
+def no_indice(raiz, nome, dado):
+    """Põe o arquivo direto no índice, sem passar pelo disco: o Windows não aceita tab nem aspas no nome."""
+    sha = subprocess.run(["git", "-C", raiz, "hash-object", "-w", "--stdin"], input=dado, check=True, capture_output=True).stdout.decode().strip()
+    git(raiz, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", f"100644,{sha},{nome}")
+
+
 class Test(unittest.TestCase):
     def setUp(self):
-        self.raiz = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.raiz)
+        tmp = tempfile.TemporaryDirectory()  # apaga também os objetos do git, só leitura no Windows
+        self.addCleanup(tmp.cleanup)
+        self.raiz = tmp.name
         git(self.raiz, "init", "-q")
         with open(os.path.join(self.raiz, "LINEAGE.md"), "w", encoding="utf-8") as f:
             f.write(LINEAGE)
@@ -92,9 +99,8 @@ class Test(unittest.TestCase):
         with open(outro, "w", encoding="utf-8") as f:
             f.write("- **Never promote:**\n  - `\\bAcme\\b`\n")
         def um_commit(nome, dado=b"feito na Acme\n"):
-            with open(os.path.join(self.raiz, nome), "wb") as f:
-                f.write(dado)
             git(self.raiz, "add", "-A")
+            no_indice(self.raiz, nome, dado)
             git(self.raiz, "commit", "-qm", "q")
             return self.roda("--lineage", outro, "HEAD~1..HEAD")
         for config in ("diff.noprefix=true", "diff.mnemonicPrefix=true", "diff.dstPrefix=y/"):
@@ -134,8 +140,7 @@ class Test(unittest.TestCase):
     def test_arquivo_novo_vazio_tem_o_caminho_conferido(self):
         for nome in ("123456789012.md", "com espaço 123456789012.md", "tab\t123456789012.md"):
             with self.subTest(nome):
-                open(os.path.join(self.raiz, nome), "w").close()
-                git(self.raiz, "add", "-A")
+                no_indice(self.raiz, nome, b"")
                 git(self.raiz, "commit", "-qm", "vazio")
                 self.assertEqual(self.roda("HEAD~1..HEAD"), (1, f"{nome}:0: casa com `\\b\\d{{12}}\\b` (Never promote)\n"))
 
@@ -187,8 +192,9 @@ class TestArvore(unittest.TestCase):
     """--arvore: a árvore inteira de um commit, com FORMATOS e um arquivo de nomes."""
 
     def setUp(self):
-        self.raiz = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.raiz)
+        tmp = tempfile.TemporaryDirectory()  # apaga também os objetos do git, só leitura no Windows
+        self.addCleanup(tmp.cleanup)
+        self.raiz = tmp.name
         git(self.raiz, "init", "-q")
 
     def arvore(self, texto, *args, nome="a.md"):

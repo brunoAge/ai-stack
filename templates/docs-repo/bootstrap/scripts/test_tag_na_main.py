@@ -12,8 +12,9 @@ class Test(unittest.TestCase):
     """O Parent repo é um repo bare local (file://); o clone é o que a skill usa para conferir."""
 
     def setUp(self):
-        self.base = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.base)
+        tmp = tempfile.TemporaryDirectory()  # apaga também os objetos do git, só leitura no Windows
+        self.addCleanup(tmp.cleanup)
+        self.base = tmp.name
         self.dev = os.path.join(self.base, "dev")
         self.pai = os.path.join(self.base, "pai.git")
         git(self.base, "init", "-q", "--bare", "-b", "main", self.pai)
