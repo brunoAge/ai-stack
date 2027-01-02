@@ -322,8 +322,14 @@ def main() -> None:
 
 def _selftest() -> None:
     # Its own temp folder, fresh: with the real one, a HOME inside it (a sandboxed run) made $HOME/x count as inside.
-    import shutil, tempfile
+    import contextlib, io, shutil, tempfile
     global TEMP, TEMP_REAL
+    if not TEMP:  # native Windows: _checks() needs POSIX paths, and all the hook promises there is no decision
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            main()
+        assert out.getvalue() == ""
+        print("ok (native Windows: the hook decides nothing)")
+        return
     base = tempfile.mkdtemp(prefix="rm-selftest-")
     try:
         os.environ["CLAUDE_CODE_TMPDIR"] = base

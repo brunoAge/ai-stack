@@ -16,8 +16,9 @@ class Test(unittest.TestCase):
     """Um repo de mentira, com scripts que só saem 0 ou 1: confere o que roda e quando, não os scripts de verdade."""
 
     def setUp(self):
-        self.raiz = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.raiz)
+        tmp = tempfile.TemporaryDirectory()  # apaga também os objetos do git, só leitura no Windows
+        self.addCleanup(tmp.cleanup)
+        self.raiz = tmp.name
         grava(self.raiz, "LINEAGE.md", "# Linhagem\n\n- **Kind:** Docs repo\n")
         grava(self.raiz, "bootstrap/scripts/indices.py", OK)
         grava(self.raiz, "bootstrap/scripts/test_a.py", TESTE_OK)

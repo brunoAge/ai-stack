@@ -121,7 +121,7 @@ def checagens(raiz, k, arvore=None, repo=None):
     out = [("indices.py --check", [py, f"{S}/indices.py", "--check"])]
     testes = glob.glob(os.path.join(raiz, "bootstrap", "**", "test_*.py"), recursive=True)
     # Um processo por arquivo de teste de bootstrap/scripts, para correrem juntos (main): o mesmo discover, arquivo a arquivo.
-    for t in sorted(os.path.basename(t) for t in testes if os.path.dirname(t) == os.path.join(raiz, S)):
+    for t in sorted(os.path.basename(t) for t in testes if os.path.relpath(os.path.dirname(t), raiz).replace(os.sep, "/") == S):
         out.append((f"testes de {S}/{t}", [py, "-m", "unittest", "discover", "-q", "-s", S, "-p", t]))
     for d in sorted({os.path.relpath(os.path.dirname(t), raiz).replace(os.sep, "/") for t in testes} - {S}):
         # -t na própria pasta: a pasta de uma skill não é pacote, e o teste importa o script ao lado dele.
